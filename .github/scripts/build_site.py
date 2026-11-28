@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Assemble the Testlab gallery and inject the shared prototype shell."""
+import argparse
 import json
 from html import escape
 import os
@@ -61,14 +62,19 @@ def inject_shell(index_file, folder_name, has_theme, version, commit):
     version_label = escape(version or "unversioned", quote=True)
     sha = escape(commit, quote=True)
     badge = (f'<span class="testlab-release-id" data-version="{version_label}" data-commit="{sha}" '
-             f'title="App version {version_label}; deployed repository commit {sha}">'
+             f'title="App version {version_label}; prototype source/build commit {sha}">'
              f'v{version_label} · {sha[:7]}</span>')
     markup = markup.replace("</body>", badge + f'\n<script defer src="{relative(OUTPUT / "prototype-shell.js")}"></script>\n</body>', 1)
     index_file.write_text(markup, encoding="utf-8")
 
 
 def main():
-    subprocess.run([sys.executable, str(ROOT / '.github/scripts/check_migrated_apps.py')], cwd=ROOT, check=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepared", action="store_true", help="Require incremental preparation for every prototype")
+    parser.add_argument("--skip-migration-checks", action="store_true", help="Checks already run separately")
+    args = parser.parse_args()
+    if not (args.prepared or args.skip_migration_checks):
+        subprocess.run([sys.executable, str(ROOT / '.github/scripts/check_migrated_apps.py')], cwd=ROOT, check=True)
     if OUTPUT.exists():
         shutil.rmtree(OUTPUT)
     OUTPUT.mkdir()
@@ -78,6 +84,12 @@ def main():
     shutil.copytree(ROOT / "icons", OUTPUT / "icons")
     (OUTPUT / ".nojekyll").touch()
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    prepared = None
+    if args.prepared:
+        prepared = json.loads((ROOT / ".testlab-cache/prepared.json").read_text())
+        if prepared["commit"] != commit:
+            raise ValueError("Preparation manifest is not for the checked-out commit")
+        prepared = prepared["projects"]
     projects = []
     for folder in sorted(ROOT.iterdir(), reverse=True):
         match = PATTERN.fullmatch(folder.name)
@@ -95,6 +107,14 @@ def main():
         icon = info.get("icon", "box")
         if not re.fullmatch(r"[a-z0-9-]+", icon) or not (ROOT / "icons" / "lucide" / (icon + ".svg")).is_file():
             raise ValueError(f"{folder.name}: unknown local Lucide icon {icon}")
+        app_commit = commit
+        if prepared is not None:
+            record = prepared[folder.name]
+            app_commit = record["commit"]
+            if not re.fullmatch(r"[0-9a-f]{40}", app_commit):
+                raise ValueError(f"{folder.name}: invalid build commit")
+            if record["compiled"] and not (folder / "build" / "index.html").is_file():
+                raise ValueError(f"{folder.name}: missing required compiled output")
         projects.append({
             "folder": folder.name,
             "date": match.group(1),
@@ -107,10 +127,11 @@ def main():
             "createdAt": created,
             "updatedAt": updated,
             "version": version,
-            "commit": commit,
+            "commit": app_commit,
+            "deploymentCommit": commit,
         })
         # Built prototypes publish compiled assets; plain prototypes publish source.
-        source = folder / "build" if (folder / "build" / "index.html").is_file() else folder
+        source = folder / "build" if (prepared[folder.name]["compiled"] if prepared is not None else (folder / "build" / "index.html").is_file()) else folder
         target = OUTPUT / folder.name
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(
             "node_modules", ".git", ".DS_Store", "tests", "__pycache__"))
@@ -132,14 +153,17 @@ def main():
         for page in target.rglob("*.html"):
             relative = page.relative_to(target)
             if "assets" not in relative.parts and (shell_pages is None or relative.as_posix() in shell_pages):
-                inject_shell(page, folder.name, app_theme.is_file(), version, commit)
+                inject_shell(page, folder.name, app_theme.is_file(), version, app_commit)
 
+    if prepared is not None and set(prepared) != {p["folder"] for p in projects}:
+        raise ValueError("Prepared and assembled prototype sets differ")
     projects.sort(key=lambda p: (p["date"], p["createdAt"] or "", p["folder"]), reverse=True)
     (OUTPUT / "catalog.json").write_text(
         json.dumps({"commit": commit, "projects": projects}, indent=2) + "\n", encoding="utf-8"
     )
     (OUTPUT / "release.json").write_text(
-        json.dumps({"commit": commit, "projects": {p["folder"]: p["version"] for p in projects}}, indent=2) + "\n", encoding="utf-8")
+        json.dumps({"commit": commit, "projects": {p["folder"]: p["version"] for p in projects},
+                    "projectCommits": {p["folder"]: p["commit"] for p in projects}}, indent=2) + "\n", encoding="utf-8")
     print("Built Testlab:", len(projects), "prototype(s)")
     for project in projects:
         print(" -", project["folder"], project["version"],

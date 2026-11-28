@@ -59,7 +59,7 @@ function iconElement(project) {
   return span;
 }
 function projectHref(project) {
-  return './' + encodeURIComponent(project.folder) + '/' + (project.commit ? '?v=' + encodeURIComponent(project.commit.slice(0,7)) : '');
+  return './' + encodeURIComponent(project.folder) + '/' + ((project.deploymentCommit || project.commit) ? '?v=' + encodeURIComponent((project.deploymentCommit || project.commit).slice(0,7)) : '');
 }
 function projectCard(project) {
   const card = document.createElement('a');

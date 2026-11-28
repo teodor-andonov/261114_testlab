@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run original migration regression tests and check all local PWA shell assets."""
+import argparse
 import json
 import re
 import subprocess
@@ -49,8 +50,11 @@ class Scripts(HTMLParser):
                 input="".join(self.inline), text=True)
             self.inline = None
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--folders", nargs="*", choices=FOLDERS, default=FOLDERS)
+args = parser.parse_args()
 run(["node", "--check", "site.js"])
-for name in FOLDERS:
+for name in args.folders:
     folder = ROOT / name
     metadata = json.loads((folder / "prototype.json").read_text())
     assert metadata["createdAt"][:10].replace("-", "")[2:] == name[:6]
