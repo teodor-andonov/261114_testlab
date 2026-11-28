@@ -157,19 +157,21 @@ class Session {
   togglePanel(key){this.active.panels[key]=!this.active.panels[key];this.applyPanels();this.status();}
   activatePreset(config){
     if(!this.finishEditor())return false;
-    const next=validateConfiguration(config,this.registry,this.engine);
-    this.active=next;this.applyPanels();this.setMode(next.mode);this.setView(next.view);this.refresh(false);return true;
+    let next;try{next=validateConfiguration(config,this.registry,this.engine);}catch(error){if(this.mode==="content")this.activateEditor();throw error;}
+    this.active=next;this.applyPanels();this.setMode(next.mode);this.setView(next.view);this.refresh(false);if(this.mode==="content")this.activateEditor();return true;
   }
   savePresetToDocument(){
     if(!this.finishEditor())return false;
-    const value=validateConfiguration(this.active,this.registry,this.engine);
+    let value;try{value=validateConfiguration(this.active,this.registry,this.engine);}catch(error){if(this.mode==="content")this.activateEditor();throw error;}
     return this.change("Save document preset",tx=>{tx.draft.preset=copyJson(value);},{flush:false});
   }
   captureTemplate(kind){
     if(!this.finishEditor())return false;
-    const block=kind==="document"?this.engine.document.root:this.selectedBlock;
-    const value=copyJson(this.active);value.templates[kind]=templateFromBlock(block);
-    this.active=validateConfiguration(value,this.registry,this.engine);this.report("Captured "+kind+" template in active preset. Not saved.");if(this.mode==="content")this.activateEditor();return true;
+    try{
+      const block=kind==="document"?this.engine.document.root:this.selectedBlock;
+      const value=copyJson(this.active);value.templates[kind]=templateFromBlock(block);
+      this.active=validateConfiguration(value,this.registry,this.engine);this.report("Captured "+kind+" template in active preset. Not saved.");return true;
+    }finally{if(this.mode==="content")this.activateEditor();}
   }
   addPage(){
     if(!this.active.templates.page||this.engine.document.root.common.locked)return;
@@ -235,7 +237,7 @@ class Session {
     }
     return result;
   }
-  dispose(){this.disposed=true;this.finishEditor(true);this.gestures.dispose();this.ui.stage.removeEventListener("click",this.click);this.nav.dispose();this.renderer.dispose();this.engine.dispose();}
+  dispose(){if(this.disposed)return;this.disposed=true;this.finishEditor(true);this.gestures.dispose();this.ui.stage.removeEventListener("click",this.click);this.nav.dispose();this.renderer.dispose();this.engine.dispose();}
 }
 
 export { Session };

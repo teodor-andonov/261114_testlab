@@ -7,3 +7,5 @@ Current implementation: [Stage 01 engine, schema and evidence](docs/PENBOOK_STAG
 Stage 02: [Spatial engine, renderer, module/view contracts and verification](docs/PENBOOK_STAGE_02_SPATIAL.md). Preserve the existing keyed renderer and model/presentation separation in Stage 03. Use the dedicated Penbook Node and Chromium regression harness; do not substitute per-demo renderers.
 
 Stage 03: [Authoring shell, editor contract and limitations](docs/PENBOOK_STAGE_03_AUTHORING.md). Preserve generic selection/command/inspector and module-owned native editors; use the shared transaction history and renderer. Run the live authoring browser harness as well as prior checks.
+
+Stage 04: [Preset configuration, template contract and verification](docs/PENBOOK_STAGE_04_PRESETS.md). Preserve the distinction between active settings, app preset library and saved document snapshot. Stage 05 must serialize the document preset and its resource dependencies with the authoritative composition; no document binaries or automatic document saves in localStorage.

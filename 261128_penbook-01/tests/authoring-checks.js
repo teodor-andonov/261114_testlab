@@ -169,6 +169,23 @@ await test("capture fixed page template and creation defaults through active con
   s.activatePreset(p);clickTree("page-1");run("block.add.text");
   check(s.engine.block(s.selection.primary).properties.fontSize===27,"new content default ignored");
 });
+await test("reconstructed document snapshot activates mode/view and page template; same-mode activation keeps editor",()=>{
+  reset("note");createNew("notebook",true);const original=getSession();
+  const saved=JSON.parse(JSON.stringify(original.engine.document));
+  const registry=createRegistry(),engine=new Engine({registry,document:saved});
+  const ui={...original.ui,onChange:null};
+  // Reuse actual shell elements in the harness; detach original renderer before mounting the independent session.
+  original.dispose();
+  const s=new Session({engine,registry,ui});
+  try{
+    check(s.nav.mode==="paged"&&s.mode==="content","saved snapshot not activated on session construction");
+    const first=s.engine.document.root.children[0];s.select(first.children[0].id);
+    check(s.editor?.id===first.children[0].id,"initial editor missing");
+    s.activatePreset(s.active);check(s.editor?.id===first.children[0].id,"same-mode preset closed editor");
+    s.addPage();check(s.nav.pageCount===2,"saved page template missing on reconstructed session");
+    check(s.engine.block(s.selection.primary).children[0].id!==first.children[0].id,"reconstructed page not independent");
+  }finally{s.dispose();load("note",true);}
+});
 await test("registration-only editor uses generic selection, properties and scoped commit",()=>{
   const initial=getSession();const registry=createRegistry();
   registry.register("content",{id:"smoke-editor",defaultData:{value:"test"},defaultProperties:{tone:"plain"},properties:{tone:{type:"enum",options:["plain","accent"]}},
