@@ -2,7 +2,7 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 05 — portable editable HTML/JSON and local file/folder workflow, version 0.0.6. HTML is the primary format. Offline standalone presentation and the scoped static editor cache are implemented.
+**Current checkpoint:** Stage 06 — real demo documents and integration evaluation, version 0.0.7. Open Demo documents… to edit a shipped file copy, or download the actual HTML/JSON.
 
 ## Development
 
@@ -26,6 +26,8 @@ The isolated [Penbook checks workflow](../.github/workflows/penbook-01-checks.ym
 - [Vision](docs/PENBOOK_VISION.md) and [Architecture](docs/PENBOOK_ARCHITECTURE.md) — product and system context
 - [Implementation plan](docs/PENBOOK_IMPLEMENTATION_PLAN.md) — stages within Prototype 01
 - [Stage 01 engine](docs/PENBOOK_STAGE_01_ENGINE.md) — schema, transactions, resource model and initial evidence
+- [Stage 06 evaluation and acceptance](docs/PENBOOK_STAGE_06_EVALUATION.md) — F01–F20 matrix, measured file and interaction benchmarks, limitations
+- [Demo documents](demos/README.md) — five actual HTML files and three JSON equivalents
 - [Stage 05 formats and file workflow](docs/PENBOOK_STAGE_05_FORMATS.md) — format contract, local permissions and verification
 - [Stage 04 presets](docs/PENBOOK_STAGE_04_PRESETS.md) — configuration, templates and validation
 - [Stage 03 authoring](docs/PENBOOK_STAGE_03_AUTHORING.md) — interaction, editor lifecycle and test coverage
@@ -58,4 +60,4 @@ tests/
   authoring.html / authoring-host.js / authoring-checks.js
 ```
 
-Stage 06 adds the final demonstration files, acceptance coverage and performance evaluation. The current fixtures and harness are development material, not the final five editable demonstration files.
+Stage 06 delivered the five real files in `demos/` and the evaluation report. `tests/evaluate.mjs` drives the real-time Chromium demo round-trip and performance checks; see the report for methodology. Stage 07 is the final release/handoff.

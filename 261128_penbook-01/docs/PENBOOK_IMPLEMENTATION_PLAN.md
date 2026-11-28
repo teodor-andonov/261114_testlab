@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00–05 implemented at file-first checkpoint; Stages 06–07 planned
+**Status:** Stage 00–06 implemented and evaluated; Stage 07 final release planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -75,6 +75,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 
 ## Stage 6 — Real demos, stress tests and evaluation
 
+**Implementation checkpoint:** [Stage 06 evaluation](PENBOOK_STAGE_06_EVALUATION.md) and [demo files](../demos/README.md). Five portable HTML files and three JSON equivalents verified in Chromium; F01–F20 evidence recorded, F17 interactive OS picker acceptance remains unverified.
+
 Generate via the same engine and adapters, using original/synthetic local media:
 
 | File | Exercises |
@@ -107,4 +109,4 @@ Generate via the same engine and adapters, using original/synthetic local media:
 
 ## Acceptance tracking
 
-Stage 01 model-level evidence is recorded in [Stage 01 engine and evidence](PENBOOK_STAGE_01_ENGINE.md). Stage 02 adds actual native Node and browser evidence in [Stage 02 spatial engine](PENBOOK_STAGE_02_SPATIAL.md). The final F01–F20 acceptance matrix remains open where authoring, file formats, offline use or evaluation are required; no full prototype acceptance claim is made. Stage checkpoints above map to the brief; the final report must include each ID individually with status, reproduction steps/evidence, and any blocker. Browser/native permission tests must not be inferred from unit tests. No app release exists yet.
+The [Stage 06 evaluation](PENBOOK_STAGE_06_EVALUATION.md) records the full F01–F20 matrix, specific test evidence, raw measurements and outstanding manual acceptance. The final release checkpoint remains Stage 07; do not infer desktop OS permission or physical pen/touch acceptance from automated browser tests.
