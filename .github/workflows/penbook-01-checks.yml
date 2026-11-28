@@ -71,4 +71,18 @@ jobs:
             if grep -q '<img data-pb-resource\|<img [^>]*data-pb-resource=' "$file"; then grep -q 'data-pb-loaded="true"' /tmp/penbook-demo.dom; fi
             echo "PASS standalone shipped demo: $file"
           done
-
+      - name: Assembled release and Testlab integration
+        run: |
+          set -euo pipefail
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          root="$(mktemp -d)"
+          python3 tests/assemble-release.py "$root/261114_testlab"
+          python3 -m http.server 8081 --bind 127.0.0.1 --directory "$root" >/tmp/penbook-release-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$root"' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8081/261114_testlab/release.json >/dev/null; then break; fi
+            sleep 1
+          done
+          version="$(node -p 'require("./package.json").version')"
+          timeout 90s node tests/release-check.mjs "$browser" http://127.0.0.1:8081/261114_testlab/ "$version" "$(git rev-parse HEAD)"

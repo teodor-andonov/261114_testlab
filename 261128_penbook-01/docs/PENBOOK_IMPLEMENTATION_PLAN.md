@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00–06 implemented and evaluated; Stage 07 final release planned
+**Status:** Stages 00–07 implemented; Prototype 01 v0.1.0 release checkpoint (see deployment workflow for publication status)
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -95,6 +95,8 @@ Generate via the same engine and adapters, using original/synthetic local media:
 
 ## Stage 7 — Testlab integration and first runnable release
 
+**Implementation checkpoint:** [Stage 07 release handoff](PENBOOK_STAGE_07_HANDOFF.md). Plain SemVer 0.1.0, actual production assembler regression and scoped offline editor. Publication verification is recorded by the exact-commit Testlab deployment workflow.
+
 - Establish usable static entry point, `prototype.json` with appropriate locally available Lucide icon, plain SemVer (proposed 0.1.0 for first user-facing release), theme overrides, and scoped PWA/offline strategy compatible with Testlab. Decide build integration after inspecting current assembly script; keep changes isolated and document any necessary shared build changes before making them.
 - Run model/browser/production-build checks available. Follow then-current root AGENTS.md for development branch, squash merge, deployment and release verification. Verify exact SHA/version in public release.json and HTML label; report workflow result, URL with SHA and any limitations. Do not release an empty documentation-only app.
 - Handoff: run/build instructions, schema and module contract, conversion policies, file format and source-only editing guidance, demos, acceptance report and evaluation.
@@ -109,4 +111,4 @@ Generate via the same engine and adapters, using original/synthetic local media:
 
 ## Acceptance tracking
 
-The [Stage 06 evaluation](PENBOOK_STAGE_06_EVALUATION.md) records the full F01–F20 matrix, specific test evidence, raw measurements and outstanding manual acceptance. The final release checkpoint remains Stage 07; do not infer desktop OS permission or physical pen/touch acceptance from automated browser tests.
+The [Stage 06 evaluation](PENBOOK_STAGE_06_EVALUATION.md) records the full F01–F20 matrix, specific test evidence, raw measurements and outstanding manual acceptance. The Stage 07 handoff completes the implementation sequence; do not infer desktop OS permission or physical pen/touch acceptance from automated browser tests.
