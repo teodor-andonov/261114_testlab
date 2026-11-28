@@ -82,7 +82,7 @@ self.addEventListener("fetch",event=>{
     // Only explicit static shell assets can enter this cache.
     // Missing required app assets indicate a damaged/evicted cache; request them
     // from the network, but do not mix a different deployed app into this cache.
-    if(appPaths.has(key))return fetch(event.request);
+    if(appPaths.has(key))return Response.error();
     const response=await fetch(event.request);
     if(response.ok)await cache.put(key,response.clone());
     return response;
