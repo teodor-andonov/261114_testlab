@@ -1,22 +1,21 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Penbook Prototype 01 — Stage 02 spatial preview">
-<title>Penbook 01 — Spatial preview</title>
+<title>Penbook 01 — Authoring</title>
 <link rel="stylesheet" href="./testlab-theme.css">
 </head><body>
-<header class="preview-bar">
-  <div class="brand"><strong>Penbook 01</strong><span class="muted">Stage 02 · preview</span></div>
-  <label class="field">Sample <select id="fixture"><option value="note">Text note</option><option value="board">Freeform board</option><option value="sheet">Architectural sheet</option><option value="pages">Paged composition</option></select></label>
-  <label class="field">View <select id="view"><option value="scroll">Scroll</option><option value="canvas">Canvas</option><option value="paged">Paged</option></select></label>
-  <span class="page-controls" id="page-controls" hidden><button id="prev" aria-label="Previous page">‹</button><span id="page-number"></span><button id="next" aria-label="Next page">›</button></span>
-  <button class="commands-trigger" id="commands">Commands <kbd>Ctrl K</kbd></button>
-</header>
-<main id="viewport" aria-label="Document preview"><div id="stage"></div></main>
-<footer class="preview-footer"><span id="status" role="status">Loading…</span><span id="hint">Temporary samples · changes are not saved</span><output id="result" aria-live="polite"></output></footer>
-<dialog id="palette" aria-label="Command palette">
-  <form method="dialog" class="palette-top"><input id="search" placeholder="Search commands…" aria-label="Search commands" autocomplete="off"><button aria-label="Close commands">Esc</button></form>
-  <div id="command-list"></div>
-</dialog>
-<script type="module" src="./src/demo/preview.js"></script>
+<div id="shell">
+<header class="app-header"><strong>Penbook 01</strong><span id="document-title"></span><label>Mode <select id="mode"><option value="composition">Composition</option><option value="content">Content</option></select></label><label>View <select id="view"><option value="scroll">Scroll</option><option value="canvas">Canvas</option><option value="paged">Paged</option></select></label><span id="page-controls" hidden><button id="prev" aria-label="Previous page">‹</button><span id="page-number"></span><button id="next" aria-label="Next page">›</button></span><button id="commands">Commands <kbd>Ctrl K</kbd></button></header>
+<div id="context"><span id="context-label"></span><div id="context-actions"></div></div>
+<div class="workspace">
+<aside class="left-panel"><div class="panel-title">Documents</div><label class="sample-picker">Sample<select id="fixture"><option value="note">Text note</option><option value="board">Freeform board</option><option value="sheet">Architectural sheet</option><option value="pages">Paged composition</option><option value="blank">Blank document</option></select></label><small class="panel-note">Local files arrive in Stage 05.</small><div class="panel-title">Hierarchy</div><div id="hierarchy"></div></aside>
+<main id="viewport" aria-label="Document surface"><div id="stage"></div></main>
+<aside class="right-panel"><div class="panel-title properties-title">Properties</div><div id="properties"></div><div class="panel-title tools-title">Module tools</div><div id="tools"></div></aside>
+</div>
+<footer><span id="status" role="status"></span><span class="muted">In-memory document</span><output id="result" aria-live="polite"></output></footer>
+<button id="exit-preview">Exit preview · Esc</button>
+</div>
+<dialog id="palette" aria-label="Command palette"><form method="dialog" class="palette-top"><input id="search" placeholder="Search commands…" aria-label="Search commands" autocomplete="off"><button>Esc</button></form><div id="command-list"></div></dialog>
+<dialog id="source" aria-label="Source editor"><form method="dialog" class="palette-top"><strong id="source-title"></strong><button>Close</button></form><textarea id="source-input" aria-label="JSON source" spellcheck="false"></textarea><output id="source-error" aria-live="polite"></output><button id="apply-source" type="button">Apply source</button></dialog>
+<script type="module" src="./src/ui/app.js"></script>
 </body></html>

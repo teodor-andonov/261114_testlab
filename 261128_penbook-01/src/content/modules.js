@@ -2,6 +2,7 @@ import { invariant, record, identifier } from '../core/json.js';
 import { safeColor, placeholder } from '../render/style.js';
 import { renderMarkdown } from './markdown.js';
 import { sanitizeSvg } from './svg.js';
+import { editText, editImage, editSvg } from './editors.js';
 
 const IMAGE_MIMES=new Set(["image/png","image/jpeg","image/webp","image/gif","image/avif","image/bmp"]);
 const fitValues=["contain","cover","fill"];
@@ -12,7 +13,7 @@ const textCheck=(value,path)=>invariant(typeof value==="string",path,"expected s
 // Every module exposes the same DOM presentation mount/update/unmount path.
 // Stage 03 will layer editing on top; Stage 05 will reuse it with an export asset resolver.
 const textModule={
-  id:"text",defaultData:{markdown:""},defaultProperties:{fontSize:15,color:"#252525"},
+  id:"text",createEditor:editText,defaultData:{markdown:""},defaultProperties:{fontSize:15,color:"#252525"},
   properties:{fontSize:{type:"number",min:8,max:128},color:{type:"color"}},
   validate({data,properties,path}){
     record(data,path+".data");textCheck(data.markdown,path+".markdown");
@@ -29,7 +30,7 @@ const textModule={
   renderPresentation(host,context){return this.mount(host,context);}
 };
 const imageModule={
-  id:"image",defaultData:{resourceId:null,alt:"",caption:""},defaultProperties:{fit:"contain"},
+  id:"image",createEditor:editImage,defaultData:{resourceId:null,alt:"",caption:""},defaultProperties:{fit:"contain"},
   properties:{fit:fitProperty},
   validate({data,properties,path}){
     record(data,path+".data");if(data.resourceId!==null)identifier(data.resourceId,path+".resourceId");
@@ -62,7 +63,9 @@ const imageModule={
   renderPresentation(host,context){return this.mount(host,context);}
 };
 const svgModule={
-  id:"svg",defaultData:{svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150"></svg>'},
+  id:"svg",createEditor:editSvg,
+  validateSource({data,properties,doc}){sanitizeSvg(doc,data.svg,properties.fit);},
+  defaultData:{svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150"></svg>'},
   defaultProperties:{fit:"contain"},properties:{fit:fitProperty},
   validate({data,properties,path}){
     record(data,path+".data");textCheck(data.svg,path+".svg");

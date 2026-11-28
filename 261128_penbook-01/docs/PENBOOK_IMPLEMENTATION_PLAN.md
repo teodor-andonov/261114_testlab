@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00–02 complete at foundation/spatial checkpoint; Stages 03–07 planned
+**Status:** Stage 00–03 implemented at foundation/spatial/authoring checkpoint; Stages 04–07 planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -41,6 +41,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 **Interim publication:** At user request, Stage 02 now has a discoverable Testlab preview (0.0.3). It uses the existing engine and disposable fixtures; Stage 03 authoring and Stage 05 persistence are not implemented. Final release integration remains Stage 07.
 
 ## Stage 3 — Live authoring and command shell
+
+**Implementation checkpoint:** [Stage 03 authoring](PENBOOK_STAGE_03_AUTHORING.md). The interim Testlab entry point now hosts the authoring shell. Presets and file persistence remain pending.
 
 - Minimal shell: live central document, recursive hierarchy, properties, contextual toolbar, optional module tools slot, file explorer region, searchable command palette and status bar. Restrained grayscale UI with theme overrides; use Testlab navigation at publication, not duplicate shell controls.
 - Implement persistent composition/content modes; single/sibling multi-selection; direct move/resize for common freeform tasks; hierarchy/commands/numeric properties for reparenting, nesting, grid spans, ordering and covered objects; draw order separate from structure. All actions use generic commands/transactions; pointer gestures commit as one edit, not one edit per event.

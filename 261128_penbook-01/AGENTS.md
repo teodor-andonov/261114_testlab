@@ -5,3 +5,5 @@ Read the Testlab root AGENTS.md first. Then read [Penbook agent guidance](docs/A
 Current implementation: [Stage 01 engine, schema and evidence](docs/PENBOOK_STAGE_01_ENGINE.md). Read it before extending the core; the schema and API are experimental, not a compatibility commitment.
 
 Stage 02: [Spatial engine, renderer, module/view contracts and verification](docs/PENBOOK_STAGE_02_SPATIAL.md). Preserve the existing keyed renderer and model/presentation separation in Stage 03. Use the dedicated Penbook Node and Chromium regression harness; do not substitute per-demo renderers.
+
+Stage 03: [Authoring shell, editor contract and limitations](docs/PENBOOK_STAGE_03_AUTHORING.md). Preserve generic selection/command/inspector and module-owned native editors; use the shared transaction history and renderer. Run the live authoring browser harness as well as prior checks.

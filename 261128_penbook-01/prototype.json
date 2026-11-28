@@ -1,8 +1,8 @@
 {
   "title": "Penbook 01",
-  "description": "Stage 02 preview: mixed text, image and SVG compositions, freeform, flow and grid layouts, scroll, canvas and paged views.",
+  "description": "Stage 03 authoring: live text, image and SVG editing, hierarchy, layout properties, freeform manipulation and unified history.",
   "category": "Design / Documents",
-  "status": "Stage 02 preview",
+  "status": "Stage 03 preview",
   "icon": "notebook-pen",
   "tags": [
     "Documents",
