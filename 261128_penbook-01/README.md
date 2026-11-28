@@ -2,7 +2,17 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 06 — real demo documents and integration evaluation, version 0.0.7. Open Demo documents… to edit a shipped file copy, or download the actual HTML/JSON.
+**Release:** Prototype 01 — v0.1.0. Experimental, file-first composition foundation. [Open the editor](https://teodor-andonov.github.io/261114_testlab/261128_penbook-01/) · [Release handoff](docs/PENBOOK_STAGE_07_HANDOFF.md).
+
+## Quick start
+
+1. Open **Demo documents…** and choose **Open copy**, or create a new document from a preset.
+2. Use Composition to arrange/select blocks and Content to edit their native payloads. Switch between Scroll, Canvas and Paged without changing authored geometry.
+3. Use Open folder to select a local directory, or Save as HTML/JSON from the command palette. Ctrl+S saves to the current writable file.
+4. Open the saved HTML directly in a browser for standalone presentation; reopen in Penbook to continue editing.
+5. When the footer says Offline editor ready, the editor and bundled examples are available offline. Save your files before closing all Penbook windows to activate an app update.
+
+Use desktop Chromium on HTTPS or localhost for native file access. These are disposable prototype documents, not production project files.
 
 ## Development
 
@@ -22,6 +32,7 @@ The isolated [Penbook checks workflow](../.github/workflows/penbook-01-checks.ym
 
 ## Documents
 
+- [Stage 07 release and handoff](docs/PENBOOK_STAGE_07_HANDOFF.md) — release checklist, operating guide and implementation index
 - [Prototype 01 brief](docs/PENBOOK_PROTOTYPE_01.md) — active scope and acceptance criteria
 - [Vision](docs/PENBOOK_VISION.md) and [Architecture](docs/PENBOOK_ARCHITECTURE.md) — product and system context
 - [Implementation plan](docs/PENBOOK_IMPLEMENTATION_PLAN.md) — stages within Prototype 01
@@ -60,4 +71,4 @@ tests/
   authoring.html / authoring-host.js / authoring-checks.js
 ```
 
-Stage 06 delivered the five real files in `demos/` and the evaluation report. `tests/evaluate.mjs` drives the real-time Chromium demo round-trip and performance checks; see the report for methodology. Stage 07 is the final release/handoff.
+Stage 06 delivered the five real files in `demos/` and the evaluation report. `tests/evaluate.mjs` drives the real-time Chromium demo round-trip and performance checks; see the report for methodology. Stage 07 packages the same tested foundation with Testlab shell integration, release identity and an assembled-subpath offline regression. There is no separate runtime build step.

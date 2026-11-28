@@ -1,7 +1,7 @@
 // Static code and immutable bundled demo assets only. Never cache user documents or runtime state.
 // Increment alongside package.json whenever the app ships changed code.
 const CACHE_PREFIX="testlab-penbook-01-app-";
-const CACHE_NAME=CACHE_PREFIX+"0.0.7";
+const CACHE_NAME=CACHE_PREFIX+"0.1.0";
 const scope=new URL(self.registration.scope);
 const entry=new URL("index.html",scope).href;
 const APP_FILES=[

@@ -1,8 +1,8 @@
 {
   "title": "Penbook 01",
-  "description": "Stage 06: five portable editable architectural demo documents, modular file-first editing, local folders, offline HTML and evaluated foundation.",
+  "description": "File-first modular composition editor: text, images and SVG on freeform boards, flows, grids and pages. Portable editable HTML/JSON, five demonstration documents and offline access.",
   "category": "Design / Documents",
-  "status": "Stage 06 preview",
+  "status": "Prototype 01",
   "icon": "notebook-pen",
   "tags": [
     "Documents",
