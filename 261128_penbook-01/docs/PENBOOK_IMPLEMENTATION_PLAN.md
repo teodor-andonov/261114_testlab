@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00 and Stage 01 complete at model level; Stages 02–07 planned
+**Status:** Stage 00–02 complete at foundation/spatial checkpoint; Stages 03–07 planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -27,6 +27,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 **Exit:** Valid recursive documents and model operations tested; invalid operations leave the last valid document intact; ID and asset semantics proven; test-only registration works at the model level. F01, F06, F09 (model portion), F02 (initial), F18 (model portion).
 
 ## Stage 2 — Spatial engine, shared renderer and minimal modules
+
+**Implementation checkpoint:** [Stage 02 spatial engine and browser evidence](PENBOOK_STAGE_02_SPATIAL.md). Native Node and headless Chromium checks passed; the editing shell and file adapters remain pending.
 
 - Build a keyed shared render path with mount/update/unmount, effective defaults and explicit content/layout contracts. Use one visual representation for editor and presentation; authoring overlays separate.
 - Implement independent per-axis fixed/auto/available/unbounded extent and fixed/fit/fill child sizing; document fallback for ambiguous constraints, nested sizing, logical CSS pixels, negative freeform positions and finite export bounds.
@@ -97,4 +99,4 @@ Generate via the same engine and adapters, using original/synthetic local media:
 
 ## Acceptance tracking
 
-Stage 01 model-level evidence is recorded in [Stage 01 engine and evidence](PENBOOK_STAGE_01_ENGINE.md). F01, F02, F03, F04, F06, F07, F09, F12 and F18 have partial model-level evidence; no full browser-facing F01–F20 acceptance claim is made. Stage checkpoints above map to the brief; the final report must include each ID individually with status, reproduction steps/evidence, and any blocker. Browser/native permission tests must not be inferred from unit tests. No app release exists yet.
+Stage 01 model-level evidence is recorded in [Stage 01 engine and evidence](PENBOOK_STAGE_01_ENGINE.md). Stage 02 adds actual native Node and browser evidence in [Stage 02 spatial engine](PENBOOK_STAGE_02_SPATIAL.md). The final F01–F20 acceptance matrix remains open where authoring, file formats, offline use or evaluation are required; no full prototype acceptance claim is made. Stage checkpoints above map to the brief; the final report must include each ID individually with status, reproduction steps/evidence, and any blocker. Browser/native permission tests must not be inferred from unit tests. No app release exists yet.
