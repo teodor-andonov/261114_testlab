@@ -64,7 +64,7 @@ class FileWorkspace{
       try{
         // Invoke picker directly from the user's action, before asynchronous encoding.
         const handle=await this.platform.showSaveFilePicker({suggestedName:suggestedName(s.engine.document.title,format),types:PICKER_TYPES.filter(t=>format==="html"?t.accept["text/html"]:t.accept["application/json"])});
-        return this.commitToHandle(handle);
+        return await this.commitToHandle(handle);
       }finally{if(s.mode==="content")s.activateEditor();s.status();}
     });
   }

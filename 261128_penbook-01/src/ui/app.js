@@ -5,6 +5,7 @@ import { element } from '../content/editors.js';
 import { PresetLibrary } from '../presets/library.js';
 import { standardPreset, newFromPreset } from '../presets/config.js';
 import { FileWorkspace } from './files.js';
+import { enableOffline } from '../files/offline.js';
 
 const $=id=>document.getElementById(id);
 const ui={
@@ -183,6 +184,7 @@ ui.fileInput.onchange=()=>{const file=ui.fileInput.files?.[0];if(file)workspace.
 window.addEventListener("beforeunload",e=>{if(workspace.dirty){e.preventDefault();e.returnValue="";}});
 load("note",true);
 document.documentElement.dataset.previewReady="true";
+enableOffline($("offline-status"));
 
 // The test harness uses the same public command dispatcher and live session.
 function getSession(){return session;}

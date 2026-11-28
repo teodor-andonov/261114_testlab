@@ -53,6 +53,7 @@ jobs:
           python3 -c 'from pathlib import Path; s=Path("/tmp/penbook-formats.html").read_text(); print(s.split("<output id=\"results\">")[-1].split("</output>")[0])'
           grep -q 'data-format-result="pass"' /tmp/penbook-formats.html
           python3 tests/extract-offline.py /tmp/penbook-formats.html /tmp/penbook-offline
+          timeout 90s node tests/offline-app.mjs "$browser" http://127.0.0.1:8080/
           kill "$server"
           # No test server; block DNS resolution as well. Read actual files via file://.
           for name in embedded regenerated text pages board sheet; do

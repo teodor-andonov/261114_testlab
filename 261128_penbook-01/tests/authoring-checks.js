@@ -226,6 +226,28 @@ await test("folder permission/cancellation and local file listing/create through
     workspace.closeFolder();check(!workspace.folder,"folder close failed");
   }finally{workspace.platform=previous;workspace.closeFolder();}
 });
+await test("real Chromium native filesystem handles write/read both formats in isolated test directory",async()=>{
+  // OPFS is used only by this test to exercise the browser's real FileSystem
+  // handles without opening interactive OS permission prompts in headless CI.
+  // No production code uses origin-private file storage.
+  const s=reset("note"),root=await navigator.storage.getDirectory(),name="penbook-test-"+crypto.randomUUID();
+  const folder=await root.getDirectoryHandle(name,{create:true});
+  try{
+    workspace.folder=folder;await workspace.refreshFolder();
+    check(await workspace.saveInFolder("native.html"),"native HTML write failed");
+    const entry=workspace.entries.find(x=>x.name==="native.html");
+    const original=s.engine.document;
+    check(await workspace.openEntry(entry),"native HTML read failed");
+    let next=getSession();check(JSON.stringify(next.engine.document)===JSON.stringify(original),"native HTML roundtrip");
+    next.engine.context("heading").commit("Native write",p=>{p.data.markdown="# Native filesystem";});next.refresh();
+    check(await workspace.save(),"native save-back failed");
+    check((await (await entry.handle.getFile()).text()).includes("Native filesystem"),"native save-back missing");
+    check(await workspace.saveInFolder("native.json"),"native JSON write failed");
+    const json=workspace.entries.find(x=>x.name==="native.json");
+    check(await workspace.openEntry(json),"native JSON read failed");
+    check(getSession().engine.block("heading").data.markdown==="# Native filesystem","native JSON source mismatch");
+  }finally{workspace.closeFolder();await root.removeEntry(name,{recursive:true});}
+});
 await test("registration-only editor uses generic selection, properties and scoped commit",()=>{
   const initial=getSession();const registry=createRegistry();
   registry.register("content",{id:"smoke-editor",defaultData:{value:"test"},defaultProperties:{tone:"plain"},properties:{tone:{type:"enum",options:["plain","accent"]}},
