@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_full_rebuild:
+        description: Ignore all cached builds and test/build every prototype
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,7 +22,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url }}
@@ -25,58 +30,37 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # Needed for created/updated Git timestamps on cards
-      - name: Test Transcribe prototype
-        run: cd 261114_transcribe && npm test
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test Linkbook metadata and covers
-        run: cd 261114_linkbook && npm test
-      - name: Build browser-only Replicad Studio
-        working-directory: 261115_replicad-studio
+      - name: Fingerprint prototype inputs
+        id: plan
+        run: python3 .github/scripts/prepare_prototypes.py plan
+      - name: Restore tested prototype builds
+        id: restore
+        if: inputs.force_full_rebuild != true
+        uses: actions/cache/restore@v4
+        with:
+          path: .testlab-cache
+          key: testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.key }}
+          restore-keys: |
+            testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Test and build only changed or uncached prototypes
+        env:
+          FORCE_REBUILD: ${{ inputs.force_full_rebuild || false }}
+        run: python3 .github/scripts/prepare_prototypes.py prepare
+      - name: Check shared JavaScript
         run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run test:cad
-          npm run build
-      - name: Build Modular Studio
-        working-directory: 261116_modular-studio
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Build Maya-to-Rhino converter
-        working-directory: 261116_maya-to-3dm
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Build USD Studio
-        working-directory: 261118_usd-studio
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Build CAD Studio PWA
-        working-directory: 261119_cad-studio-v03
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Build USD Viewer
-        working-directory: 261125_usd-viewer
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
-      - name: Build Archbook 01
-        working-directory: 261126_archbook-01
-        run: |
-          npm install --no-audit --no-fund
-          npm test
-          npm run build
+          node --check site.js
+          node --check prototype-shell.js
       - name: Assemble landing page and self-contained prototypes
-        run: python3 .github/scripts/build_site.py
+        run: python3 .github/scripts/build_site.py --prepared
+      - name: Save tested prototype builds
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .testlab-cache
+          key: testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.key }}${{ inputs.force_full_rebuild && format('-force-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - id: pages
         uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

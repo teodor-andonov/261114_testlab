@@ -35,7 +35,7 @@ for i in range(24):
         for folder, version in expected["projects"].items():
             parser = Identity()
             parser.feed(get(folder + "/"))
-            if parser.found != [(version or "unversioned", expected["commit"])]:
+            if parser.found != [(version or "unversioned", expected["projectCommits"][folder])]:
                 raise ValueError(folder + " has a missing or stale release label: " + repr(parser.found))
         print("Verified public deployment:", expected["commit"], "|", len(expected["projects"]), "prototypes", flush=True)
         break

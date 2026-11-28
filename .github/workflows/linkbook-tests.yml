@@ -7,7 +7,24 @@ on:
       - 'dev/**'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      linkbook: ${{ steps.paths.outputs.linkbook }}
+      transcribe: ${{ steps.paths.outputs.transcribe }}
+      replicad: ${{ steps.paths.outputs.replicad }}
+      migrations: ${{ steps.paths.outputs.migrations }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 .github/scripts/changed_paths.py
+
   shared-ui:
+    needs: changes
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,19 +34,33 @@ jobs:
         with:
           node-version: '22'
       - name: Test Linkbook
+        if: needs.changes.outputs.linkbook == 'true'
         run: cd 261114_linkbook && npm test
       - name: Test Transcribe
+        if: needs.changes.outputs.transcribe == 'true'
         run: cd 261114_transcribe && npm test
       - name: Check vanilla JavaScript syntax
         run: |
           node --check site.js
           node --check prototype-shell.js
+      - name: Check Linkbook syntax
+        if: needs.changes.outputs.linkbook == 'true'
+        run: |
           node --check 261114_linkbook/app.js
           node --check 261114_linkbook/metadata.js
-          node --check 261114_transcribe/app.js
+      - name: Check Transcribe syntax
+        if: needs.changes.outputs.transcribe == 'true'
+        run: node --check 261114_transcribe/app.js
+      - name: Validate changed migrated apps
+        if: needs.changes.outputs.migrations != ''
+        env:
+          MIGRATIONS: ${{ needs.changes.outputs.migrations }}
+        run: python3 .github/scripts/check_migrated_apps.py --folders $MIGRATIONS
+      - name: Test incremental CI infrastructure
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Build gallery and validate generated metadata and chrome
         run: |
-          python3 .github/scripts/build_site.py
+          python3 .github/scripts/build_site.py --skip-migration-checks
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -52,6 +83,8 @@ jobs:
           PY
 
   replicad:
+    needs: changes
+    if: needs.changes.outputs.replicad == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
