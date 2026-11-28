@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Planned, not implemented · 28 November 2026
+**Status:** Stage 00 and Stage 01 complete at model level; Stages 02–07 planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -15,6 +15,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 - All implementation acceptance checks are pending.
 
 ## Stage 1 — Model, registry, transactions and resources
+
+**Implementation checkpoint:** [Stage 01 engine and evidence](PENBOOK_STAGE_01_ENGINE.md). Model-level tests pass; rendering and browser/file checks remain pending.
 
 - Establish small ES-module codebase, minimal test runner and independent document schema: identity/metadata, recursive root container, common properties, parent-context placement, module-specific properties/data, document preset and resource references. Use plain JS objects and binary Blob/ArrayBuffer resource storage; distinguish authored, effective, derived and session state.
 - Implement validation of tree/unique IDs, supported layout/extent, geometry, module payloads and references; preserve unknown content types with a safe placeholder contract. Reject invalid operations atomically.
@@ -95,4 +97,4 @@ Generate via the same engine and adapters, using original/synthetic local media:
 
 ## Acceptance tracking
 
-All F01–F20 are **pending** as of setup. Stage checkpoints above map to the brief; the final report must include each ID individually with status, reproduction steps/evidence, and any blocker. Browser/native permission tests must not be inferred from unit tests. No implementation, test success or app release is asserted by this plan.
+Stage 01 model-level evidence is recorded in [Stage 01 engine and evidence](PENBOOK_STAGE_01_ENGINE.md). F01, F02, F03, F04, F06, F07, F09, F12 and F18 have partial model-level evidence; no full browser-facing F01–F20 acceptance claim is made. Stage checkpoints above map to the brief; the final report must include each ID individually with status, reproduction steps/evidence, and any blocker. Browser/native permission tests must not be inferred from unit tests. No app release exists yet.
