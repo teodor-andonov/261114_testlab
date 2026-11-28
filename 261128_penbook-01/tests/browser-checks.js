@@ -1,4 +1,4 @@
-import { Renderer, Navigator, createRegistry, Engine, makeDocument, makeContainer, convertLayout } from '../src/index.js';
+import { Renderer, Navigator, createRegistry, Engine, makeDocument, makeContainer, convertLayout, importImage } from '../src/index.js';
 import { note, board, sheet, pages } from './fixtures/spatial.js';
 
 function check(ok,msg){if(!ok)throw Error(msg);}
@@ -74,16 +74,69 @@ async function runBrowserChecks(doc){
       check(h.engine.document===before,"presentation changed source");
     }finally{p.dispose();host.remove();}
   }));
+  await test("horizontal and vertical flow fixed-fit-fill use native layout",()=>{
+    const registry=createRegistry();
+    const engine=new Engine({registry,document:makeDocument({id:"sizing",root:makeContainer({
+      id:"root",layout:{type:"flow",direction:"horizontal",gap:10,padding:10},
+      extent:{x:{mode:"fixed",value:600},y:{mode:"fixed",value:180}}
+    })})});
+    engine.transact("sizes",tx=>{
+      const size=(x,y)=>({drawOrder:0,byLayout:{flow:{}},size:{x,y}});
+      tx.addContent("root","text",{id:"fixed",placement:size({mode:"fixed",value:100},{mode:"fill"}),data:{markdown:"Fixed"}});
+      tx.addContent("root","text",{id:"fit",placement:size({mode:"fit"},{mode:"fit"}),data:{markdown:"Fit"}});
+      tx.addContent("root","text",{id:"fill",placement:size({mode:"fill"},{mode:"fill"}),data:{markdown:"Fill"}});
+    });
+    const h=harness(doc,{engine,registry});
+    try {
+      const fixed=h.r.node("fixed"),fit=h.r.node("fit"),fill=h.r.node("fill");
+      check(fixed.offsetWidth===100&&fixed.offsetHeight===160,"fixed or cross-axis fill incorrect");
+      check(fit.offsetWidth>0&&fit.offsetWidth<100,"fit width not intrinsic");
+      check(near(fixed.offsetWidth+fit.offsetWidth+fill.offsetWidth,560),"remaining horizontal width not filled");
+      engine.transact("vertical",tx=>{tx.block("root").layout.direction="vertical";tx.block("fixed").placement.size.y={mode:"fixed",value:40};});
+      h.r.render();
+      check(fixed.offsetHeight===40&&fill.offsetWidth===580,"vertical size incorrect");
+      check(near(fixed.offsetHeight+fit.offsetHeight+fill.offsetHeight,140),"remaining vertical height not filled");
+    }finally{h.close();}
+  });
+  await test("reparent keeps mounted content; unknown payload has safe placeholder",withFixture(pages,h=>{
+    const node=h.r.node("page-1-title"),content=h.r.node("page-1-title").querySelector("h1");
+    h.engine.transact("move",tx=>tx.move("page-1-title","page-2",0));h.r.render();
+    check(h.r.node("page-1-title")===node&&node.querySelector("h1")===content,"reparent remounted content");
+    check(node.parentElement===h.r.contentNode("page-2"),"wrong parent");
+    h.engine.transact("unknown",tx=>{const b=tx.block("page-1-title");b.type="future-type";b.data={opaque:"<script>bad</script>"};});
+    h.r.render();
+    check(h.r.node("page-1-title").querySelector(".pb-placeholder")&&!h.r.node("page-1-title").querySelector("script"),"unsafe or missing unknown placeholder");
+    check(h.engine.block("page-1-title").data.opaque==="<script>bad</script>","unknown data lost");
+  }));
+  await test("file-byte image replacement uses one transaction and preserves original bytes",withFixture(note,async h=>{
+    const original=h.engine.block("image").data.resourceId,bytes=h.engine.readResource(original);
+    const file=new File([bytes],"duplicate.png",{type:"image/png"});
+    await importImage(h.engine,"image",file);
+    check(h.engine.block("image").data.resourceId===original&&h.engine.resourceCount===1,"identical image not deduplicated");
+    await importImage(h.engine,"image",new File([new Uint8Array([1,2,3])],"bytes.png",{type:"image/png"}));
+    const replacement=h.engine.block("image").data.resourceId;
+    check(replacement!==original&&h.engine.readResource(replacement).join(",")==="1,2,3","original file bytes not preserved");
+    h.engine.undo();h.r.render();
+    check(h.engine.block("image").data.resourceId===original,"image undo failed");
+    await h.r.node("image").querySelector("img").decode();
+  }));
   await test("registration-only content renders and updates without core changes",()=>{
     const registry=createRegistry();
     registry.register("content",{id:"smoke",defaultData:{text:"Test"},defaultProperties:{tone:"plain"},properties:{tone:{type:"enum",options:["plain","accent"]}},validate(){},
       mount(host,ctx){const n=doc.createElement("p");host.append(n);this.update(n,ctx);return n;},
-      update(n,ctx){n.textContent=ctx.data.text+" "+ctx.properties.tone;},unmount(){},renderPresentation(host,ctx){return this.mount(host,ctx);}
+      update(n,ctx){n.textContent=ctx.data.text+" "+ctx.properties.tone;},unmount(){},renderPresentation(host,ctx){check(!("commit" in ctx),"presentation context exposes commit");return this.mount(host,ctx);}
     });
     const engine=new Engine({document:makeDocument({id:"test",root:makeContainer({id:"root"})}),registry,idFactory:()=>"smoke-id"});
     engine.transact("add",tx=>tx.addContent("root","smoke"));
     const h=harness(doc,{engine,registry});
-    try{const p=h.r.node("smoke-id").querySelector("p");engine.context("smoke-id").commit("update",v=>{v.properties.tone="accent";});h.r.render();check(h.r.node("smoke-id").querySelector("p")===p&&p.textContent==="Test accent","registered renderer not updated");}
+    try{
+      const p=h.r.node("smoke-id").querySelector("p");
+      engine.context("smoke-id").commit("update",v=>{v.properties.tone="accent";});h.r.render();
+      check(h.r.node("smoke-id").querySelector("p")===p&&p.textContent==="Test accent","registered renderer not updated");
+      const host=doc.createElement("div"),present=new Renderer({engine,registry,host,mode:"presentation",observe:false});
+      try{present.render();check(present.node("smoke-id").querySelector("p").textContent==="Test accent","registered presentation failed");}
+      finally{present.dispose();}
+    }
     finally{h.close();}
   });
   return results;

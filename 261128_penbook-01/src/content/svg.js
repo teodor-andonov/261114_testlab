@@ -23,7 +23,11 @@ function safeSvgAttribute(name,value) {
   if(PAINT.has(name))return safeColor(s,null);
   if(NUMERIC.has(name))return single.test(s)?s:null;
   if(Object.hasOwn(ENUM,name))return ENUM[name].includes(s)?s:null;
-  if(name==="viewBox")return numbers.test(s)&&s.split(/[ ,\t\r\n]+/).length===4?s:null;
+  if(name==="viewBox"){
+    if(!numbers.test(s))return null;
+    const values=s.split(/[ ,\t\r\n]+/).map(Number);
+    return values.length===4&&values.every(Number.isFinite)&&values[2]>0&&values[3]>0?s:null;
+  }
   if(name==="d")return /^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]+$/.test(s)?s:null;
   if(name==="points"||name==="stroke-dasharray")return numbers.test(s)||s==="none"?s:null;
   if(name==="transform")return /^(?:(?:matrix|translate|scale|rotate|skewX|skewY)\([0-9eE.,+\-\s]+\)\s*)+$/.test(s)?s:null;

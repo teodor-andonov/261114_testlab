@@ -5,7 +5,7 @@ const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 function safeColor(value, fallback = "") {
   if (typeof value !== "string") return fallback;
   const s = value.trim();
-  return /^(?:#[0-9a-f]{3,8}|[a-z]{1,30}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\- /]+\))$/i.test(s)
+  return /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|[a-z]{1,30}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\- /]+\))$/i.test(s)
     ? s : fallback;
 }
 function safeBorder(value) {

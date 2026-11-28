@@ -5,7 +5,10 @@ import { runBrowserChecks } from './browser-checks.js';
 const fixtures={note,board,sheet,pages},$=id=>document.getElementById(id);
 let current,renderer,navigator;
 function status(message=""){
-  $("status").textContent=current.engine.document.title+" · "+navigator.mode+" · "+Math.round(navigator.camera.scale*100)+"% · "+renderer.count+" blocks";
+  $("status").textContent=current.engine.document.title+" · "+navigator.mode+" · "+(navigator.mode==="canvas"?Math.round(navigator.camera.scale*100)+"%":"100%")+" · "+renderer.count+" blocks";
+  $("fit").disabled=navigator.mode!=="canvas";
+  $("prev").disabled=navigator.mode!=="paged"||navigator.page===0;
+  $("next").disabled=navigator.mode!=="paged"||navigator.page>=navigator.pageCount-1;
   if(message)$("result").textContent=message;
 }
 function load(name){

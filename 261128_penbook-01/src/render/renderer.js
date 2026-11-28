@@ -5,6 +5,16 @@ import { containerBox } from '../layouts/render.js';
 
 function signature(value){return JSON.stringify(value);}
 
+// Presentation never receives authoring commands or the transaction/commit service.
+function presentationContext(context){
+  return Object.freeze({
+    id:context.id,type:context.type,data:context.data,properties:context.properties,
+    storedProperties:context.storedProperties,
+    resourceInfo:context.resourceInfo,readResource:context.readResource,
+    acquireResourceUrl:context.acquireResourceUrl
+  });
+}
+
 class Renderer {
   #engine; #registry; #host; #doc; #entries=new Map(); #roots=[]; #observer; #scheduled=false; #disposed=false;
   #mode; #rootSize; #pendingFrame=null; #measurements=new Map();
@@ -51,7 +61,9 @@ class Renderer {
   }
   #setContent(entry,block,allocation){
     const module=this.#registry.get("content",block.type);
-    const context=module?this.#engine.context(block.id):null;
+    const scoped=module?this.#engine.context(block.id):null;
+    const context=scoped&&this.#mode==="presentation"?presentationContext(scoped):scoped;
+    const mount=module&&(this.#mode==="presentation"?(module.renderPresentation||module.mount):module.mount);
     const props=module?context.properties:block.properties;
     const key=signature([block.data,props]);
     entry.innerStyles=applyStyles(entry.inner,{
@@ -61,13 +73,12 @@ class Renderer {
       boxSizing:"border-box"
     },entry.innerStyles);
     if(entry.signature===key)return;
-    if(!module||typeof module.mount!=="function"){
+    if(!module||typeof mount!=="function"){
       entry.inner.replaceChildren(placeholder(this.#doc,"Unsupported content: "+block.type));
     }else if(entry.module===module&&module.update){
       module.update(entry.state,context);
     }else{
       entry.module?.unmount?.(entry.state);entry.inner.replaceChildren();
-      const mount=this.#mode==="presentation"?(module.renderPresentation||module.mount):module.mount;
       entry.state=mount.call(module,entry.inner,context);
       entry.module=module;
     }
@@ -159,4 +170,4 @@ class Renderer {
   }
 }
 
-export { Renderer };
+export { Renderer, presentationContext };

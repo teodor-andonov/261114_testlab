@@ -6,6 +6,7 @@ import { freeBounds, axisAllocation, resolveExtent, layoutVisuals } from '../src
 import { safeLink } from '../src/content/markdown.js';
 import { safeSvgAttribute } from '../src/content/svg.js';
 import { safeColor, safeBorder } from '../src/render/style.js';
+import { presentationContext } from '../src/render/renderer.js';
 import { zoomAt, screenToDocument, fitCamera, fixedPages } from '../src/views/navigation.js';
 
 test("three content modules, registered layout/view visual hooks, resource sharing",()=>{
@@ -77,4 +78,13 @@ test("safe link, CSS, and SVG attribute policy rejects active and remote values"
   assert.equal(safeSvgAttribute("href","https://example.com"),null);
   assert.equal(safeSvgAttribute("fill","url(#a)"),null);
   assert.equal(safeSvgAttribute("d","M0 0 L20 20 Z"),"M0 0 L20 20 Z");
+  assert.equal(safeSvgAttribute("viewBox","0 0 -20 20"),null);
+  assert.equal(safeSvgAttribute("viewBox","0 0 1e999 20"),null);
+});
+
+test("presentation context has no editing capability",()=>{
+  const {engine}=note(),ctx=presentationContext(engine.context("heading"));
+  assert.equal("commit" in ctx,false);
+  assert.equal(ctx.data.markdown,engine.block("heading").data.markdown);
+  assert.ok(Object.isFrozen(ctx));
 });
