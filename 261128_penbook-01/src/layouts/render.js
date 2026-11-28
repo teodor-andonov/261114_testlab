@@ -24,6 +24,7 @@ function childBox(child, parent, context) {
     styles: {
       position: "relative", minWidth: "0", minHeight: "0",
       width: x.css, height: y.css, zIndex: String(p.drawOrder),
+      maxWidth: p.size.x.mode === "fit" && context.definite.x && parent.layout.type !== "freeform" ? "100%" : "none",
       display: child.common.visible === false ? "none" : "block"
     }
   };
@@ -79,8 +80,8 @@ function gridContainer(block, context) {
   const l = block.layout;
   return {
     display: "grid", gap: px(l.gap || 0), padding: px(l.padding || 0),
-    gridTemplateColumns: "repeat(" + l.columns + ", " + (context.definite.x ? "minmax(0,1fr)" : "minmax(0,max-content)") + ")",
-    gridTemplateRows: "repeat(" + l.rows + ", " + (context.definite.y ? "minmax(0,1fr)" : "minmax(0,max-content)") + ")",
+    gridTemplateColumns: "repeat(" + l.columns + ", " + "minmax(0,1fr)" + ")",
+    gridTemplateRows: "repeat(" + l.rows + ", " + "minmax(0,1fr)" + ")",
     alignItems: l.align === "center" ? "center" : l.align === "end" ? "end" : "start",
     justifyItems: l.align === "center" ? "center" : l.align === "end" ? "end" : "start"
   };

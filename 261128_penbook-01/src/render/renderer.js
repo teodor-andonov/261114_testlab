@@ -1,8 +1,7 @@
 import { invariant } from '../core/json.js';
 import { effectiveCommon } from '../core/model.js';
-import { applyStyles, installStyles } from './style.js';
+import { applyStyles, installStyles, placeholder } from './style.js';
 import { containerBox } from '../layouts/render.js';
-import { placeholder } from '../content/modules.js';
 
 function signature(value){return JSON.stringify(value);}
 
@@ -56,9 +55,9 @@ class Renderer {
     const props=module?context.properties:block.properties;
     const key=signature([block.data,props]);
     entry.innerStyles=applyStyles(entry.inner,{
-      width:allocation.x.definite?"100%":"max-content",
+      width:allocation.x.definite?"100%":"auto",
       height:allocation.y.definite?"100%":"max-content",
-      maxWidth:allocation.x.definite?"100%":"none",
+      maxWidth:"100%",
       boxSizing:"border-box"
     },entry.innerStyles);
     if(entry.signature===key)return;
@@ -91,6 +90,7 @@ class Renderer {
     invariant(visual&&typeof visual.child==="function",block.id,"layout renderer unavailable");
     const box=containerBox(block,allocation,block.placement===null);
     entry.box=box;entry.visual=visual;
+    if(!visual.bounds){this.#measurements.delete(block.id);entry.origin={x:0,y:0};}
     const context={definite:box.definite,origin:entry.origin};
     const style={...box.styles,...visual.container(block,context)};
     // Measured auto/freeform dimensions survive ordinary reconciliation until the next measurement.
@@ -128,6 +128,7 @@ class Renderer {
     if(this.#disposed)return;
     // Postorder: nested auto boards settle before their parent bounds are measured.
     const visit=entry=>{
+      if(entry.outer.hidden||entry.block.common.visible===false)return;
       for(const child of entry.children)visit(child);
       if(!entry.visual?.bounds||entry.kind!=="container")return;
       const parent=entry.block;

@@ -75,8 +75,10 @@ class Navigator {
     invariant(!this.#disposed,"view","disposed");
     const definition=this.#registry.require("view",id);
     invariant(definition.visual,"view","navigation implementation unavailable");
-    this.#visual?.exit(this);this.#drag=null;this.#mode=id;this.#visual=definition.visual;
-    this.viewport.scrollLeft=0;this.viewport.scrollTop=0;this.#visual.enter(this);this.refresh();
+    this.#visual?.exit(this);
+    if(this.#drag&&this.viewport.hasPointerCapture?.(this.#drag.id))this.viewport.releasePointerCapture(this.#drag.id);
+    this.#drag=null;this.#mode=id;this.#visual=definition.visual;
+    this.viewport.scrollLeft=0;this.viewport.scrollTop=0;this.#visual.enter(this);this.refresh();this.renderer.measure();
   }
   refresh(){this.#visual?.update(this);}
   pan(dx,dy){this.camera={...this.camera,x:this.camera.x+dx,y:this.camera.y+dy};this.refresh();}
@@ -87,15 +89,16 @@ class Navigator {
     this.camera=fitCamera(this.viewport.clientWidth,this.viewport.clientHeight,root.offsetWidth,root.offsetHeight);this.refresh();
   }
   toDocument(clientX,clientY){
-    const rect=this.viewport.getBoundingClientRect();
+    const root=this.renderer.contentNode(this.engine.document.root.id);
+    if(!root)return {x:0,y:0};
+    const rect=root.getBoundingClientRect(),scale=this.#mode==="canvas"?this.camera.scale:1;
     const bounds=this.renderer.bounds(this.engine.document.root.id)||{x:0,y:0};
-    const camera=this.#mode==="canvas"?this.camera:{scale:1,x:-this.viewport.scrollLeft,y:-this.viewport.scrollTop};
     const pad=this.engine.document.root.layout.padding||0;
     const origin=this.engine.document.root.layout.type==="freeform"?{x:bounds.x-pad,y:bounds.y-pad}:{x:0,y:0};
-    return screenToDocument(camera,clientX-rect.left,clientY-rect.top,origin);
+    return {x:(clientX-rect.left)/scale-root.clientLeft+origin.x,y:(clientY-rect.top)/scale-root.clientTop+origin.y};
   }
   goTo(index){this.page=clamp(Math.round(index),0,Math.max(0,this.pageCount-1));this.refresh();}
-  dispose(){if(this.#disposed)return;this.#visual?.exit(this);this.#listeners.forEach(fn=>fn());this.#listeners=[];this.#disposed=true;}
+  dispose(){if(this.#disposed)return;if(this.#drag&&this.viewport.hasPointerCapture?.(this.#drag.id))this.viewport.releasePointerCapture(this.#drag.id);this.#drag=null;this.#visual?.exit(this);this.#listeners.forEach(fn=>fn());this.#listeners=[];this.#disposed=true;}
 }
 
 export { zoomAt, screenToDocument, fitCamera, fixedPages, viewVisuals, Navigator };

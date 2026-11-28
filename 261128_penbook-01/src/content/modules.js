@@ -1,5 +1,5 @@
 import { invariant, record, identifier } from '../core/json.js';
-import { safeColor } from '../render/style.js';
+import { safeColor, placeholder } from '../render/style.js';
 import { renderMarkdown } from './markdown.js';
 import { sanitizeSvg } from './svg.js';
 
@@ -8,9 +8,6 @@ const fitValues=["contain","cover","fill"];
 const fitProperty={type:"enum",options:fitValues};
 const fitCheck=(properties,path)=>invariant(fitValues.includes(properties.fit),path+".fit","invalid fit");
 const textCheck=(value,path)=>invariant(typeof value==="string",path,"expected string");
-function placeholder(doc, message) {
-  const node=doc.createElement("div");node.className="pb-placeholder";node.textContent=message;return node;
-}
 
 // Every module exposes the same DOM presentation mount/update/unmount path.
 // Stage 03 will layer editing on top; Stage 05 will reuse it with an export asset resolver.
@@ -40,7 +37,7 @@ const imageModule={
   },
   references({data}){return {resources:data.resourceId===null?[]:[data.resourceId]};},
   validateResources({data,resources,path}){
-    if(data.resourceId!==null)invariant(IMAGE_MIMES.has(resources[data.resourceId]?.mime),path,"unsupported raster image MIME");
+    if(data.resourceId!==null&&Object.hasOwn(resources,data.resourceId))invariant(IMAGE_MIMES.has(resources[data.resourceId].mime),path,"unsupported raster image MIME");
   },
   mount(host,context){
     const doc=host.ownerDocument,figure=doc.createElement("figure"),image=doc.createElement("img"),caption=doc.createElement("figcaption");
@@ -87,12 +84,14 @@ function registerContent(registry) {
   return registry.register("content",textModule).register("content",imageModule).register("content",svgModule);
 }
 async function importImage(engine, blockId, file) {
+  invariant(engine.block(blockId).type==="image","image","target is not an image block");
   invariant(IMAGE_MIMES.has(file.type),"image","unsupported raster image MIME");
   const bytes=await file.arrayBuffer();
+  invariant(engine.block(blockId).type==="image","image","target changed while reading the file");
   return engine.context(blockId).commit("Import image",(payload,services)=>{
     payload.data.resourceId=services.importResource(bytes,file.type);
     if(!payload.data.alt)payload.data.alt=file.name||"Image";
   });
 }
 
-export { IMAGE_MIMES, placeholder, textModule, imageModule, svgModule, registerContent, importImage };
+export { IMAGE_MIMES, textModule, imageModule, svgModule, registerContent, importImage };

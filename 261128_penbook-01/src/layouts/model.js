@@ -47,7 +47,7 @@ function spacing(layout, path) {
 }
 
 function installSpatial(registry, { layouts = {}, views = {} } = {}) {
-  // These are model contracts, not rendering implementations. Stage 02 adds rendering hooks.
+  // Model contracts optionally receive their registered visual implementations.
   registry.register("layout", {
     id: "freeform",
     visual: layouts.freeform,

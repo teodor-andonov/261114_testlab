@@ -39,8 +39,8 @@ async function runBrowserChecks(doc){
     check(bounds.x===-160&&bounds.y===-60,"negative origin missing");
     check(root.offsetWidth>=592&&root.offsetHeight>=352,"finite bounds incomplete");
     h.nav.setView("canvas");h.nav.fit();const source=h.engine.document;
-    const rect=h.viewport.getBoundingClientRect(),c=h.nav.camera;
-    const local=h.nav.toDocument(rect.left+c.x+c.scale*16,rect.top+c.y+c.scale*16);
+    const rect=root.getBoundingClientRect(),c=h.nav.camera;
+    const local=h.nav.toDocument(rect.left+c.scale*16,rect.top+c.scale*16);
     check(near(local.x,-160)&&near(local.y,-60),"camera inverse wrong");
     h.nav.zoom(1.5);check(h.engine.document===source,"navigation changed source");
     for(const type of ["grid","flow","freeform"]){h.engine.transact(type,tx=>convertLayout(tx,"root",{type}));h.r.render();}
@@ -63,6 +63,16 @@ async function runBrowserChecks(doc){
     check(!s.querySelector("script,foreignObject,image")&&!s.querySelector("svg").hasAttribute("onload"),"unsafe SVG nodes");
     check(!s.querySelector("rect").hasAttribute("fill"),"remote paint retained");
     check(s.querySelector("[data-sanitized]"),"no sanitization diagnostic");
+  }));
+  await test("presentation reuses content/layout renderer and does not mutate source",withFixture(sheet,h=>{
+    const host=doc.createElement("div");doc.body.append(host);
+    const p=new Renderer({engine:h.engine,registry:h.registry,host,mode:"presentation"});
+    try{
+      const before=h.engine.document;p.render();
+      check(p.node("annotation").querySelector("svg").outerHTML===h.r.node("annotation").querySelector("svg").outerHTML,"presentation SVG diverged");
+      check(p.node("sheet-title").querySelector("h1").outerHTML===h.r.node("sheet-title").querySelector("h1").outerHTML,"presentation text diverged");
+      check(h.engine.document===before,"presentation changed source");
+    }finally{p.dispose();host.remove();}
   }));
   await test("registration-only content renders and updates without core changes",()=>{
     const registry=createRegistry();

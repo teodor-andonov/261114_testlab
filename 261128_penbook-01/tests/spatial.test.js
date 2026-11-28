@@ -38,6 +38,7 @@ test("native flow and overlapping grid style semantics",()=>{
   assert.equal(overlay.styles.zIndex,"10");
   assert.equal(overlay.styles.justifySelf,"stretch");
   assert.equal(layoutVisuals.grid.container(root,context).gridTemplateColumns,"repeat(3, minmax(0,1fr))");
+  assert.equal(layoutVisuals.grid.container(root,{definite:{x:false,y:false}}).gridTemplateColumns,"repeat(3, minmax(0,1fr))");
 });
 test("free bounds include negative and rotated content and exclude invisible objects",()=>{
   assert.deepEqual(freeBounds([{x:-20,y:-10,width:80,height:30},{x:100,y:30,width:10,height:20},{x:-999,y:-999,width:1,height:1,visible:false}],{x:false,y:false},5),{x:-20,y:-10,width:140,height:70});

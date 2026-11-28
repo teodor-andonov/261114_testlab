@@ -40,14 +40,21 @@ const presentationCSS = [
   ".pb-text code{font-family:monospace;background:#eeeeee;padding:.08em .2em}",
   ".pb-text a{color:#315b94;text-decoration:underline}",
   ".pb-image{display:flex;flex-direction:column;margin:0;min-width:0;min-height:0;width:100%;height:100%}",
-  ".pb-image img{display:block;min-width:0;min-height:0;max-width:100%;max-height:100%;flex:1 1 auto}",
+  ".pb-image img{display:block;min-width:0;min-height:0;width:100%;max-width:100%;max-height:100%;flex:1 1 auto}",
   ".pb-image figcaption{flex:none;font:12px/1.4 system-ui,sans-serif;margin-top:4px}",
   ".pb-svg{width:100%;height:100%;min-width:0;min-height:0;display:block}",
-  ".pb-svg svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%}",
+  ".pb-svg svg{display:block;width:100%;height:100%;max-width:100%;max-height:100%;overflow:hidden}",
   ".pb-placeholder{font:12px/1.4 system-ui,sans-serif;color:#666;border:1px dashed #aaa;padding:8px;box-sizing:border-box}",
   ".pb-viewport{position:relative;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain}",
   ".pb-stage{position:relative;width:max-content;min-width:100%;transform-origin:0 0}"
 ].join("\n");
+
+function placeholder(doc, message) {
+  const node = doc.createElement("div");
+  node.className = "pb-placeholder";
+  node.textContent = message;
+  return node;
+}
 
 function installStyles(doc) {
   const existing = doc.getElementById("penbook-presentation-style");
@@ -59,4 +66,4 @@ function installStyles(doc) {
   return style;
 }
 
-export { px, clamp, safeColor, safeBorder, applyStyles, presentationCSS, installStyles };
+export { px, clamp, safeColor, safeBorder, applyStyles, presentationCSS, installStyles, placeholder };
