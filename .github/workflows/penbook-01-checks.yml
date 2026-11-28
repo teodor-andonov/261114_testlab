@@ -1,0 +1,44 @@
+name: Penbook 01 checks
+
+on:
+  push:
+    branches: [main, 'dev/penbook-01-stage-*']
+    paths:
+      - '261128_penbook-01/**'
+      - '.github/workflows/penbook-01-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  model-and-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: 261128_penbook-01
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native Node regression suite
+        run: |
+          node --version
+          npm test
+      - name: Real Chromium spatial harness
+        run: |
+          set -euo pipefail
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          "$browser" --version
+          python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/penbook-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/tests/browser.html >/dev/null; then break; fi
+            sleep 1
+          done
+          timeout 75s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=20000 --dump-dom 'http://127.0.0.1:8080/tests/browser.html?test' > /tmp/penbook-browser.html
+          cat /tmp/penbook-browser.html
+          grep -q 'data-test-result="pass"' /tmp/penbook-browser.html

@@ -46,10 +46,11 @@ function spacing(layout, path) {
   }
 }
 
-function installSpatial(registry) {
-  // These are model contracts, not rendering implementations. Stage 02 adds rendering hooks.
+function installSpatial(registry, { layouts = {}, views = {} } = {}) {
+  // Model contracts optionally receive their registered visual implementations.
   registry.register("layout", {
     id: "freeform",
+    visual: layouts.freeform,
     supportsUnbounded: true,
     validate(layout, path) {
       spacing(layout, path);
@@ -70,6 +71,7 @@ function installSpatial(registry) {
 
   registry.register("layout", {
     id: "flow",
+    visual: layouts.flow,
     validate(layout, path) {
       spacing(layout, path);
       invariant(["vertical", "horizontal"].includes(layout.direction),
@@ -86,6 +88,7 @@ function installSpatial(registry) {
 
   registry.register("layout", {
     id: "grid",
+    visual: layouts.grid,
     validate(layout, path) {
       spacing(layout, path);
       for (const key of ["columns", "rows"]) {
@@ -112,12 +115,12 @@ function installSpatial(registry) {
     }
   });
 
-  for (const id of ["scroll", "canvas", "paged"]) registry.register("view", { id });
+  for (const id of ["scroll", "canvas", "paged"]) registry.register("view", { id, visual: views[id] });
   return registry;
 }
 
-function makeRegistry() {
-  return installSpatial(new Registry());
+function makeRegistry(visuals) {
+  return installSpatial(new Registry(), visuals);
 }
 
 export { axis, extent, defaultPlacement, placement, spacing, installSpatial, makeRegistry };

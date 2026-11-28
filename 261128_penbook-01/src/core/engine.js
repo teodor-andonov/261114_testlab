@@ -119,7 +119,8 @@ class Engine {
     const value = snapshot(doc);
     return Object.freeze({
       document: value,
-      diagnostics: snapshot(validateDocument(value, this.#registry, store))
+      diagnostics: snapshot(validateDocument(value, this.#registry, store)),
+      index: indexBlocks(value)
     });
   }
 
@@ -137,7 +138,11 @@ class Engine {
   get redoLabel() { return this.#future.at(-1)?.label; }
   get resourceCount() { return this.#store.count; }
 
-  block(id) { return getBlock(this.document, id).block; }
+  block(id) {
+    const entry = this.#current.index.get(id);
+    invariant(entry, `block.${id}`, "block not found");
+    return entry.block;
+  }
   properties(id) { return effectiveProperties(this.#registry, this.block(id)); }
   common(id) { return effectiveCommon(this.block(id)); }
 

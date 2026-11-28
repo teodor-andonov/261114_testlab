@@ -2,39 +2,51 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 01, model engine. No runnable editor or gallery entry yet.
+**Current checkpoint:** Stage 02 — spatial engine and shared renderer. A runnable development harness exists, not a finished editor or published gallery application.
 
 ## Development
 
-From this folder, with Node.js 22 or later:
+From this folder, with Node.js 22+ and Python 3:
 
 ```sh
 npm test
 npm run check
+npm run serve:tests
 ```
 
-There are no npm dependencies to install. Node is used only for development tests; the production model modules are ordinary browser-compatible ES modules. The public entry point is `src/index.js`.
+Open `http://localhost:8080/tests/browser.html` in desktop Chromium. Choose a note, freeform board, architectural sheet or nested pages fixture. Switch views, fit/reset the canvas, navigate pages, convert layouts, undo, or edit a text sample. Run the browser checks using the button or open `?test` for automatic checks.
+
+The HTTP server is a development-only static file server for ES modules. There is no application backend, framework, package installation, remote asset fetch or persistent browser document storage. The source uses ordinary browser-compatible ES modules. The public entry point is `src/index.js`.
+
+The isolated [Penbook checks workflow](../.github/workflows/penbook-01-checks.yml) runs the native Node tests and real headless Chrome checks. It does not modify the Testlab deploy pipeline.
 
 ## Documents
 
 - [Prototype 01 brief](docs/PENBOOK_PROTOTYPE_01.md) — active scope and acceptance criteria
 - [Vision](docs/PENBOOK_VISION.md) and [Architecture](docs/PENBOOK_ARCHITECTURE.md) — product and system context
 - [Implementation plan](docs/PENBOOK_IMPLEMENTATION_PLAN.md) — stages within Prototype 01
-- [Stage 01 engine](docs/PENBOOK_STAGE_01_ENGINE.md) — current schema, contracts, decisions, evidence and limitations
+- [Stage 01 engine](docs/PENBOOK_STAGE_01_ENGINE.md) — schema, transactions, resource model and initial evidence
+- [Stage 02 spatial engine](docs/PENBOOK_STAGE_02_SPATIAL.md) — layout semantics, shared renderer, three content types, navigation, conversion, browser evidence and limitations
 
 ## Files
 
 ```
 src/
-  index.js              public model API
-  core/                 JSON invariants, registry, model, operations, transactions
-  layouts/model.js      model-level layout and view definitions
-  resources/store.js    immutable bytes and object URL leases
+  index.js                  public API
+  application.js            explicit production module registration
+  core/                     JSON invariants, registry, model, operations, transactions
+  layouts/                  layout model, visual rules and conversion
+  content/                  Markdown, raster image and safe SVG
+  render/                   keyed shared renderer and static styles
+  resources/                immutable bytes and object URL leases
+  views/                    scroll, pan/zoom and paged navigation
 tests/
-  smoke-module.js       registration-only test type and fixture generator
-  cases.js              portable regression suite
-  core.test.js          Node test runner
-  fixtures/source-only.json
+  cases.js                  portable core regressions
+  core.test.js              native Node core tests
+  spatial.test.js           native Node spatial tests
+  smoke-module.js           test-only registration
+  fixtures/                 source-only JSON and four generated spatial fixtures
+  browser.html / browser.js / browser-checks.js
 ```
 
-No application server, browser document database, earlier prototype code, or shared Testlab changes. Stage 02 adds actual rendering, user-facing modules and view behaviour. The test-only fixture is not a supported user-facing document type or one of the five final demos.
+Stage 03 adds the actual authoring shell, selection and contextual module editors. Stage 04 adds presets; Stage 05 adds real files and portable formats. The current fixtures and harness are development material, not the final five editable demonstration files.
