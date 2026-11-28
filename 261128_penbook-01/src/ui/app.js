@@ -1,6 +1,6 @@
 import { Session } from './session.js';
 import { note, board, sheet, pages } from '../demo/fixtures.js';
-import { createRegistry, Engine, makeDocument } from '../index.js';
+import { createRegistry, Engine, makeDocument, indexBlocks } from '../index.js';
 import { element } from '../content/editors.js';
 
 const $=id=>document.getElementById(id);
@@ -36,16 +36,16 @@ function allCommands(){
   if(session.preview)return session.commands();
   return [...session.commands(),
     {id:"panel.hierarchy",label:"Toggle hierarchy",run:()=>toggle("hide-left")},
-    {id:"panel.properties",label:"Toggle properties",run:()=>toggle("hide-right")},
+    {id:"panel.properties",label:"Toggle properties",run:()=>toggle("hide-properties")},
     {id:"panel.tools",label:"Toggle module tools",run:()=>toggle("hide-tools")},
     {id:"sample.reset",label:"Reset sample",run:()=>load($("fixture").value)},
     {id:"file.save",label:"Save document (Stage 05)",run:()=>session.report("File saving arrives in Stage 05. Current document is in memory.")}
   ];
 }
-function toggle(name){ui.shell.classList.toggle(name);}
+function toggle(name){ui.shell.classList.toggle(name);ui.shell.classList.toggle("hide-right",ui.shell.classList.contains("hide-properties")&&ui.shell.classList.contains("hide-tools"));}
 function renderToolbar(){
   const host=$("context-actions");host.replaceChildren();
-  const ids=session.mode==="composition"?["block.container","block.add.text","block.add.image","block.add.svg","block.duplicate","block.delete"]:["source.block","mode.composition"];
+  const ids=session.mode==="composition"?["block.container",...session.registry.list("content").map(m=>"block.add."+m.id),"block.duplicate","block.delete"]:["source.block","mode.composition"];
   for(const id of ids){const cmd=allCommands().find(c=>c.id===id);if(!cmd)continue;const b=element(document,"button",{type:"button",textContent:cmd.label,disabled:cmd.enabled===false});b.onclick=()=>run(id);host.append(b);}
 }
 function renderPalette(){
@@ -67,7 +67,17 @@ function openSource(kind){
     try{
       const data=JSON.parse(input.value);
       if(session.engine.document!==before)throw Error("Document changed; reopen source editor.");
-      session.engine.transact("Edit "+kind+" source",tx=>{if(kind==="document")tx.replaceSource(data);else tx.block(id).data=data;});
+      session.engine.transact("Edit "+kind+" source",tx=>{
+        if(kind==="document")tx.replaceSource(data);else tx.block(id).data=data;
+        const oldIndex=indexBlocks(before);
+        for(const {block:b} of indexBlocks(tx.draft).values()){
+          if(b.kind!=="content")continue;
+          const old=oldIndex.get(b.id)?.block;
+          if(old?.type===b.type&&JSON.stringify(old.data)===JSON.stringify(b.data)&&JSON.stringify(old.properties)===JSON.stringify(b.properties))continue;
+          const module=session.registry.get("content",b.type);
+          module?.validateSource?.({data:b.data,properties:{...module.defaultProperties,...b.properties},doc:document});
+        }
+      });
       source.close();session.refresh();session.activateEditor();renderToolbar();
     }catch(e){error.textContent=e.message;}
   };

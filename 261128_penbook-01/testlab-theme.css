@@ -34,3 +34,5 @@ dialog{background:var(--chrome);color:var(--ink);border:1px solid var(--line);bo
 .preview-mode{grid-template-rows:minmax(0,1fr)!important}.preview-mode .app-header,.preview-mode #context,.preview-mode footer,.preview-mode .left-panel,.preview-mode .right-panel{display:none}.preview-mode .workspace{grid-template-columns:minmax(0,1fr)!important}.preview-mode #exit-preview{display:block}
 @media(max-width:900px){.workspace{grid-template-columns:160px minmax(0,1fr) 230px}.hide-left .workspace{grid-template-columns:0 minmax(0,1fr) 230px}.hide-right .workspace{grid-template-columns:160px minmax(0,1fr) 0}}
 @media(max-width:650px){.workspace{grid-template-columns:100px minmax(0,1fr) 170px}.hide-left .workspace{grid-template-columns:0 minmax(0,1fr) 170px}.hide-right .workspace{grid-template-columns:100px minmax(0,1fr) 0}.app-header{gap:5px}.editor-field{grid-template-columns:1fr}kbd{display:none}}
+
+.hide-properties #properties,.hide-properties .properties-title{display:none}

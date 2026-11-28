@@ -63,7 +63,9 @@ const imageModule={
   renderPresentation(host,context){return this.mount(host,context);}
 };
 const svgModule={
-  id:"svg",createEditor:editSvg,defaultData:{svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150"></svg>'},
+  id:"svg",createEditor:editSvg,
+  validateSource({data,properties,doc}){sanitizeSvg(doc,data.svg,properties.fit);},
+  defaultData:{svg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 150"></svg>'},
   defaultProperties:{fit:"contain"},properties:{fit:fitProperty},
   validate({data,properties,path}){
     record(data,path+".data");textCheck(data.svg,path+".svg");

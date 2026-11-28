@@ -31,7 +31,7 @@ class Registry {
       d.properties = snapshot(record(d.properties ?? {}, `${id}.properties`));
       for (const key of [
         "references", "remapReferences", "validateResources", "mount", "update", "unmount",
-        "renderPresentation", "commands", "createEditor"
+        "renderPresentation", "commands", "createEditor", "validateSource"
       ]) {
         if (d[key] !== undefined) {
           invariant(typeof d[key] === "function", `${id}.${key}`, "expected callback");

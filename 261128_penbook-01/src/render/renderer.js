@@ -30,6 +30,16 @@ class Renderer {
   node(id){return this.#entries.get(id)?.outer||null;}
   contentNode(id){return this.#entries.get(id)?.inner||null;}
   bounds(id){return this.#measurements.get(id)||null;}
+  // Transient editor draft: reuse the module visual update, never change the model.
+  previewData(id,data){
+    invariant(this.#mode==="editor","renderer","drafts are editor-only");
+    const e=this.#entries.get(id);
+    if(!e?.module?.update)return;
+    const context=this.#engine.context(id);
+    e.signature=null; // next committed reconciliation must restore the authoritative data
+    e.module.update(e.state,{...presentationContext(context),data});
+    this.measure();
+  }
   #schedule(){
     if(this.#disposed||this.#scheduled)return;
     this.#scheduled=true;

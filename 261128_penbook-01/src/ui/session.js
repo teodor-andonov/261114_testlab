@@ -82,7 +82,9 @@ class Session {
   finishEditor(cancel=false){
     const e=this.editor;if(!e)return true;
     if(!cancel){try{e.state.commit?.();}catch(error){this.report(error.message);e.state.focus?.();return false;}}
-    this.editor=null;e.state.dispose?.();this.ui.tools.replaceChildren();return true;
+    this.editor=null;e.state.dispose?.();this.ui.tools.replaceChildren();
+    if(!this.disposed){this.renderer.render();this.nav.refresh();}
+    return true;
   }
   activateEditor(){
     if(this.preview||this.mode!=="content"||this.editor)return;
@@ -94,7 +96,7 @@ class Session {
     const context=this.engine.context(block.id),token={id:block.id,state:null};
     this.editor=token;
     const services={commit:(label,fn)=>{if(!services.active())throw Error("Editor closed");return this.commitEditor(label,fn);},
-      changed:()=>{if(services.active())this.status();},error:msg=>this.report(msg),active:()=>!this.disposed&&this.editor===token};
+      changed:()=>{if(services.active())this.status();},previewData:data=>{if(services.active())this.renderer.previewData(block.id,data);},error:msg=>this.report(msg),active:()=>!this.disposed&&this.editor===token};
     try{
       token.state=module.createEditor(host,context,services);
       const row=element(host.ownerDocument,"div",{className:"editor-tools"});
@@ -102,7 +104,7 @@ class Session {
         const b=element(host.ownerDocument,"button",{type:"button",textContent:label});
         b.onclick=()=>{if(this.finishEditor(cancel)){this.refresh();this.activateEditor();}};row.append(b);
       }
-      host.append(row);this.status();
+      host.append(row);this.status();this.ui.onChange?.();
     }catch(e){this.editor=null;host.textContent=e.message;}
   }
   renderTree(){
