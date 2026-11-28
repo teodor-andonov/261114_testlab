@@ -6,6 +6,7 @@ import { PresetLibrary } from '../presets/library.js';
 import { standardPreset, newFromPreset } from '../presets/config.js';
 import { FileWorkspace } from './files.js';
 import { enableOffline } from '../files/offline.js';
+import { DEMOS, demoFile, fetchDemo } from '../demo/library.js';
 
 const $=id=>document.getElementById(id);
 const ui={
@@ -74,6 +75,7 @@ function allCommands(){
     {id:"preset.capture-document",label:"Capture current root as new-document template",run:()=>session.captureTemplate("document")},
     {id:"file.new",label:"New document from preset",enabled:!workspace.busy,run:openNew},
     {id:"file.open",label:"Open document",enabled:!workspace.busy,run:()=>workspace.open()},
+    {id:"demo.library",label:"Open demonstration files",enabled:!workspace.busy,run:openDemoLibrary},
     {id:"file.save",label:"Save document",enabled:!workspace.busy,run:()=>workspace.save()},
     {id:"file.save-html",label:"Save as HTML",enabled:!workspace.busy,run:()=>workspace.saveAs("html")},
     {id:"file.save-json",label:"Save as JSON",enabled:!workspace.busy,run:()=>workspace.saveAs("json")},
@@ -151,6 +153,33 @@ document.addEventListener("keydown",e=>{
   else if(mod&&key==="d"){e.preventDefault();run("block.duplicate");}
   else if(key==="delete"||key==="backspace"){e.preventDefault();run("block.delete");}
 });
+function openDemo(key,format="html",force=false){
+  return workspace.task(async()=>workspace.openDecoded(await fetchDemo(key,format),null,{force}));
+}
+function openDemoLibrary(){
+  if(workspace.busy)return;
+  const host=$("demo-list");host.replaceChildren();
+  for(const item of DEMOS){
+    const row=element(document,"article",{className:"demo-row"});
+    const info=element(document,"div");
+    info.append(element(document,"strong",{textContent:item.title}),element(document,"p",{textContent:item.description}));
+    const actions=element(document,"div",{className:"demo-actions"});
+    const open=element(document,"button",{textContent:"Open copy",type:"button"});
+    open.onclick=async()=>{
+      open.disabled=true;$("demo-error").textContent="";
+      try{if(await openDemo(item.key))$("demo-dialog").close();else $("demo-error").textContent=ui.result.textContent||"Open cancelled.";}
+      finally{open.disabled=false;}
+    };
+    actions.append(open);
+    for(const format of item.json?["html","json"]:["html"]){
+      const file=demoFile(item.key,format);
+      const a=element(document,"a",{href:file.url,download:file.name,textContent:format.toUpperCase()});
+      actions.append(a);
+    }
+    row.append(info,actions);host.append(row);
+  }
+  $("demo-error").textContent="";$("demo-dialog").showModal();
+}
 function populate(select,includeActive=false){
   select.replaceChildren();
   if(includeActive)select.append(element(document,"option",{value:"active",textContent:"Current active configuration"}));
@@ -179,7 +208,7 @@ $("preset-remove-app").onclick=()=>presetAction(()=>{library.remove($("preset-ch
 $("preset-capture-page").onclick=()=>presetAction(()=>{if(!session.captureTemplate("page"))throw Error("Finish the active content editor first.");return "Captured active page template.";});
 $("preset-capture-root").onclick=()=>presetAction(()=>{if(!session.captureTemplate("document"))throw Error("Finish the active content editor first.");return "Captured active document template.";});
 $("open-presets").onclick=openPresets;$("open-new").onclick=()=>{if(!workspace.busy)openNew();};
-$("open-file").onclick=()=>run("file.open");$("open-folder").onclick=()=>run("folder.open");$("save-file").onclick=()=>run("file.save");
+$("open-demos").onclick=()=>run("demo.library");$("open-file").onclick=()=>run("file.open");$("open-folder").onclick=()=>run("folder.open");$("save-file").onclick=()=>run("file.save");
 ui.fileInput.onchange=()=>{const file=ui.fileInput.files?.[0];if(file)workspace.openFile(file);ui.fileInput.value="";};
 window.addEventListener("beforeunload",e=>{if(workspace.dirty){e.preventDefault();e.returnValue="";}});
 load("note",true);
@@ -188,4 +217,4 @@ enableOffline($("offline-status"));
 
 // The test harness uses the same public command dispatcher and live session.
 function getSession(){return session;}
-export { getSession, run, load, createNew, workspace };
+export { getSession, run, load, createNew, workspace, openDemo };

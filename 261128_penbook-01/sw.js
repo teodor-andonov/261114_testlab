@@ -1,7 +1,7 @@
-// Penbook-specific static application cache. No document files or runtime state.
+// Static code and immutable bundled demo assets only. Never cache user documents or runtime state.
 // Increment alongside package.json whenever the app ships changed code.
 const CACHE_PREFIX="testlab-penbook-01-app-";
-const CACHE_NAME=CACHE_PREFIX+"0.0.6";
+const CACHE_NAME=CACHE_PREFIX+"0.0.7";
 const scope=new URL(self.registration.scope);
 const entry=new URL("index.html",scope).href;
 const APP_FILES=[
@@ -19,6 +19,15 @@ const APP_FILES=[
   "src/core/operations.js",
   "src/core/registry.js",
   "src/demo/fixtures.js",
+  "src/demo/library.js",
+  "demos/01-text-note.html",
+  "demos/01-text-note.json",
+  "demos/02-moodboard.html",
+  "demos/03-architectural-sheet.html",
+  "demos/04-paged-notebook.html",
+  "demos/04-paged-notebook.json",
+  "demos/05-mixed-composition.html",
+  "demos/05-mixed-composition.json",
   "src/files/local.js",
   "src/formats/html.js",
   "src/formats/index.js",
@@ -80,8 +89,8 @@ self.addEventListener("fetch",event=>{
     const cache=await caches.open(CACHE_NAME),cached=await cache.match(key);
     if(cached)return cached;
     // Only explicit static shell assets can enter this cache.
-    // Missing required app assets indicate a damaged/evicted cache; request them
-    // from the network, but do not mix a different deployed app into this cache.
+    // Missing required assets indicate a damaged/evicted cache; fail closed
+    // rather than mixing a different deployed release into this cache.
     if(appPaths.has(key))return Response.error();
     const response=await fetch(event.request);
     if(response.ok)await cache.put(key,response.clone());

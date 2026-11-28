@@ -24,4 +24,6 @@ test("offline cache version matches release, covers all reachable editor modules
   }
   await visit("index.html");await visit("testlab-theme.css");await visit("src/ui/app.js");
   for(const path of entries)await readFile(resolve(root,path));
+  const demoFiles=["01-text-note.html","01-text-note.json","02-moodboard.html","03-architectural-sheet.html","04-paged-notebook.html","04-paged-notebook.json","05-mixed-composition.html","05-mixed-composition.json"];
+  for(const name of demoFiles)assert.ok(entries.includes("demos/"+name),"missing shipped demo "+name);
 });
