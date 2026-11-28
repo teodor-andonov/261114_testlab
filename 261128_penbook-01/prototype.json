@@ -1,8 +1,8 @@
 {
   "title": "Penbook 01",
-  "description": "Stage 05: file-first Penbook editor with portable HTML and JSON, embedded resources, standalone presentation and local folder access.",
+  "description": "Stage 06: five portable editable architectural demo documents, modular file-first editing, local folders, offline HTML and evaluated foundation.",
   "category": "Design / Documents",
-  "status": "Stage 05 preview",
+  "status": "Stage 06 preview",
   "icon": "notebook-pen",
   "tags": [
     "Documents",
