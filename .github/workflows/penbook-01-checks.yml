@@ -46,9 +46,7 @@ jobs:
           grep -q 'data-preview-ready="true"' /tmp/penbook-preview.html
           grep -q 'data-block-id="heading"' /tmp/penbook-preview.html
           echo 'Public entry point renders sample successfully'
-          timeout 60s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=20000 --dump-dom 'http://127.0.0.1:8080/tests/authoring.html' > /tmp/penbook-authoring.html
-          cat /tmp/penbook-authoring.html
-          grep -q 'data-authoring-result="pass"' /tmp/penbook-authoring.html
+          timeout 100s node tests/authoring-run.mjs "$browser" http://127.0.0.1:8080/
           timeout 75s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=30000 --dump-dom 'http://127.0.0.1:8080/tests/formats.html' > /tmp/penbook-formats.html
           python3 -c 'from pathlib import Path; s=Path("/tmp/penbook-formats.html").read_text(); print(s.split("<output id=\"results\">")[-1].split("</output>")[0])'
           grep -q 'data-format-result="pass"' /tmp/penbook-formats.html
