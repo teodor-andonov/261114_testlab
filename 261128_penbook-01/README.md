@@ -2,7 +2,7 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 03 — live authoring, version 0.0.4. In-memory documents only; presets and file persistence are planned next.
+**Current checkpoint:** Stage 04 — presets and creation, version 0.0.5. In-memory documents; named app presets may be saved to browser settings. File persistence remains Stage 05.
 
 ## Development
 
@@ -26,6 +26,7 @@ The isolated [Penbook checks workflow](../.github/workflows/penbook-01-checks.ym
 - [Vision](docs/PENBOOK_VISION.md) and [Architecture](docs/PENBOOK_ARCHITECTURE.md) — product and system context
 - [Implementation plan](docs/PENBOOK_IMPLEMENTATION_PLAN.md) — stages within Prototype 01
 - [Stage 01 engine](docs/PENBOOK_STAGE_01_ENGINE.md) — schema, transactions, resource model and initial evidence
+- [Stage 04 presets](docs/PENBOOK_STAGE_04_PRESETS.md) — configuration, templates and validation
 - [Stage 03 authoring](docs/PENBOOK_STAGE_03_AUTHORING.md) — interaction, editor lifecycle and test coverage
 - [Stage 02 spatial engine](docs/PENBOOK_STAGE_02_SPATIAL.md) — layout semantics, shared renderer, three content types, navigation, conversion, browser evidence and limitations
 
@@ -43,6 +44,7 @@ src/
   views/                    scroll, pan/zoom and paged navigation
   demo/                     reusable disposable fixtures
   ui/                       authoring session, selection, inspector and commands
+  presets/                  schema, template creation and local app preset library
 tests/
   cases.js                  portable core regressions
   core.test.js              native Node core tests
@@ -53,4 +55,4 @@ tests/
   authoring.html / authoring-host.js / authoring-checks.js
 ```
 
-Stage 04 adds presets; Stage 05 adds real files and portable formats. The current fixtures and harness are development material, not the final five editable demonstration files.
+Stage 05 adds real files and portable formats. The current fixtures and harness are development material, not the final five editable demonstration files.

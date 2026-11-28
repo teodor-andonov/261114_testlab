@@ -2,6 +2,8 @@ import { Session } from './session.js';
 import { note, board, sheet, pages } from '../demo/fixtures.js';
 import { createRegistry, Engine, makeDocument, indexBlocks } from '../index.js';
 import { element } from '../content/editors.js';
+import { PresetLibrary } from '../presets/library.js';
+import { standardPreset, newFromPreset } from '../presets/config.js';
 
 const $=id=>document.getElementById(id);
 const ui={
@@ -9,43 +11,65 @@ const ui={
   result:$("result"),status:$("status"),mode:$("mode"),view:$("view"),pageControls:$("page-controls"),pageNumber:$("page-number"),prev:$("prev"),next:$("next"),
   documentTitle:$("document-title"),contextLabel:$("context-label"),openSource
 };
-let session;
+let session,library;
+let settings=null;try{settings=localStorage;}catch{}
+const libraryRegistry=createRegistry();library=new PresetLibrary(libraryRegistry,settings);
 const fixtures={note,board,sheet,pages,blank(){const registry=createRegistry();return {registry,engine:new Engine({registry,document:makeDocument()})};}};
-function load(name,force=false){
-  if(session&&!force){
-    if(!session.finishEditor())return false;
-    if(session.engine.dirty&&!confirm("Discard changes to this temporary document?"))return false;
-  }
-  ui.onChange=null;
-  session?.dispose();
+function canReplace(force=false){
+  if(!session||force)return true;
+  if(!session.finishEditor())return false;
+  return !session.engine.dirty||confirm("Discard changes to this temporary document?");
+}
+function install(fixture,name){
+  ui.onChange=null;session?.dispose();
   ui.shell.classList.remove("preview-mode");
-  const fixture=fixtures[name]();
-  session=new Session({...fixture,ui,view:name==="board"?"canvas":name==="pages"?"paged":"scroll"});
+  session=new Session({...fixture,ui});
   session.sampleName=name;
-  ui.onChange=()=>renderToolbar();
+  ui.onChange=()=>{renderToolbar();presetStatus();};
   session.nav.onChange=()=>session.status();
-  $("fixture").value=name;ui.result.textContent="";renderToolbar();
-  return true;
+  $("fixture").value=name;ui.result.textContent=library.warning;renderToolbar();presetStatus();
+}
+function load(name,force=false){
+  if(!canReplace(force))return false;
+  if(!fixtures[name])return false;
+  install(fixtures[name](),name);return true;
+}
+function createNew(choice,force=false){
+  if(!canReplace(force))return false;
+  const config=choice==="active"?session.active:choice==="standard"?standardPreset():library.get(choice).config;
+  const registry=createRegistry();
+  const built=newFromPreset(config,registry,{sourceEngine:choice==="active"?session.engine:null});
+  install({registry,engine:new Engine({registry,...built})},"new");return true;
+}
+function presetStatus(){
+  if(!session)return;
+  $("preset-status").textContent="Active preset · "+session.active.view+" / "+session.active.mode;
+  $("preset-status").title="Active configuration is independent of the saved document snapshot.";
 }
 function run(id){
   const c=allCommands().find(x=>x.id===id);
   if(!c||c.enabled===false)return;
-  try{c.run();}catch(e){session.report(e.message);}renderToolbar();
+  try{c.run();}catch(e){session.report(e.message);}renderToolbar();presetStatus();
 }
 function allCommands(){
   if(session.preview)return session.commands();
   return [...session.commands(),
-    {id:"panel.hierarchy",label:"Toggle hierarchy",run:()=>toggle("hide-left")},
-    {id:"panel.properties",label:"Toggle properties",run:()=>toggle("hide-properties")},
-    {id:"panel.tools",label:"Toggle module tools",run:()=>toggle("hide-tools")},
-    {id:"sample.reset",label:"Reset sample",run:()=>load($("fixture").value)},
+    {id:"panel.hierarchy",label:"Toggle hierarchy",run:()=>session.togglePanel("hierarchy")},
+    {id:"panel.properties",label:"Toggle properties",run:()=>session.togglePanel("properties")},
+    {id:"panel.tools",label:"Toggle module tools",run:()=>session.togglePanel("tools")},
+    {id:"sample.reset",label:"Reset sample",enabled:session.sampleName!=="new",run:()=>load(session.sampleName)},
+    {id:"preset.manage",label:"Presets — manage active configuration",run:openPresets},
+    {id:"preset.document",label:"Save active preset to document",run:()=>session.savePresetToDocument()},
+    {id:"preset.restore",label:"Activate saved document preset",run:()=>session.activatePreset(session.engine.document.preset)},
+    {id:"preset.capture-page",label:"Capture selected container as page template",enabled:session.selectedBlock?.kind==="container",run:()=>session.captureTemplate("page")},
+    {id:"preset.capture-document",label:"Capture current root as new-document template",run:()=>session.captureTemplate("document")},
+    {id:"file.new",label:"New document from preset",run:openNew},
     {id:"file.save",label:"Save document (Stage 05)",run:()=>session.report("File saving arrives in Stage 05. Current document is in memory.")}
   ];
 }
-function toggle(name){ui.shell.classList.toggle(name);ui.shell.classList.toggle("hide-right",ui.shell.classList.contains("hide-properties")&&ui.shell.classList.contains("hide-tools"));}
 function renderToolbar(){
   const host=$("context-actions");host.replaceChildren();
-  const ids=session.mode==="composition"?["block.container",...session.registry.list("content").map(m=>"block.add."+m.id),"block.duplicate","block.delete"]:["source.block","mode.composition"];
+  const ids=session.mode==="composition"?["page.add","block.container",...session.registry.list("content").map(m=>"block.add."+m.id),"block.duplicate","block.delete"]:["source.block","mode.composition"];
   for(const id of ids){const cmd=allCommands().find(c=>c.id===id);if(!cmd)continue;const b=element(document,"button",{type:"button",textContent:cmd.label,disabled:cmd.enabled===false});b.onclick=()=>run(id);host.append(b);}
 }
 function renderPalette(){
@@ -108,9 +132,37 @@ document.addEventListener("keydown",e=>{
   else if(mod&&key==="d"){e.preventDefault();run("block.duplicate");}
   else if(key==="delete"||key==="backspace"){e.preventDefault();run("block.delete");}
 });
+function populate(select,includeActive=false){
+  select.replaceChildren();
+  if(includeActive)select.append(element(document,"option",{value:"active",textContent:"Current active configuration"}));
+  for(const item of library.list())select.append(element(document,"option",{value:item.id,textContent:item.name}));
+}
+function openNew(){
+  populate($("new-choice"),true);$("new-error").textContent="";$("new-dialog").showModal();
+}
+$("new-document").onclick=()=>{try{if(createNew($("new-choice").value))$("new-dialog").close();}catch(e){$("new-error").textContent=e.message;}};
+function openPresets(){
+  populate($("preset-choice"));$("preset-json").value=JSON.stringify(session.active,null,2);
+  $("preset-name").value="";$("preset-error").textContent=library.warning;
+  $("presets").showModal();
+}
+function presetAction(fn){
+  try{const message=fn();$("preset-json").value=JSON.stringify(session.active,null,2);$("preset-error").textContent=typeof message==="string"?message:"";presetStatus();}
+  catch(e){$("preset-error").textContent=e.message;}
+}
+$("preset-load").onclick=()=>presetAction(()=>{if(!session.activatePreset(library.get($("preset-choice").value).config))throw Error("Finish the active content editor first.");return "Activated temporarily."; });
+$("preset-restore").onclick=()=>presetAction(()=>{if(!session.activatePreset(session.engine.document.preset))throw Error("Finish the active content editor first.");return "Restored document preset.";});
+$("preset-apply").onclick=()=>presetAction(()=>{if(!session.activatePreset(JSON.parse($("preset-json").value)))throw Error("Finish the active content editor first.");});
+$("preset-save-doc").onclick=()=>presetAction(()=>{if(!session.savePresetToDocument())throw Error("Document preset not saved.");return "Saved in document snapshot (undoable).";});
+$("preset-save-app").onclick=()=>presetAction(()=>{const item=library.save($("preset-name").value,session.active);populate($("preset-choice"));$("preset-choice").value=item.id;return "Saved in app settings.";});
+$("preset-update-app").onclick=()=>presetAction(()=>{const id=$("preset-choice").value;library.save($("preset-name").value||library.get(id).name,session.active,id);populate($("preset-choice"));$("preset-choice").value=id;return "Updated app preset.";});
+$("preset-remove-app").onclick=()=>presetAction(()=>{library.remove($("preset-choice").value);populate($("preset-choice"));return "Removed app preset.";});
+$("preset-capture-page").onclick=()=>presetAction(()=>{if(!session.captureTemplate("page"))throw Error("Finish the active content editor first.");return "Captured active page template.";});
+$("preset-capture-root").onclick=()=>presetAction(()=>{if(!session.captureTemplate("document"))throw Error("Finish the active content editor first.");return "Captured active document template.";});
+$("open-presets").onclick=openPresets;$("open-new").onclick=openNew;
 load("note",true);
 document.documentElement.dataset.previewReady="true";
 
 // The test harness uses the same public command dispatcher and live session.
 function getSession(){return session;}
-export { getSession, run, load };
+export { getSession, run, load, createNew };

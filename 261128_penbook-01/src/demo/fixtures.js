@@ -1,4 +1,5 @@
 import { createRegistry, makeDocument, makeContainer, Engine, ResourceStore } from '../index.js';
+import { builtins } from '../presets/config.js';
 
 const annotation='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 360"><path d="M20 300 L280 180 L560 45" fill="none" stroke="#db4b38" stroke-width="3"/><circle cx="280" cy="180" r="7" fill="#db4b38"/><text x="300" y="170" font-size="17" fill="#db4b38">Study axis</text></svg>';
 const figure='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180"><rect x="10" y="10" width="220" height="160" fill="#e3e3e3" stroke="#888"/><path d="M20 140 L80 40 L160 70 L220 140 Z" fill="#9eafbd" stroke="#555" stroke-width="2"/></svg>';
@@ -10,7 +11,7 @@ function free(x,y,w,h,order=0){return placement("freeform",{x,y},{mode:"fixed",v
 function setup(layout,extent,title){
   const registry=createRegistry(),factory=ids(),resources=new ResourceStore({idFactory:factory});
   const root=makeContainer({id:"root",layout,extent,appearance:{background:"#ffffff"}});
-  const engine=new Engine({registry,resources,idFactory:factory,document:makeDocument({id:"document",title,root})});
+  const engine=new Engine({registry,resources,idFactory:factory,document:makeDocument({id:"document",title,root,preset:{...builtins().find(p=>p.id===(title==="Notebook"?"notebook":title==="Freeform board"?"board":"standard")).config,mode:"composition"}})});
   return {registry,engine};
 }
 // One-pixel original synthetic PNG. The same bytes are referenced more than once in the note.

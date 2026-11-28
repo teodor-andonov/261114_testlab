@@ -1,8 +1,8 @@
 {
   "title": "Penbook 01",
-  "description": "Stage 03 authoring: live text, image and SVG editing, hierarchy, layout properties, freeform manipulation and unified history.",
+  "description": "Stage 04 preview: live modular authoring, active and saved presets, independent document/page templates and creation defaults.",
   "category": "Design / Documents",
-  "status": "Stage 03 preview",
+  "status": "Stage 04 preview",
   "icon": "notebook-pen",
   "tags": [
     "Documents",

@@ -9,3 +9,5 @@ export { Renderer } from './render/renderer.js';
 export { Navigator } from './views/navigation.js';
 export { convertLayout, changeExtent } from './layouts/convert.js';
 export { importImage } from './content/modules.js';
+export { builtins, standardPreset, normalizePreset, instantiateTemplate, validateConfiguration, newFromPreset, addPage } from './presets/config.js';
+export { PresetLibrary } from './presets/library.js';

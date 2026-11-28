@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00–03 implemented at foundation/spatial/authoring checkpoint; Stages 04–07 planned
+**Status:** Stage 00–04 implemented at foundation/spatial/authoring/preset checkpoint; Stages 05–07 planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -52,6 +52,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 **Exit:** User can edit a live mixed document, manipulate composition, edit native payloads, select covered content, switch active editors and undo/redo the chronological sequence. F02 (generic authoring), F04/F06 (UI), F08–F10, F18 (source edits).
 
 ## Stage 4 — Presets and creation behaviour
+
+**Implementation checkpoint:** [Stage 04 presets](PENBOOK_STAGE_04_PRESETS.md). Application preset settings, active configuration, document snapshots and independent creation templates implemented; actual file reopen remains Stage 05.
 
 - Define one configuration structure for application preset library, active configuration and saved document snapshot: view/mode, panel visibility, new block/container defaults, document and page subtree templates.
 - Ship standard default, text note, board and paged notebook configurations. New document offers active, chosen app preset or standard default. Open activates saved snapshot; live adjustments do not persist until explicit save-to-app or save-to-document. App presets/settings only in browser storage, never authoritative documents.
