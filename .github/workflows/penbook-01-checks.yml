@@ -66,3 +66,32 @@ jobs:
           grep -q 'Offline text</h1>' /tmp/penbook-offline/text.dom
           grep -q '<svg' /tmp/penbook-offline/sheet.dom
           echo "Six actual generated HTML files opened with file://, server stopped and DNS disabled; embedded rasters loaded."
+
+  generate-demo-files:
+    if: startsWith(github.ref, 'refs/heads/dev/penbook-01-stage-06')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: 261128_penbook-01
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate actual demo files through registered adapters
+        run: |
+          set -euo pipefail
+          if test -f demos/01-text-note.html; then
+            echo 'Committed demonstration files already exist.'
+            exit 0
+          fi
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/penbook-demo-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/tests/demo-builder.html >/dev/null; then break; fi
+            sleep 1
+          done
+          timeout 120s node tests/generate-demos.mjs "$browser" http://127.0.0.1:8080/ /tmp/penbook-demos --emit
