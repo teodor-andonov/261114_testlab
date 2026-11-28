@@ -30,7 +30,7 @@ class Registry {
       d.defaultProperties = snapshot(record(d.defaultProperties ?? {}, `${id}.defaultProperties`));
       d.properties = snapshot(record(d.properties ?? {}, `${id}.properties`));
       for (const key of [
-        "references", "remapReferences", "mount", "update", "unmount",
+        "references", "remapReferences", "validateResources", "mount", "update", "unmount",
         "renderPresentation", "commands"
       ]) {
         if (d[key] !== undefined) {

@@ -1,0 +1,82 @@
+import { Renderer, Navigator, createRegistry, Engine, makeDocument, makeContainer, convertLayout } from '../src/index.js';
+import { note, board, sheet, pages } from './fixtures/spatial.js';
+
+function check(ok,msg){if(!ok)throw Error(msg);}
+const near=(a,b,n=2)=>Math.abs(a-b)<=n;
+function harness(doc,fixture){
+  const viewport=doc.createElement("div"),stage=doc.createElement("div");
+  Object.assign(viewport.style,{position:"fixed",left:"-10000px",top:"0",width:"800px",height:"600px"});
+  viewport.append(stage);doc.body.append(viewport);
+  const r=new Renderer({...fixture,host:stage,rootSize:{x:true,y:true}});
+  r.render();const nav=new Navigator({...fixture,renderer:r,viewport,stage});
+  return {r,nav,viewport,stage,...fixture,close(){nav.dispose();r.dispose();fixture.engine.dispose();viewport.remove();}};
+}
+async function runBrowserChecks(doc){
+  const results=[];
+  async function test(name,fn){try{await fn();results.push({name,pass:true});}catch(e){results.push({name,pass:false,error:e.message});}}
+  const withFixture=(fixture,fn)=>async()=>{const h=harness(doc,fixture());try{await fn(h);}finally{h.close();}};
+  await test("semantic Markdown, image sharing, static SVG and keyed updates",withFixture(note,async h=>{
+    const heading=h.r.node("heading"),img=h.r.node("image").querySelector("img"),svg=h.r.node("figure").querySelector("svg");
+    check(heading.querySelector("h1")&&heading.querySelector("strong")&&heading.querySelector("ul"),"semantic elements missing");
+    check(img.src===h.r.node("image-two").querySelector("img").src,"resource not shared");
+    await img.decode();check(img.naturalWidth===1,"PNG not decoded");
+    check(svg&&svg.querySelector("path"),"SVG missing");
+    h.engine.context("heading").commit("edit",p=>{p.data.markdown="# Changed";});h.r.render();
+    check(h.r.node("heading")===heading&&h.r.node("image").querySelector("img")===img&&h.r.node("figure").querySelector("svg")===svg,"unaffected DOM remounted");
+    check(heading.querySelector("h1").textContent==="Changed","text update failed");
+  }));
+  await test("grid full-page overlap, explicit draw order, fixed dimensions",withFixture(sheet,h=>{
+    const root=h.r.contentNode("root"),overlay=h.r.node("annotation"),base=h.r.node("sheet-figure");
+    check(root.offsetWidth===600&&root.offsetHeight===360,"fixed extent incorrect");
+    check(near(overlay.offsetWidth,600)&&near(overlay.offsetHeight,360),"overlay does not span grid");
+    check(Number(doc.defaultView.getComputedStyle(overlay).zIndex)>Number(doc.defaultView.getComputedStyle(base).zIndex),"draw order not above");
+    check(root.children[0].dataset.blockId==="sheet-title","structural order altered");
+    h.engine.transact("stack",tx=>{tx.block("annotation").placement.drawOrder=-1;});h.r.render();
+    check(root.children[0].dataset.blockId==="sheet-title"&&Number(doc.defaultView.getComputedStyle(overlay).zIndex)===-1,"stack change incorrect");
+  }));
+  await test("negative freeform bounds, camera inverse, conversion and undo",withFixture(board,h=>{
+    const bounds=h.r.bounds("root"),root=h.r.contentNode("root");
+    check(bounds.x===-160&&bounds.y===-60,"negative origin missing");
+    check(root.offsetWidth>=592&&root.offsetHeight>=352,"finite bounds incomplete");
+    h.nav.setView("canvas");h.nav.fit();const source=h.engine.document;
+    const rect=h.viewport.getBoundingClientRect(),c=h.nav.camera;
+    const local=h.nav.toDocument(rect.left+c.x+c.scale*16,rect.top+c.y+c.scale*16);
+    check(near(local.x,-160)&&near(local.y,-60),"camera inverse wrong");
+    h.nav.zoom(1.5);check(h.engine.document===source,"navigation changed source");
+    for(const type of ["grid","flow","freeform"]){h.engine.transact(type,tx=>convertLayout(tx,"root",{type}));h.r.render();}
+    check(h.engine.block("negative").placement.byLayout.freeform.x===-160,"free placement lost");
+    h.engine.undo();h.engine.undo();h.engine.undo();h.r.render();check(h.engine.document===source,"undo failed");
+  }));
+  await test("nested available root, nested freeform and paged view without source edits",withFixture(pages,h=>{
+    const source=h.engine.document,first=h.r.node("page-1"),second=h.r.node("page-2");
+    check(first.offsetWidth===520&&second.offsetWidth===520,"nested fixed extent");
+    check(h.r.bounds("nested-board").x===-45,"nested board bounds");
+    h.nav.setView("paged");h.nav.goTo(1);
+    check(first.hidden&&!second.hidden&&h.r.node("nested-board").hidden,"paged visibility");
+    h.nav.setView("scroll");check(!first.hidden&&!second.hidden&&h.engine.document===source,"view changed source or failed restoration");
+  }));
+  await test("unsafe Markdown and SVG are inert; remote attributes stripped",withFixture(sheet,h=>{
+    h.engine.context("sheet-title").commit("unsafe text",p=>{p.data.markdown="<img src=x onerror=alert(1)> [bad](javascript:alert(1))";});
+    h.engine.context("annotation").commit("unsafe SVG",p=>{p.data.svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" onload="alert(1)"><script>alert(1)</script><foreignObject><div>bad</div></foreignObject><image href="https://example.com/x"/><rect width="20" height="20" fill="url(https://example.com/y)"/></svg>';});
+    h.r.render();const t=h.r.node("sheet-title"),s=h.r.node("annotation");
+    check(!t.querySelector("img")&&!t.querySelector("a"),"unsafe Markdown executed");
+    check(!s.querySelector("script,foreignObject,image")&&!s.querySelector("svg").hasAttribute("onload"),"unsafe SVG nodes");
+    check(!s.querySelector("rect").hasAttribute("fill"),"remote paint retained");
+    check(s.querySelector("[data-sanitized]"),"no sanitization diagnostic");
+  }));
+  await test("registration-only content renders and updates without core changes",()=>{
+    const registry=createRegistry();
+    registry.register("content",{id:"smoke",defaultData:{text:"Test"},defaultProperties:{tone:"plain"},properties:{tone:{type:"enum",options:["plain","accent"]}},validate(){},
+      mount(host,ctx){const n=doc.createElement("p");host.append(n);this.update(n,ctx);return n;},
+      update(n,ctx){n.textContent=ctx.data.text+" "+ctx.properties.tone;},unmount(){},renderPresentation(host,ctx){return this.mount(host,ctx);}
+    });
+    const engine=new Engine({document:makeDocument({id:"test",root:makeContainer({id:"root"})}),registry,idFactory:()=>"smoke-id"});
+    engine.transact("add",tx=>tx.addContent("root","smoke"));
+    const h=harness(doc,{engine,registry});
+    try{const p=h.r.node("smoke-id").querySelector("p");engine.context("smoke-id").commit("update",v=>{v.properties.tone="accent";});h.r.render();check(h.r.node("smoke-id").querySelector("p")===p&&p.textContent==="Test accent","registered renderer not updated");}
+    finally{h.close();}
+  });
+  return results;
+}
+
+export { runBrowserChecks };

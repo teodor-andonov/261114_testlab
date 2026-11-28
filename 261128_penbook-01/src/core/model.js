@@ -175,6 +175,7 @@ function validateDocument(doc, registry, resources = new ResourceStore()) {
     if (module) {
       module.validate({ data: block.data, properties: effectiveModuleProperties(module, block), path });
       references.push({ id: block.id, ...moduleReferences(module, block) });
+      module.validateResources?.({ data: block.data, properties: effectiveModuleProperties(module, block), resources: doc.resources, path });
     } else {
       diagnostics.push({
         code: "unsupported-content",
