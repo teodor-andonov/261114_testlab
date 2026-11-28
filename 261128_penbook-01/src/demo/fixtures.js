@@ -24,7 +24,7 @@ function note(){
     tx.addContent("root","image",{id:"image-two",data:{resourceId:asset,alt:"Same pixel",caption:"Shared resource"},placement:placement("flow",{},{mode:"fixed",value:80},{mode:"fixed",value:50})});
     tx.addContent("root","svg",{id:"figure",data:{svg:figure},placement:placement("flow",{},{mode:"fixed",value:240},{mode:"fixed",value:180})});
   });
-  out.engine.markSaved();
+  out.engine.markSaved();out.engine.resetHistory();
   return out;
 }
 function board(){
@@ -34,7 +34,7 @@ function board(){
     tx.addContent("root","svg",{id:"shape",placement:free(40,30,240,180),data:{svg:figure}});
     tx.addContent("root","text",{id:"overlap",placement:free(180,140,220,120,3),data:{markdown:"**Overlap**\nDraw order is independent."}});
   });
-  out.engine.markSaved();
+  out.engine.markSaved();out.engine.resetHistory();
   return out;
 }
 function sheet(){
@@ -45,7 +45,7 @@ function sheet(){
     tx.addContent("root","text",{id:"sheet-description",placement:grid(3,1,1,3),data:{markdown:"## Notes\nA fixed-size grid with an independent overlay."}});
     tx.addContent("root","svg",{id:"annotation",placement:grid(1,1,3,3,10),data:{svg:annotation}});
   });
-  out.engine.markSaved();
+  out.engine.markSaved();out.engine.resetHistory();
   return out;
 }
 function pages(){
@@ -61,7 +61,7 @@ function pages(){
     tx.addContent("nested-board","text",{id:"nested-negative",placement:free(-45,-20,150,80),data:{markdown:"Nested board"}});
     tx.addContent("nested-board","svg",{id:"nested-figure",placement:free(130,20,120,80),data:{svg:figure}});
   });
-  out.engine.markSaved();
+  out.engine.markSaved();out.engine.resetHistory();
   return out;
 }
 

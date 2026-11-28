@@ -219,6 +219,13 @@ class Engine {
     return true;
   }
 
+  // Initial fixture construction is not a user edit. Establish a clean history baseline.
+  resetHistory() {
+    this.#check();
+    this.#past = [];
+    this.#future = [];
+  }
+
   markSaved(doc = this.document) {
     this.#check();
     invariant(this.#known.has(doc), "save", "expected a snapshot from this engine");

@@ -16,9 +16,13 @@ function load(name,force=false){
     if(!session.finishEditor())return false;
     if(session.engine.dirty&&!confirm("Discard changes to this temporary document?"))return false;
   }
+  ui.onChange=null;
   session?.dispose();
+  ui.shell.classList.remove("preview-mode");
   const fixture=fixtures[name]();
   session=new Session({...fixture,ui,view:name==="board"?"canvas":name==="pages"?"paged":"scroll"});
+  session.sampleName=name;
+  ui.onChange=()=>renderToolbar();
   session.nav.onChange=()=>session.status();
   $("fixture").value=name;ui.result.textContent="";renderToolbar();
   return true;
@@ -29,6 +33,7 @@ function run(id){
   try{c.run();}catch(e){session.report(e.message);}renderToolbar();
 }
 function allCommands(){
+  if(session.preview)return session.commands();
   return [...session.commands(),
     {id:"panel.hierarchy",label:"Toggle hierarchy",run:()=>toggle("hide-left")},
     {id:"panel.properties",label:"Toggle properties",run:()=>toggle("hide-right")},
@@ -52,7 +57,7 @@ function renderPalette(){
 }
 function openPalette(){if($("palette").open)return;$("search").value="";renderPalette();$("palette").showModal();$("search").focus();}
 function openSource(kind){
-  if(!session.finishEditor())return;
+  if(session.preview||!session.finishEditor())return;
   const id=session.selectedBlock?.id,block=session.selectedBlock;
   if(kind==="block"&&block?.kind!=="content")return;
   const source=$("source"),input=$("source-input"),error=$("source-error"),before=session.engine.document;
@@ -69,7 +74,7 @@ function openSource(kind){
   source.showModal();input.focus();
 }
 $("source").addEventListener("close",()=>{session.activateEditor();renderToolbar();});
-$("fixture").onchange=e=>{const old=session.engine.document.title;if(!load(e.target.value)){const entries=Object.entries(fixtures);e.target.value=session.sampleName||"note";}else session.sampleName=e.target.value;};
+$("fixture").onchange=e=>{if(!load(e.target.value))e.target.value=session.sampleName||"note";};
 ui.mode.onchange=()=>{session.setMode(ui.mode.value);renderToolbar();};
 ui.view.onchange=()=>session.setView(ui.view.value);
 ui.prev.onclick=()=>{session.nav.goTo(session.nav.page-1);session.decorate();};
@@ -85,6 +90,7 @@ document.addEventListener("keydown",e=>{
   const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
   if(mod&&key==="k"){e.preventDefault();if($("palette").open)$("palette").close();else openPalette();return;}
   if(e.key==="Escape"&&session.preview){session.setPreview(false);return;}
+  if(e.key==="Escape"&&session.gestures.drag){session.gestures.cancel();return;}
   if(e.target.closest("input,textarea,select,[contenteditable],dialog"))return;
   if(mod&&key==="z"){e.preventDefault();run(e.shiftKey?"history.redo":"history.undo");}
   else if(mod&&key==="y"){e.preventDefault();run("history.redo");}
@@ -92,5 +98,9 @@ document.addEventListener("keydown",e=>{
   else if(mod&&key==="d"){e.preventDefault();run("block.duplicate");}
   else if(key==="delete"||key==="backspace"){e.preventDefault();run("block.delete");}
 });
-load("note",true);session.sampleName="note";
+load("note",true);
 document.documentElement.dataset.previewReady="true";
+
+// The test harness uses the same public command dispatcher and live session.
+function getSession(){return session;}
+export { getSession, run, load };

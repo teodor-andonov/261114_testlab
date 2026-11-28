@@ -29,7 +29,7 @@ class Session {
   report(message=""){this.ui.result.textContent=message;}
   status(){
     const ui=this.ui;
-    ui.status.textContent=this.mode+" · "+this.nav.mode+" · "+(this.nav.mode==="canvas"?Math.round(this.nav.camera.scale*100):100)+"% · "+this.renderer.count+" blocks · "+(this.engine.dirty||this.editor?.state.dirty?.()?"Modified":"Unmodified");
+    ui.status.textContent=this.mode+" · "+this.nav.mode+" · "+(this.nav.mode==="canvas"?Math.round(this.nav.camera.scale*100):100)+"% · "+this.renderer.count+" blocks · "+(this.engine.dirty||this.editor?.state?.dirty?.()?"Modified":"Unmodified");
     ui.mode.value=this.mode;ui.view.value=this.nav.mode;
     ui.pageControls.hidden=this.nav.mode!=="paged"||!this.nav.pageCount;
     ui.pageNumber.textContent=(this.nav.page+1)+" / "+this.nav.pageCount;
@@ -51,6 +51,7 @@ class Session {
     this.selection.select(id,this.mode==="composition"&&extend);
     this.reveal(id);this.refresh(false);
     if(this.mode==="content")this.activateEditor();
+    this.ui.onChange?.();
     return true;
   }
   setMode(mode){
@@ -58,13 +59,14 @@ class Session {
     if(!this.finishEditor()){this.status();return false;}
     this.gestures.cancel();this.mode=mode;
     if(mode==="content"&&this.selection.ids.length>1)this.selection.set([this.selection.primary]);
-    this.refresh(false);if(mode==="content")this.activateEditor();return true;
+    this.refresh(false);if(mode==="content")this.activateEditor();this.ui.onChange?.();return true;
   }
   setView(view){
     this.gestures.cancel();this.nav.setView(view);this.refresh(false);
     if(view==="canvas")this.nav.fit();
   }
   change(label,fn,{flush=true}={}){
+    if(this.preview)return false;
     if(flush&&!this.finishEditor())return false;
     try{
       const result=this.engine.transact(label,fn);this.refresh();
@@ -126,7 +128,7 @@ class Session {
       node.classList.toggle("pb-selected",selected);
       node.classList.toggle("pb-active",selected&&this.mode==="content");
       const existing=node.querySelector(":scope > [data-resize-handle]");
-      const handle=selected&&this.mode==="composition"&&!this.selection.locked&&this.selection.parent?.layout.type==="freeform";
+      const handle=selected&&this.mode==="composition"&&!this.selection.locked&&this.selection.parent?.layout.type==="freeform"&&!this.rotatedAncestor(node.dataset.blockId)&&!this.engine.block(node.dataset.blockId).placement?.byLayout.freeform?.rotation;
       if(handle&&!existing){
         const h=element(node.ownerDocument,"span",{className:"pb-resize-handle"});h.dataset.resizeHandle="";h.setAttribute("aria-hidden","true");node.append(h);
       }else if(!handle)existing?.remove();
@@ -138,9 +140,10 @@ class Session {
     this.ui.documentTitle.textContent=this.engine.document.title;
     this.ui.contextLabel.textContent=this.selectedBlock?(this.selectedBlock.common.name||this.selectedBlock.id):"No selection";
     if(this.mode!=="content"&&!this.editor)this.ui.tools.textContent="Switch to Content mode to edit a block.";
+    this.ui.onChange?.();
   }
   convert(id,type){this.change("Convert layout",tx=>{const warnings=convertLayout(tx,id,{type});this.report(warnings.join("\n"));});}
-  reparent(target){if(this.selection.locked)return;return this.change("Reparent",tx=>relocate(tx,this.selection.ids,target));}
+  reparent(target){if(this.selection.locked)return;const index=this.selection.index;let e=index.get(target);while(e){if(e.block.common.locked){this.report("Destination is locked");return false;}e=e.parent?index.get(e.parent.id):null;}return this.change("Reparent",tx=>relocate(tx,this.selection.ids,target));}
   add(type){
     if(this.selection.locked)return;
     const parent=this.insertionParent,options=insertionOptions(parent,type);
@@ -159,14 +162,14 @@ class Session {
     if(result){this.finishEditor(true);this.selection.set(result.value);this.refresh(false);if(this.mode==="content")this.activateEditor();}
   }
   history(redo=false){
-    if(!this.finishEditor())return;
+    if(this.preview||!this.finishEditor())return;
     this.gestures.cancel();if(redo)this.engine.redo();else this.engine.undo();this.refresh();
     if(this.mode==="content")this.activateEditor();
   }
   setPreview(value){
     if(!this.finishEditor())return false;
     this.gestures.cancel();this.preview=value;this.ui.shell.classList.toggle("preview-mode",value);
-    this.decorate();if(!value&&this.mode==="content")this.activateEditor();return true;
+    this.decorate();if(!value&&this.mode==="content")this.activateEditor();this.ui.onChange?.();return true;
   }
   commands(){
     const editable=!!this.selection.parent&&!this.selection.locked,container=this.selectedBlock?.kind==="container"?this.selectedBlock:this.selection.parent;
@@ -177,7 +180,7 @@ class Session {
       command("view.fit","Fit canvas",()=>this.nav.fit(),this.nav.mode==="canvas"),
       command("view.reset","Reset view",()=>this.nav.reset()),
       command("view.preview",this.preview?"Exit preview":"Preview document",()=>this.setPreview(!this.preview)),
-      command("history.undo","Undo",()=>this.history(),this.engine.canUndo||!!this.editor?.state.dirty?.()),
+      command("history.undo","Undo",()=>this.history(),this.engine.canUndo||!!this.editor?.state?.dirty?.()),
       command("history.redo","Redo",()=>this.history(true),this.engine.canRedo),
       command("block.container","Add container",()=>this.add("container"),!this.selection.locked),
       ...this.registry.list("content").map(m=>command("block.add."+m.id,"Add "+m.id,()=>this.add(m.id),!this.selection.locked)),
@@ -191,6 +194,7 @@ class Session {
       command("source.document","Edit document JSON",()=>this.ui.openSource("document")),
       command("source.block","Edit native block payload",()=>this.ui.openSource("block"),this.selectedBlock?.kind==="content"&&!this.selection.locked)
     ];
+    if(this.preview)return result.filter(c=>c.id==="view.preview"||c.id==="view.fit"||c.id==="view.reset");
     if(this.editor){
       const module=this.registry.get("content",this.selectedBlock?.type);
       result.push(...(this.editor.state.commands||[]),...(module?.commands?.(this.engine.context(this.editor.id))||[]).map(c=>({...c,run:()=>{c.run();this.refresh();}})));

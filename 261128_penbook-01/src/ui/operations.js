@@ -46,12 +46,16 @@ function insertionOptions(parent,type){
   }
   if(parent.layout.type==="grid"){
     const n=parent.layout.columns*parent.layout.rows;
-    const used=new Set(parent.children.flatMap(b=>{
-      const p=b.placement.byLayout.grid,ids=[];
-      for(let y=p.row;y<p.row+p.rowSpan;y++)for(let x=p.column;x<p.column+p.columnSpan;x++)ids.push((y-1)*parent.layout.columns+x-1);
-      return ids;
-    }));
-    let i=0;while(i<n-1&&used.has(i))i++;
+    // Find the first free cell without materialising every covered grid cell.
+    const spans=parent.children.map(b=>b.placement.byLayout.grid);
+    let i=0;
+    while(i<n-1){
+      const x=i%parent.layout.columns+1,y=Math.floor(i/parent.layout.columns)+1;
+      const covered=spans.filter(p=>p.row<=y&&y<p.row+p.rowSpan&&p.column<=x&&x<p.column+p.columnSpan);
+      if(!covered.length)break;
+      i+=Math.max(...covered.map(p=>p.column+p.columnSpan-x));
+    }
+    i=Math.min(i,n-1);
     byLayout.grid={column:i%parent.layout.columns+1,row:Math.floor(i/parent.layout.columns)+1,columnSpan:1,rowSpan:1};
     size.x={mode:"fill"};size.y={mode:"fill"};
   }

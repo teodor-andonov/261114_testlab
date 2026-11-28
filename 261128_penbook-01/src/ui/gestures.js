@@ -28,7 +28,8 @@ class Gestures {
       return {id:block.id,x:p.x,y:p.y,width:el.offsetWidth,height:el.offsetHeight,el,transform:el.style.transform,outline:el.style.outline};
     });
     this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,items,resize,dx:0,dy:0,scale:s.nav.mode==="canvas"?s.nav.camera.scale:1,source:s.engine.document};
-    this.viewport.setPointerCapture?.(e.pointerId);
+    // Synthetic test events do not have an active native pointer ID.
+    if(e.isTrusted)this.viewport.setPointerCapture?.(e.pointerId);
   }
   move(e){
     const d=this.drag;if(!d||d.id!==e.pointerId)return;

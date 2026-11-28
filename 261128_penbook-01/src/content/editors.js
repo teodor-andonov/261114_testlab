@@ -1,4 +1,5 @@
 import { sanitizeSvg } from './svg.js';
+import { renderMarkdown } from './markdown.js';
 
 function element(doc,tag,props={}){
   const el=doc.createElement(tag);Object.assign(el,props);return el;
@@ -35,9 +36,13 @@ function editText(host,context,services){
     {id:"text.list",label:"List item",run:()=>formatMarkdown(input,"- ")},
     {id:"text.link",label:"Link",run:()=>formatMarkdown(input,"[","](https://example.com)")}
   ];
-  for(const cmd of commands)addButton(tools,cmd.label,cmd.run);
+  for(const cmd of commands){const b=addButton(tools,cmd.label,cmd.run);b.onpointerdown=e=>e.preventDefault();}
+  const preview=element(doc,"div",{className:"draft-preview pb-text"});
+  host.append(preview);
+  function updatePreview(){preview.replaceChildren(renderMarkdown(doc,input.value));}
+  updatePreview();
   const commit=()=>{if(input.value!==context.data.markdown)services.commit("Edit text",p=>{p.data.markdown=input.value;});};
-  input.addEventListener("input",()=>services.changed());
+  input.addEventListener("input",()=>{updatePreview();services.changed();});
   input.addEventListener("blur",()=>{if(!services.active())return;try{commit();}catch(e){services.error(e.message);}});
   return {commit,dirty:()=>input.value!==context.data.markdown,commands,focus:()=>input.focus()};
 }
