@@ -1,0 +1,15 @@
+{
+  "title": "Penbook 01",
+  "description": "Stage 02 preview: mixed text, image and SVG compositions, freeform, flow and grid layouts, scroll, canvas and paged views.",
+  "category": "Design / Documents",
+  "status": "Stage 02 preview",
+  "icon": "notebook-pen",
+  "tags": [
+    "Documents",
+    "Canvas",
+    "Browser-only"
+  ],
+  "shellPages": [
+    "index.html"
+  ]
+}

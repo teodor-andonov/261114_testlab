@@ -2,7 +2,7 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 02 — spatial engine and shared renderer. A runnable development harness exists, not a finished editor or published gallery application.
+**Current checkpoint:** Stage 02 — spatial engine and shared renderer. The Stage 02 spatial preview is now the Testlab entry point, with disposable examples and a command palette. It is not the finished editor.
 
 ## Development
 
@@ -14,7 +14,7 @@ npm run check
 npm run serve:tests
 ```
 
-Open `http://localhost:8080/tests/browser.html` in desktop Chromium. Choose a note, freeform board, architectural sheet or nested pages fixture. Switch views, fit/reset the canvas, navigate pages, convert layouts, undo, or edit a text sample. Run the browser checks using the button or open `?test` for automatic checks.
+Open `http://localhost:8080/` for the preview, or `http://localhost:8080/tests/browser.html` in desktop Chromium. Choose a note, freeform board, architectural sheet or nested pages fixture. Switch views, fit/reset the canvas, navigate pages, convert layouts, undo, or edit a text sample. Run the browser checks using the button or open `?test` for automatic checks.
 
 The HTTP server is a development-only static file server for ES modules. There is no application backend, framework, package installation, remote asset fetch or persistent browser document storage. The source uses ordinary browser-compatible ES modules. The public entry point is `src/index.js`.
 
@@ -40,6 +40,7 @@ src/
   render/                   keyed shared renderer and static styles
   resources/                immutable bytes and object URL leases
   views/                    scroll, pan/zoom and paged navigation
+  demo/                     reusable fixtures and temporary preview interface
 tests/
   cases.js                  portable core regressions
   core.test.js              native Node core tests

@@ -42,3 +42,7 @@ jobs:
           timeout 75s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=20000 --dump-dom 'http://127.0.0.1:8080/tests/browser.html?test' > /tmp/penbook-browser.html
           cat /tmp/penbook-browser.html
           grep -q 'data-test-result="pass"' /tmp/penbook-browser.html
+          timeout 45s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=10000 --dump-dom 'http://127.0.0.1:8080/' > /tmp/penbook-preview.html
+          grep -q 'data-preview-ready="true"' /tmp/penbook-preview.html
+          grep -q 'data-block-id="heading"' /tmp/penbook-preview.html
+          echo 'Public entry point renders sample successfully'
