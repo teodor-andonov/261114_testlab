@@ -41,3 +41,7 @@ dialog{background:var(--chrome);color:var(--ink);border:1px solid var(--line);bo
 #preset-json{display:block;width:100%;height:38vh;resize:vertical;font:12px/1.5 monospace;margin:8px 0}
 .preset-field,.preset-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0}.preset-field select,.preset-field input{flex:1}
 .preset-error{display:block;white-space:pre-wrap;color:#d36d55}.new-button{margin:10px 10px 0;width:calc(100% - 20px)}
+
+.file-actions{display:flex;gap:4px;flex-wrap:wrap;padding:8px 10px 0}.file-actions button{flex:1}
+.folder-header{display:flex;gap:6px;flex-direction:column;padding:6px 10px;border-top:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}.folder-header span{color:var(--muted)}
+#folder-list{padding:0 0 8px;max-height:30vh;overflow:auto}#file-label{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

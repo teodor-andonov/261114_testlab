@@ -22,8 +22,10 @@ async function readLocalFile(file,registry,dom=globalThis.document){
 }
 async function writeEncoded(handle,encoded){
   invariant(handle?.kind==="file"&&typeof handle.createWritable==="function","save","writable file handle required");
+  const blob=new Blob([encoded.text],{type:encoded.mime});
+  invariant(blob.size<=MAX_FILE_BYTES,"save","encoded file exceeds 256 MiB limit");
   const stream=await handle.createWritable();
-  try{await stream.write(new Blob([encoded.text],{type:encoded.mime}));await stream.close();}
+  try{await stream.write(blob);await stream.close();}
   catch(error){try{await stream.abort?.();}catch{}throw error;}
 }
 async function saveToHandle(engine,registry,handle,dom=globalThis.document){

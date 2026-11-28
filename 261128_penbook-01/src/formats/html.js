@@ -69,7 +69,8 @@ function extractHTML(text,dom=globalThis.document){
     const el=nodes[0];invariant(el.localName==="script"&&el.getAttribute("type")==="application/json","HTML","invalid "+id+" marker");
     return JSON.parse(el.textContent);
   };
-  return {document:one("document-source",true),payloads:one("document-resources",false)||{}};
+  const payloads=one("document-resources",false);
+  return {document:one("document-source",true),payloads:payloads===null?{}:payloads};
 }
 const htmlFormat={
   id:"html",extension:".html",mime:"text/html",
