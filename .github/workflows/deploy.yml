@@ -63,24 +63,34 @@ jobs:
           key: testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.key }}${{ inputs.force_full_rebuild && format('-force-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - id: pages
         uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: upload_pages
+        uses: actions/upload-pages-artifact@v3
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: dist
       - name: Wait for Pages artifact to be visible in REST API
         env:
           GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+          PAGES_ARTIFACT_ID: ${{ steps.upload_pages.outputs.artifact_id }}
         run: python3 .github/scripts/wait_for_pages_artifact.py
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
         continue-on-error: true
       - name: Recheck artifact before retrying Pages deployment
         if: steps.deployment.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+          PAGES_ARTIFACT_ID: ${{ steps.upload_pages.outputs.artifact_id }}
         run: python3 .github/scripts/wait_for_pages_artifact.py
       - id: deployment_retry
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Verify the public release and prototype labels
         env:
           PAGES_URL: ${{ steps.deployment_retry.outputs.page_url || steps.deployment.outputs.page_url || steps.pages.outputs.base_url }}
