@@ -14,7 +14,7 @@ function throws(fn,pattern){let error;try{fn()}catch(e){error=e}check(error&&(!p
 
 function setup({doc=sourceFixture(),resources=new ResourceStore({idFactory:sequentialIds("asset")}),historyLimit=100,urlPlatform}={}){const registry=registerSmoke(makeRegistry());const engine=new Engine({document:doc,registry,resources,idFactory:sequentialIds("block"),historyLimit,urlPlatform});return {engine,registry,resources}}
 
-function cases(){
+function baseCases(){
  return [
  ["valid source-only tree and effective properties",()=>{const {engine}=setup();equal(engine.diagnostics,[]);equal(engine.properties("note"),{tone:"plain"});equal(engine.block("note").properties,{});check(Object.isFrozen(engine.block("note").data));equal(indexBlocks(engine.document).size,4)}],
  ["registry categories, duplicate registration and sealing",()=>{const registry=registerSmoke(makeRegistry());equal(registry.list("layout").map(x=>x.id),["freeform","flow","grid"]);equal(registry.list("view").length,3);throws(()=>registerSmoke(registry),/duplicate/);throws(()=>registry.register("format",{id:"bad"}),/callback/);registry.register("format",{id:"test",encode:v=>v,decode:v=>v});const {engine}=setup();check(engine.document);registry.seal();throws(()=>registry.register("view",{id:"other"}),/closed/)}],
@@ -39,6 +39,136 @@ function cases(){
  ["source-only JSON round trip preserves native strings and unknown properties",()=>{const {engine}=setup();engine.transact("source",tx=>{const parsed=JSON.parse(JSON.stringify(tx.draft));parsed.root.children[0].data.text="</script> & <svg>";parsed.root.children[0].properties.extra={a:1};tx.replaceSource(parsed)});const doc=JSON.parse(JSON.stringify(engine.document));equal(setup({doc}).engine.document,doc);equal(doc.root.children[0].data.text,"</script> & <svg>")}],
  ["module-owned internal reference remapping required",()=>{const registry=makeRegistry();registry.register("content",{id:"ref",defaultData:{target:""},validate({data}){identifier(data.target,"target")},references({data}){return {blocks:[data.target]}}});const doc=makeDocument({id:"d",root:makeContainer({id:"r"})});insertBlock(doc,registry,"r",makeContainer({id:"c"}));insertBlock(doc,registry,"c",makeContent(registry,"ref",{id:"child",data:{target:"c"}}));const engine=new Engine({document:doc,registry,idFactory:sequentialIds()});throws(()=>engine.transact("copy",tx=>tx.duplicate("c")),/must remap/);equal(engine.document,doc)}]
  ]
+}
+
+function additionalCases() {
+  return [
+    ["registry seals with the engine and new layout declares unbounded support", () => {
+      const registry = registerSmoke(makeRegistry());
+      registry.register("layout", {
+        id: "test-open", supportsUnbounded: true,
+        validate() {}, validatePlacement() {}, validateChild() {}, defaultPlacement() { return {}; }
+      });
+      const doc = makeDocument({
+        id: "open-doc",
+        root: makeContainer({
+          id: "open-root",
+          layout: { type: "test-open" },
+          extent: { x: { mode: "unbounded" }, y: { mode: "unbounded" } }
+        })
+      });
+      const engine = new Engine({ document: doc, registry, idFactory: sequentialIds() });
+      engine.transact("generic add", tx => tx.addContent("open-root", "test-note"));
+      equal(engine.document.root.children.length, 1);
+      throws(() => registry.register("view", { id: "too-late" }), /closed/);
+    }],
+    ["asynchronous callbacks, thrown errors and failed asset imports are atomic", () => {
+      const { engine } = setup();
+      const before = engine.document;
+      throws(() => engine.transact("async", tx => {
+        tx.draft.title = "must not commit";
+        return Promise.resolve();
+      }), /asynchronous/);
+      throws(() => engine.transact("throw", tx => {
+        tx.importResource(new Uint8Array([12]), "image/png");
+        throw new Error("explicit failure");
+      }), /explicit failure/);
+      check(engine.document === before);
+      check(!engine.dirty && !engine.canUndo);
+      equal(engine.resourceCount, 0);
+      throws(() => engine.context("note").commit("async module", p => {
+        p.data.text = "must not commit";
+        return Promise.resolve();
+      }), /asynchronous/);
+      check(engine.document === before);
+    }],
+    ["explicit resource removal and undo; repeated imports preserve metadata", () => {
+      const { engine } = setup();
+      const bytes = new Uint8Array([5, 6]);
+      const id = engine.transact("import", tx => {
+        const rid = tx.importResource(bytes, "image/png");
+        tx.draft.resources[rid].label = "original";
+        return rid;
+      }).value;
+      check(!engine.transact("dedup", tx => tx.importResource(bytes, "image/png")).changed);
+      equal(engine.document.resources[id].label, "original");
+      engine.transact("remove unreferenced", tx => tx.removeResource(id));
+      throws(() => engine.readResource(id), /not in current/);
+      engine.undo();
+      equal([...engine.readResource(id)], [5, 6]);
+      engine.redo();
+      equal(engine.resourceCount, 1);
+      engine.dispose();
+      equal(engine.resourceCount, 0);
+      throws(() => engine.resourceInfo(id), /disposed/);
+    }],
+    ["incorrect remapping is rejected instead of silently referencing original siblings", () => {
+      const registry = makeRegistry();
+      registry.register("content", {
+        id: "bad-ref",
+        defaultData: { target: "unused" },
+        validate({ data }) { identifier(data.target, "target"); },
+        references({ data }) { return { blocks: [data.target] }; },
+        remapReferences(payload) { return payload; }
+      });
+      const doc = makeDocument({ id: "doc", root: makeContainer({ id: "root" }) });
+      insertBlock(doc, registry, "root", makeContainer({ id: "group" }));
+      insertBlock(doc, registry, "group",
+        makeContent(registry, "bad-ref", { id: "inside", data: { target: "group" } }));
+      const engine = new Engine({ document: doc, registry, idFactory: sequentialIds() });
+      throws(() => engine.transact("bad copy", tx => tx.duplicate("group")), /incorrect duplicate references/);
+      equal(engine.document, doc);
+    }],
+    ["freeform negative positions, available extents and explicit placement validation", () => {
+      const { engine } = setup();
+      const board = engine.transact("board", tx => tx.addContainer("root", {
+        layout: { type: "freeform" },
+        extent: { x: { mode: "unbounded" }, y: { mode: "unbounded" } }
+      })).value;
+      engine.transact("position", tx => {
+        tx.move("note", board, 0, {
+          placement: {
+            drawOrder: 2,
+            size: { x: { mode: "fixed", value: 120 }, y: { mode: "fit" } },
+            byLayout: { freeform: { x: -50, y: 200 } }
+          }
+        });
+        tx.block("nested").extent.x = { mode: "available" };
+      });
+      equal(engine.block("note").placement.byLayout.freeform, { x: -50, y: 200 });
+      equal(engine.block("nested").extent.x.mode, "available");
+      const before = engine.document;
+      throws(() => engine.transact("invalid placement", tx =>
+        tx.move("note", "root", 0, { placement: null })), /plain object/);
+      check(engine.document === before);
+    }],
+    ["invalid subtree insertion does not mutate transaction draft even if error is caught", () => {
+      const { engine } = setup();
+      engine.transact("recover inside callback", tx => {
+        const container = makeContainer({ id: "new-group", children: [
+          makeContainer({ id: "duplicated" }), makeContainer({ id: "duplicated" })
+        ] });
+        throws(() => tx.add("root", container), /ID already exists/);
+        tx.draft.title = "Valid edit";
+      });
+      equal(engine.document.root.children.map(b => b.id), ["note", "nested"]);
+      equal(engine.document.title, "Valid edit");
+    }],
+    ["supplied resource store is isolated and disposed module context is stale", () => {
+      const { engine, resources } = setup();
+      const info = resources.put(new Uint8Array([3]), "image/png");
+      equal(resources.count, 1);
+      equal(engine.resourceCount, 0);
+      throws(() => engine.readResource(info.id), /not in current/);
+      const ctx = engine.context("note");
+      engine.dispose();
+      throws(() => ctx.data, /disposed/);
+    }]
+  ];
+}
+
+function cases() {
+  return [...baseCases(), ...additionalCases()];
 }
 
 export { check, equal, throws, setup, cases };
