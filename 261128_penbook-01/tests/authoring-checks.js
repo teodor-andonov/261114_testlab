@@ -1,5 +1,5 @@
-import { getSession, run, load } from '../src/ui/app.js';
-import { createRegistry, Engine, makeDocument, makeContainer } from '../src/index.js';
+import { getSession, run, load, createNew } from '../src/ui/app.js';
+import { createRegistry, Engine, makeDocument, makeContainer, indexBlocks } from '../src/index.js';
 import { Session } from '../src/ui/session.js';
 const $=id=>document.getElementById(id);
 const results=[];
@@ -118,6 +118,56 @@ await test("image editor replaces local File bytes and edits caption in unified 
   check(s.engine.block("image").data.caption==="Updated caption","caption not committed");
   run("mode.composition");run("history.undo");
   check(s.engine.block("image").data.resourceId===original,"asset undo failed");
+});
+await test("active preset and panel adjustments do not mutate existing composition; explicit snapshot and undo",()=>{
+  const s=reset("note"),before=s.engine.document;
+  run("preset.manage");
+  $("preset-choice").value="board";$("preset-load").click();
+  check(s.nav.mode==="canvas"&&s.engine.document===before,"activation mutated source");
+  const p=JSON.parse($("preset-json").value);p.panels.properties=false;p.defaults.content.text={properties:{fontSize:31}};
+  $("preset-json").value=JSON.stringify(p);$("preset-apply").click();
+  check(s.active.panels.properties===false&&s.ui.shell.classList.contains("hide-properties"),"active panel configuration");
+  check(s.engine.document===before,"active JSON altered authored source");
+  $("preset-save-doc").click();
+  check(s.engine.document.preset.view==="canvas"&&s.engine.document.root.children.length===before.root.children.length,"save document snapshot");
+  $("presets").close();run("history.undo");check(s.engine.document===before&&s.active.view==="canvas","preset undo changed active workspace");
+  run("preset.restore");check(s.nav.mode===before.preset.view,"restore document preset");
+});
+await test("application preset save/reload is explicit, isolated, and reusable",()=>{
+  const s=reset("note"),before=s.engine.document,key="penbook-01-app-presets-v1",original=localStorage.getItem(key);
+  run("preset.manage");$("preset-choice").value="notebook";$("preset-load").click();
+  $("preset-name").value="Test notebook";$("preset-save-app").click();
+  const id=$("preset-choice").value;
+  check(id!=="notebook"&&JSON.parse(localStorage.getItem(key)).some(p=>p.id===id),"settings not saved");
+  check(s.engine.document===before,"app save mutated document");
+  $("presets").close();createNew(id,true);const n=getSession();
+  check(n.nav.mode==="paged"&&n.engine.document.preset.mode==="content","saved library preset not reusable");
+  run("preset.manage");$("preset-choice").value=id;$("preset-remove-app").click();$("presets").close();
+  if(original===null)localStorage.removeItem(key);else localStorage.setItem(key,original);
+});
+await test("new document choices, independent page templates and saved snapshot reactivation",()=>{
+  reset("note");createNew("notebook",true);let s=getSession();
+  check(s.nav.mode==="paged"&&s.mode==="content"&&s.nav.pageCount===1,"notebook creation");
+  run("page.add");const first=s.selection.primary;run("page.add");const second=s.selection.primary;
+  check(first!==second&&s.nav.pageCount===3,"independent pages missing");
+  const a=s.engine.block(first).children[0],b=s.engine.block(second).children[0];
+  check(a.id!==b.id,"page IDs reused");
+  s.engine.context(a.id).commit("Edit first",p=>{p.data.markdown="changed";});s.refresh();
+  check(s.engine.block(b.id).data.markdown!=="changed","pages linked");
+  s.setMode("composition");s.setView("scroll");
+  createNew("active",true);s=getSession();
+  check(s.nav.mode==="scroll"&&s.mode==="composition"&&s.nav.pageCount===1,"active configuration creation failed");
+  createNew("standard",true);s=getSession();check(s.engine.document.root.children.length===0&&s.nav.mode==="scroll","standard creation failed");
+});
+await test("capture fixed page template and creation defaults through active configuration",()=>{
+  const s=reset("pages");clickTree("page-1");run("preset.capture-page");
+  const page=s.active.templates.page;check(page.extent.x.value===520&&page.children.length===2,"capture selected page");
+  const before=s.engine.document;run("page.add");const id=s.selection.primary;
+  check(s.engine.block(id).children.length===2&&s.engine.block(id).children[0].id!==page.children[0].id,"capture clone");
+  check(s.engine.document.preset===before.preset||JSON.stringify(s.engine.document.preset)===JSON.stringify(before.preset),"capture silently saved");
+  const p=JSON.parse(JSON.stringify(s.active));p.defaults.content.text={properties:{fontSize:27}};
+  s.activatePreset(p);clickTree("page-1");run("block.add.text");
+  check(s.engine.block(s.selection.primary).properties.fontSize===27,"new content default ignored");
 });
 await test("registration-only editor uses generic selection, properties and scoped commit",()=>{
   const initial=getSession();const registry=createRegistry();

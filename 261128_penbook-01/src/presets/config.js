@@ -1,7 +1,7 @@
 import { invariant, copyJson, snapshot, freshId, uniqueId } from '../core/json.js';
 import { makeContainer, makeContent, makeDocument, walk, indexBlocks, moduleReferences, validateDocument } from '../core/model.js';
 import { ResourceStore } from '../resources/store.js';
-import { completePreset } from './schema.js';
+import { completePreset, validatePresetShape } from './schema.js';
 
 const fixed=n=>({mode:"fixed",value:n}),auto=()=>({mode:"auto"});
 const flow=(padding=20,gap=12)=>({type:"flow",direction:"vertical",padding,gap});
@@ -39,7 +39,7 @@ function normalizePreset(preset){return completePreset(preset,standardPreset());
 function templateFromBlock(block){invariant(block.kind==="container","template","select a container");const copy=copyJson(block);copy.placement=null;return copy;}
 function templateResources(config,registry){
   const ids=new Set();
-  for(const root of Object.values(config.templates||{})){
+  for(const root of [config.templates?.document,config.templates?.page]){
     if(!root)continue;
     walk(root,b=>{if(b.kind==="content"){
       const m=registry.require("content",b.type);
@@ -50,8 +50,9 @@ function templateResources(config,registry){
 }
 function instantiateTemplate(template,registry,{idFactory=freshId,used=new Set()}={}){
   invariant(template?.kind==="container","template","missing container template");
-  const clone=copyJson(template),map=new Map();
-  walk(clone,b=>{invariant(!map.has(b.id),"template","duplicate template ID");map.set(b.id,uniqueId(idFactory,used));});
+  const clone=copyJson(template),map=new Map(),original=new Set();
+  walk(clone,b=>{invariant(!original.has(b.id),"template","duplicate template ID");original.add(b.id);used.add(b.id);});
+  walk(clone,b=>map.set(b.id,uniqueId(idFactory,used)));
   walk(clone,b=>{
     const old=b.id;b.id=map.get(old);
     if(b.kind!=="content")return;
@@ -79,8 +80,15 @@ function resourceContext(engine,config,registry){
   return {store,metadata};
 }
 function validateConfiguration(config,registry,engine=null){
+  validatePresetShape(config,registry);
   const p=normalizePreset(config);
-  const {store,metadata}=resourceContext(engine,p,registry);
+  // Validate against metadata and the existing immutable resource service without copying bytes.
+  const metadata={};
+  for(const id of templateResources(p,registry)){
+    invariant(engine,"preset","template requires document resources");
+    engine.resourceInfo(id);metadata[id]=copyJson(engine.document.resources[id]);
+  }
+  const store={info:id=>engine?.resourceInfo(id)};
   const probe=makeDocument({id:"preset-check",root:makeContainer({id:"probe-root"}),preset:p,resources:metadata});
   validateDocument(probe,registry,store);
   return p;
@@ -89,7 +97,9 @@ function newFromPreset(config,registry,{sourceEngine=null,idFactory=freshId,titl
   const p=validateConfiguration(config,registry,sourceEngine);
   const {store,metadata}=resourceContext(sourceEngine,p,registry);
   const template=p.templates.document||standardPreset().templates.document;
-  const used=new Set(),id=uniqueId(idFactory,used);
+  const used=new Set(sourceEngine?indexBlocks(sourceEngine.document).keys():[]);
+  if(sourceEngine)used.add(sourceEngine.document.id);
+  const id=uniqueId(idFactory,used);
   const root=instantiateTemplate(template,registry,{idFactory,used});
   const document=makeDocument({id,title,root,preset:p,resources:metadata});
   validateDocument(document,registry,store);

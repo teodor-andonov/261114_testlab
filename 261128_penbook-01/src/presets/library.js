@@ -26,6 +26,7 @@ class PresetLibrary {
     const value=validateConfiguration(config,this.registry);
     if(id!==null)invariant(this.user.some(x=>x.id===id),"preset","built-in presets cannot be overwritten");
     const item=snapshot({id:id||freshId(),name,config:value});
+    if(id===null)invariant(!this.list().some(x=>x.id===item.id),"preset.id","duplicate ID");
     const next=[...this.user.filter(x=>x.id!==item.id),item];
     this.persist(next);return copyJson(item);
   }

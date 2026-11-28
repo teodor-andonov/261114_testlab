@@ -14,6 +14,7 @@ function validatePresetShape(preset,registry){
   if(own(preset,"defaults")){
     record(preset.defaults,"preset.defaults");
     const d=preset.defaults;
+    for(const key of Object.keys(d))invariant(["container","content"].includes(key),"preset.defaults."+key,"unsupported defaults category");
     if(own(d,"container")){
       record(d.container,"preset.defaults.container");
       for(const key of Object.keys(d.container))invariant(["layout","extent","appearance","common"].includes(key),"preset.defaults.container."+key,"unsupported default");
@@ -28,6 +29,7 @@ function validatePresetShape(preset,registry){
   }
   if(own(preset,"templates")){
     record(preset.templates,"preset.templates");
+    for(const key of Object.keys(preset.templates))invariant(["document","page"].includes(key),"preset.templates."+key,"unsupported template");
     for(const key of ["document","page"]){
       if(!own(preset.templates,key)||preset.templates[key]===null)continue;
       const root=preset.templates[key];

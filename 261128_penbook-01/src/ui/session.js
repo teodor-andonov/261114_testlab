@@ -156,18 +156,20 @@ class Session {
   }
   togglePanel(key){this.active.panels[key]=!this.active.panels[key];this.applyPanels();this.status();}
   activatePreset(config){
-    const next=validateConfiguration(config,this.registry,this.engine);
     if(!this.finishEditor())return false;
+    const next=validateConfiguration(config,this.registry,this.engine);
     this.active=next;this.applyPanels();this.setMode(next.mode);this.setView(next.view);this.refresh(false);return true;
   }
   savePresetToDocument(){
+    if(!this.finishEditor())return false;
     const value=validateConfiguration(this.active,this.registry,this.engine);
-    return this.change("Save document preset",tx=>{tx.draft.preset=copyJson(value);});
+    return this.change("Save document preset",tx=>{tx.draft.preset=copyJson(value);},{flush:false});
   }
   captureTemplate(kind){
+    if(!this.finishEditor())return false;
     const block=kind==="document"?this.engine.document.root:this.selectedBlock;
     const value=copyJson(this.active);value.templates[kind]=templateFromBlock(block);
-    this.active=validateConfiguration(value,this.registry,this.engine);this.report("Captured "+kind+" template in active preset. Not saved.");
+    this.active=validateConfiguration(value,this.registry,this.engine);this.report("Captured "+kind+" template in active preset. Not saved.");if(this.mode==="content")this.activateEditor();return true;
   }
   addPage(){
     if(!this.active.templates.page||this.engine.document.root.common.locked)return;

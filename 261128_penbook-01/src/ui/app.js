@@ -43,7 +43,6 @@ function createNew(choice,force=false){
 }
 function presetStatus(){
   if(!session)return;
-  const saved=session.engine.document.preset;
   $("preset-status").textContent="Active preset · "+session.active.view+" / "+session.active.mode;
   $("preset-status").title="Active configuration is independent of the saved document snapshot.";
 }
@@ -148,18 +147,18 @@ function openPresets(){
   $("presets").showModal();
 }
 function presetAction(fn){
-  try{fn();$("preset-json").value=JSON.stringify(session.active,null,2);$("preset-error").textContent="";presetStatus();}
+  try{const message=fn();$("preset-json").value=JSON.stringify(session.active,null,2);$("preset-error").textContent=typeof message==="string"?message:"";presetStatus();}
   catch(e){$("preset-error").textContent=e.message;}
 }
-$("preset-load").onclick=()=>presetAction(()=>session.activatePreset(library.get($("preset-choice").value).config));
-$("preset-restore").onclick=()=>presetAction(()=>session.activatePreset(session.engine.document.preset));
+$("preset-load").onclick=()=>presetAction(()=>{if(!session.activatePreset(library.get($("preset-choice").value).config))throw Error("Finish the active content editor first.");return "Activated temporarily."; });
+$("preset-restore").onclick=()=>presetAction(()=>{if(!session.activatePreset(session.engine.document.preset))throw Error("Finish the active content editor first.");return "Restored document preset.";});
 $("preset-apply").onclick=()=>presetAction(()=>{if(!session.activatePreset(JSON.parse($("preset-json").value)))throw Error("Finish the active content editor first.");});
-$("preset-save-doc").onclick=()=>presetAction(()=>{if(!session.savePresetToDocument())throw Error("Document preset not saved.");$("preset-error").textContent="Saved in document snapshot.";});
-$("preset-save-app").onclick=()=>presetAction(()=>{const item=library.save($("preset-name").value,session.active);populate($("preset-choice"));$("preset-choice").value=item.id;});
-$("preset-update-app").onclick=()=>presetAction(()=>{const id=$("preset-choice").value;library.save($("preset-name").value||library.get(id).name,session.active,id);populate($("preset-choice"));$("preset-choice").value=id;});
-$("preset-remove-app").onclick=()=>presetAction(()=>{library.remove($("preset-choice").value);populate($("preset-choice"));});
-$("preset-capture-page").onclick=()=>presetAction(()=>session.captureTemplate("page"));
-$("preset-capture-root").onclick=()=>presetAction(()=>session.captureTemplate("document"));
+$("preset-save-doc").onclick=()=>presetAction(()=>{if(!session.savePresetToDocument())throw Error("Document preset not saved.");return "Saved in document snapshot (undoable).";});
+$("preset-save-app").onclick=()=>presetAction(()=>{const item=library.save($("preset-name").value,session.active);populate($("preset-choice"));$("preset-choice").value=item.id;return "Saved in app settings.";});
+$("preset-update-app").onclick=()=>presetAction(()=>{const id=$("preset-choice").value;library.save($("preset-name").value||library.get(id).name,session.active,id);populate($("preset-choice"));$("preset-choice").value=id;return "Updated app preset.";});
+$("preset-remove-app").onclick=()=>presetAction(()=>{library.remove($("preset-choice").value);populate($("preset-choice"));return "Removed app preset.";});
+$("preset-capture-page").onclick=()=>presetAction(()=>{if(!session.captureTemplate("page"))throw Error("Finish the active content editor first.");return "Captured active page template.";});
+$("preset-capture-root").onclick=()=>presetAction(()=>{if(!session.captureTemplate("document"))throw Error("Finish the active content editor first.");return "Captured active document template.";});
 $("open-presets").onclick=openPresets;$("open-new").onclick=openNew;
 load("note",true);
 document.documentElement.dataset.previewReady="true";
