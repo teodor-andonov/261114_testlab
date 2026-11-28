@@ -1,6 +1,6 @@
 # Penbook — Prototype 01 implementation plan
 
-**Status:** Stage 00–04 implemented at foundation/spatial/authoring/preset checkpoint; Stages 05–07 planned
+**Status:** Stage 00–05 implemented at file-first checkpoint; Stages 06–07 planned
 **Scope authority:** [Prototype 01](PENBOOK_PROTOTYPE_01.md)
 **Context:** [Vision](PENBOOK_VISION.md) · [Architecture](PENBOOK_ARCHITECTURE.md) · [Agent guidance](AGENTS.md)
 
@@ -62,6 +62,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 **Exit:** All preset paths and independent page creation demonstrated, with model/browser checks; F11 (reopen portion in Stage 5).
 
 ## Stage 5 — Portable formats and local file workflow
+
+**Implementation checkpoint:** [Stage 05 files and formats](PENBOOK_STAGE_05_FORMATS.md). Registered HTML/JSON adapters, original-byte resources, local file/folder workflow, standalone offline presentation and scoped offline editor verified in Chromium. Native OS picker permission prompts remain manual acceptance.
 
 - Register clean JSON and primary editable HTML adapters, both reconstructing the same source and resource store. Asset-free JSON readable; separate resource payload section for asset-bearing JSON. Document exact experimental fields and resource encoding.
 - HTML: short identifying header, inert authoritative source near start (candidate `script#document-source`), isolated resource section, fresh presentation via the shared renderer and only necessary local dependencies. Store a binary once, even if reused; preserve MIME and bytes; correctly escape script-closing strings, text and attributes. A trusted minimal asset resolver is acceptable only for image-bearing output. No editor scripts in standalone output.

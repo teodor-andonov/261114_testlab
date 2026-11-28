@@ -49,3 +49,20 @@ jobs:
           timeout 60s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=20000 --dump-dom 'http://127.0.0.1:8080/tests/authoring.html' > /tmp/penbook-authoring.html
           cat /tmp/penbook-authoring.html
           grep -q 'data-authoring-result="pass"' /tmp/penbook-authoring.html
+          timeout 75s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --virtual-time-budget=30000 --dump-dom 'http://127.0.0.1:8080/tests/formats.html' > /tmp/penbook-formats.html
+          python3 -c 'from pathlib import Path; s=Path("/tmp/penbook-formats.html").read_text(); print(s.split("<output id=\"results\">")[-1].split("</output>")[0])'
+          grep -q 'data-format-result="pass"' /tmp/penbook-formats.html
+          python3 tests/extract-offline.py /tmp/penbook-formats.html /tmp/penbook-offline
+          timeout 90s node tests/offline-app.mjs "$browser" http://127.0.0.1:8080/
+          kill "$server"
+          # No test server; block DNS resolution as well. Read actual files via file://.
+          for name in embedded regenerated text pages board sheet; do
+            timeout 45s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --disable-background-networking --disable-default-apps --no-first-run --host-resolver-rules="MAP * ~NOTFOUND" --virtual-time-budget=10000 --dump-dom "file:///tmp/penbook-offline/$name.html" > "/tmp/penbook-offline/$name.dom"
+            grep -q 'id="document-presentation"' "/tmp/penbook-offline/$name.dom"
+          done
+          grep -q 'data-pb-loaded="true"' /tmp/penbook-offline/embedded.dom
+          test "$(grep -o 'data-pb-loaded="true"' /tmp/penbook-offline/embedded.dom | wc -l)" -eq 2
+          grep -q 'Regenerated heading</h1>' /tmp/penbook-offline/regenerated.dom
+          grep -q 'Offline text</h1>' /tmp/penbook-offline/text.dom
+          grep -q '<svg' /tmp/penbook-offline/sheet.dom
+          echo "Six actual generated HTML files opened with file://, server stopped and DNS disabled; embedded rasters loaded."
