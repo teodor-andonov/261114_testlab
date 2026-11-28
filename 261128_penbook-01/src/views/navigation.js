@@ -49,7 +49,7 @@ class Navigator {
   #registry;#visual;#drag;#listeners=[];#mode;#disposed=false;
   constructor({engine,registry,renderer,viewport,stage,view="scroll"}){
     this.engine=engine;this.renderer=renderer;this.viewport=viewport;this.stage=stage;this.#registry=registry;
-    this.camera={scale:1,x:0,y:0};this.page=0;
+    this.camera={scale:1,x:0,y:0};this.page=0;this.onChange=null;
     this.viewport.classList.add("pb-viewport");this.stage.classList.add("pb-stage");
     const on=(type,fn,opts)=>{viewport.addEventListener(type,fn,opts);this.#listeners.push(()=>viewport.removeEventListener(type,fn,opts));};
     on("wheel",e=>{
@@ -80,7 +80,7 @@ class Navigator {
     this.#drag=null;this.#mode=id;this.#visual=definition.visual;
     this.viewport.scrollLeft=0;this.viewport.scrollTop=0;this.#visual.enter(this);this.refresh();this.renderer.measure();
   }
-  refresh(){this.#visual?.update(this);}
+  refresh(){this.#visual?.update(this);this.onChange?.();}
   pan(dx,dy){this.camera={...this.camera,x:this.camera.x+dx,y:this.camera.y+dy};this.refresh();}
   zoom(factor,x=this.viewport.clientWidth/2,y=this.viewport.clientHeight/2){this.camera=zoomAt(this.camera,factor,x,y);this.refresh();}
   reset(){this.camera={scale:1,x:0,y:0};this.viewport.scrollLeft=0;this.viewport.scrollTop=0;this.refresh();}
