@@ -50,9 +50,9 @@ await test("invalid SVG prevents switch; cancel keeps last valid source",()=>{
   clickTree("sheet-title");check(s.editor.id==="annotation"&&s.engine.document===before,"invalid edit not blocked");
   [...$("tools").querySelectorAll("button")].find(b=>b.textContent==="Cancel").click();
   clickTree("sheet-title");check(s.editor.id==="sheet-title"&&s.engine.document===before,"cancel failed");
-  const text=$("tools").querySelector("textarea");inputValue(text,"# Temporary");
+  const text=$("tools").querySelector("textarea");text.focus();inputValue(text,"# Temporary");
   check(s.renderer.node("sheet-title").querySelector("h1").textContent==="Temporary","text draft missing");
-  [...$("tools").querySelectorAll("button")].find(b=>b.textContent==="Cancel").click();
+  const cancel=[...$("tools").querySelectorAll("button")].find(b=>b.textContent==="Cancel");cancel.focus();cancel.click();
   check(s.renderer.node("sheet-title").querySelector("h1").textContent==="Study sheet"&&s.engine.document===before,"cancel did not restore presentation");
 });
 await test("freeform move and resize commit once per gesture and undo chronologically",()=>{

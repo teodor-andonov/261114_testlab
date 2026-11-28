@@ -1,4 +1,4 @@
-import { Renderer, Navigator, convertLayout, createRegistry, Engine, makeDocument, makeContainer } from '../index.js';
+import { Renderer, Navigator, convertLayout } from '../index.js';
 import { Selection } from './selection.js';
 import { shiftOrder, stack, relocate, insertionOptions } from './operations.js';
 import { renderInspector } from './inspector.js';

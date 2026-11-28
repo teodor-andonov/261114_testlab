@@ -98,13 +98,13 @@ ui.hierarchy.addEventListener("click",()=>renderToolbar());
 ui.viewport.addEventListener("click",()=>renderToolbar());
 document.addEventListener("keydown",e=>{
   const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  if(mod&&key==="s"&&!$("source").open){e.preventDefault();run("file.save");return;}
   if(mod&&key==="k"){e.preventDefault();if($("palette").open)$("palette").close();else openPalette();return;}
   if(e.key==="Escape"&&session.preview){session.setPreview(false);return;}
   if(e.key==="Escape"&&session.gestures.drag){session.gestures.cancel();return;}
   if(e.target.closest("input,textarea,select,[contenteditable],dialog"))return;
   if(mod&&key==="z"){e.preventDefault();run(e.shiftKey?"history.redo":"history.undo");}
   else if(mod&&key==="y"){e.preventDefault();run("history.redo");}
-  else if(mod&&key==="s"){e.preventDefault();run("file.save");}
   else if(mod&&key==="d"){e.preventDefault();run("block.duplicate");}
   else if(key==="delete"||key==="backspace"){e.preventDefault();run("block.delete");}
 });

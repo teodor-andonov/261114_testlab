@@ -2,7 +2,7 @@
 
 A fresh, independent, browser-only composition foundation. This is experimental software; all current documents are disposable.
 
-**Current checkpoint:** Stage 02 — spatial engine and shared renderer. The Stage 02 spatial preview is now the Testlab entry point, with disposable examples and a command palette. It is not the finished editor.
+**Current checkpoint:** Stage 03 — live authoring, version 0.0.4. In-memory documents only; presets and file persistence are planned next.
 
 ## Development
 
@@ -14,7 +14,7 @@ npm run check
 npm run serve:tests
 ```
 
-Open `http://localhost:8080/` for the preview, or `http://localhost:8080/tests/browser.html` in desktop Chromium. Choose a note, freeform board, architectural sheet or nested pages fixture. Switch views, fit/reset the canvas, navigate pages, convert layouts, undo, or edit a text sample. Run the browser checks using the button or open `?test` for automatic checks.
+Open `http://localhost:8080/` for the authoring interface. Choose a sample or blank document, switch modes, select blocks, edit properties, compose layouts and use Ctrl+K for commands. `tests/browser.html?test` runs the spatial checks; `tests/authoring.html` runs live-interface regression checks.
 
 The HTTP server is a development-only static file server for ES modules. There is no application backend, framework, package installation, remote asset fetch or persistent browser document storage. The source uses ordinary browser-compatible ES modules. The public entry point is `src/index.js`.
 
@@ -26,6 +26,7 @@ The isolated [Penbook checks workflow](../.github/workflows/penbook-01-checks.ym
 - [Vision](docs/PENBOOK_VISION.md) and [Architecture](docs/PENBOOK_ARCHITECTURE.md) — product and system context
 - [Implementation plan](docs/PENBOOK_IMPLEMENTATION_PLAN.md) — stages within Prototype 01
 - [Stage 01 engine](docs/PENBOOK_STAGE_01_ENGINE.md) — schema, transactions, resource model and initial evidence
+- [Stage 03 authoring](docs/PENBOOK_STAGE_03_AUTHORING.md) — interaction, editor lifecycle and test coverage
 - [Stage 02 spatial engine](docs/PENBOOK_STAGE_02_SPATIAL.md) — layout semantics, shared renderer, three content types, navigation, conversion, browser evidence and limitations
 
 ## Files
@@ -40,7 +41,8 @@ src/
   render/                   keyed shared renderer and static styles
   resources/                immutable bytes and object URL leases
   views/                    scroll, pan/zoom and paged navigation
-  demo/                     reusable fixtures and temporary preview interface
+  demo/                     reusable disposable fixtures
+  ui/                       authoring session, selection, inspector and commands
 tests/
   cases.js                  portable core regressions
   core.test.js              native Node core tests
@@ -48,6 +50,7 @@ tests/
   smoke-module.js           test-only registration
   fixtures/                 source-only JSON and four generated spatial fixtures
   browser.html / browser.js / browser-checks.js
+  authoring.html / authoring-host.js / authoring-checks.js
 ```
 
-Stage 03 adds the actual authoring shell, selection and contextual module editors. Stage 04 adds presets; Stage 05 adds real files and portable formats. The current fixtures and harness are development material, not the final five editable demonstration files.
+Stage 04 adds presets; Stage 05 adds real files and portable formats. The current fixtures and harness are development material, not the final five editable demonstration files.

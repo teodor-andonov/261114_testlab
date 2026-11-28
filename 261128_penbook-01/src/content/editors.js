@@ -43,7 +43,6 @@ function editText(host,context,services){
   updatePreview();
   const commit=()=>{if(input.value!==context.data.markdown)services.commit("Edit text",p=>{p.data.markdown=input.value;});};
   input.addEventListener("input",()=>{updatePreview();services.previewData?.({...context.data,markdown:input.value});services.changed();});
-  input.addEventListener("blur",()=>{if(!services.active())return;try{commit();}catch(e){services.error(e.message);}});
   return {commit,dirty:()=>input.value!==context.data.markdown,commands,focus:()=>input.focus()};
 }
 function editImage(host,context,services){
@@ -73,15 +72,16 @@ function editSvg(host,context,services){
   const doc=host.ownerDocument,input=textArea(host,"SVG source",context.data.svg);
   const info=element(doc,"output",{className:"editor-diagnostic"});host.append(info);
   const file=field(host,"Import SVG",element(doc,"input",{type:"file",accept:".svg,image/svg+xml"}));
+  let pending=false;
   function inspect(){
     try{const safe=sanitizeSvg(doc,input.value,context.properties.fit);info.textContent=safe.removed?safe.removed+" unsupported elements/attributes omitted in rendering.":"Valid static SVG";return true;}
     catch(e){info.textContent=e.message;return false;}
   }
   input.oninput=()=>{if(inspect())services.previewData?.({...context.data,svg:input.value});services.changed();};
-  file.onchange=async()=>{try{const chosen=file.files?.[0];if(!chosen)return;const text=await chosen.text();if(!services.active())return;input.value=text;input.oninput();}catch(e){services.error(e.message);}finally{file.value="";}};
+  file.onchange=async()=>{const chosen=file.files?.[0];if(!chosen)return;pending=true;try{const text=await chosen.text();if(!services.active())return;input.value=text;input.oninput();}catch(e){services.error(e.message);}finally{pending=false;file.value="";services.changed();}};
   inspect();
-  return {commit(){if(input.value===context.data.svg)return;if(!inspect())throw Error("Invalid SVG; correct source or cancel");services.commit("Edit SVG",p=>{p.data.svg=input.value;});},
-    dirty:()=>input.value!==context.data.svg,commands:[{id:"svg.import",label:"Import SVG",run:()=>file.click()}],focus:()=>input.focus()};
+  return {commit(){if(pending)throw Error("SVG is still being read; apply or cancel after import.");if(input.value===context.data.svg)return;if(!inspect())throw Error("Invalid SVG; correct source or cancel");services.commit("Edit SVG",p=>{p.data.svg=input.value;});},
+    dirty:()=>pending||input.value!==context.data.svg,commands:[{id:"svg.import",label:"Import SVG",run:()=>file.click()}],focus:()=>input.focus()};
 }
 
 export { element, field, formatMarkdown, editText, editImage, editSvg };
