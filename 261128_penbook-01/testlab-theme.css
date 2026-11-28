@@ -36,3 +36,8 @@ dialog{background:var(--chrome);color:var(--ink);border:1px solid var(--line);bo
 @media(max-width:650px){.workspace{grid-template-columns:100px minmax(0,1fr) 170px}.hide-left .workspace{grid-template-columns:0 minmax(0,1fr) 170px}.hide-right .workspace{grid-template-columns:100px minmax(0,1fr) 0}.app-header{gap:5px}.editor-field{grid-template-columns:1fr}kbd{display:none}}
 
 .hide-properties #properties,.hide-properties .properties-title{display:none}
+
+#presets{width:min(760px,calc(100% - 24px));max-height:90vh;overflow:auto}
+#preset-json{display:block;width:100%;height:38vh;resize:vertical;font:12px/1.5 monospace;margin:8px 0}
+.preset-field,.preset-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0}.preset-field select,.preset-field input{flex:1}
+.preset-error{display:block;white-space:pre-wrap;color:#d36d55}.new-button{margin:10px 10px 0;width:calc(100% - 20px)}

@@ -1,5 +1,6 @@
 import { invariant, record, own, identifier, number, assertJson, copyJson, snapshot, freshId } from './json.js';
 import { extent, defaultPlacement, placement } from '../layouts/model.js';
+import { validatePresetShape } from '../presets/schema.js';
 import { mimeType, ResourceStore } from '../resources/store.js';
 
 function makeContainer({
@@ -106,9 +107,7 @@ function validateDocument(doc, registry, resources = new ResourceStore()) {
     );
   }
 
-  record(doc.preset, "preset");
-  registry.require("view", doc.preset.view).validate?.(doc.preset, "preset");
-  invariant(["composition", "content"].includes(doc.preset.mode), "preset.mode", "unsupported editing mode");
+  validatePresetShape(doc.preset, registry);
   record(doc.resources, "resources");
 
   for (const [id, meta] of Object.entries(doc.resources)) {
@@ -215,6 +214,26 @@ function validateDocument(doc, registry, resources = new ResourceStore()) {
     for (const id of refs.blocks) {
       invariant(ids.has(id), `block.${refs.id}.blocks.${id}`, "missing block reference");
     }
+  }
+  // Reuse the normal composition validator for independent template subtrees.
+  // Minimal preset prevents recursive template validation; references are scoped to each template.
+  const checkTemplate = (root, label) => {
+    try {
+      const sample = makeDocument({id:"preset-validation", root, resources:doc.resources});
+      const result = validateDocument(sample, registry, resources);
+      invariant(!result.length, label, "template contains unsupported content");
+    } catch (error) { throw new Error(label + ": " + error.message); }
+  };
+  for (const key of ["document","page"]) {
+    const root = doc.preset.templates?.[key];
+    if(root)checkTemplate(root,"preset.templates."+key);
+  }
+  const defaults=doc.preset.defaults;
+  if(defaults?.container)checkTemplate(makeContainer({...defaults.container,id:"defaults-root",placement:null}),"preset.defaults.container");
+  for(const [type,options] of Object.entries(defaults?.content||{})){
+    const child=makeContent(registry,type,{id:"defaults-child",common:options.common||{},properties:options.properties||{},
+      placement:{drawOrder:0,size:options.size||defaultPlacement().size,byLayout:{flow:{}}}});
+    checkTemplate(makeContainer({id:"defaults-root",placement:null,children:[child]}),"preset.defaults.content."+type);
   }
   return diagnostics;
 }

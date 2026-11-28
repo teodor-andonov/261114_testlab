@@ -5,9 +5,13 @@ import { renderInspector } from './inspector.js';
 import { Gestures } from './gestures.js';
 import { element } from '../content/editors.js';
 import { fixedPages } from '../views/navigation.js';
+import { normalizePreset, validateConfiguration, creationOptions, addPage, templateFromBlock } from '../presets/config.js';
+import { copyJson } from '../core/json.js';
 
 class Session {
-  constructor({engine,registry,ui,view="scroll",mode="composition"}){
+  constructor({engine,registry,ui,view,mode}){
+    this.active=normalizePreset(engine.document.preset);
+    view=view||this.active.view;mode=mode||this.active.mode;this.active.view=view;this.active.mode=mode;
     this.engine=engine;this.registry=registry;this.ui=ui;this.mode=mode;this.preview=false;this.editor=null;this.disposed=false;
     this.selection=new Selection(engine);
     this.renderer=new Renderer({engine,registry,host:ui.stage,rootSize:{x:true,y:true}});
@@ -21,7 +25,7 @@ class Session {
       else if(this.mode==="composition"&&e.target.closest("a"))e.preventDefault();
     };
     ui.stage.addEventListener("click",this.click);
-    this.selection.select(engine.document.root.id);this.refresh();
+    this.selection.select(engine.document.root.id);this.applyPanels();this.refresh();
     if(view==="canvas")this.nav.fit();
   }
   get selectedBlock(){return this.selection.entries.at(-1)?.block||null;}
@@ -57,12 +61,12 @@ class Session {
   setMode(mode){
     if(mode===this.mode)return true;
     if(!this.finishEditor()){this.status();return false;}
-    this.gestures.cancel();this.mode=mode;
+    this.gestures.cancel();this.mode=mode;this.active.mode=mode;
     if(mode==="content"&&this.selection.ids.length>1)this.selection.set([this.selection.primary]);
     this.refresh(false);if(mode==="content")this.activateEditor();this.ui.onChange?.();return true;
   }
   setView(view){
-    this.gestures.cancel();this.nav.setView(view);this.refresh(false);
+    this.gestures.cancel();this.active.view=view;this.nav.setView(view);this.refresh(false);
     if(view==="canvas")this.nav.fit();
   }
   change(label,fn,{flush=true}={}){
@@ -146,9 +150,34 @@ class Session {
   }
   convert(id,type){this.change("Convert layout",tx=>{const warnings=convertLayout(tx,id,{type});this.report(warnings.join("\n"));});}
   reparent(target){if(this.selection.locked)return;const index=this.selection.index;let e=index.get(target);while(e){if(e.block.common.locked){this.report("Destination is locked");return false;}e=e.parent?index.get(e.parent.id):null;}return this.change("Reparent",tx=>relocate(tx,this.selection.ids,target));}
+  applyPanels(){
+    for(const [key,cls] of [["hierarchy","hide-left"],["properties","hide-properties"],["tools","hide-tools"]])this.ui.shell.classList.toggle(cls,!this.active.panels[key]);
+    this.ui.shell.classList.toggle("hide-right",!this.active.panels.properties&&!this.active.panels.tools);
+  }
+  togglePanel(key){this.active.panels[key]=!this.active.panels[key];this.applyPanels();this.status();}
+  activatePreset(config){
+    const next=validateConfiguration(config,this.registry,this.engine);
+    if(!this.finishEditor())return false;
+    this.active=next;this.applyPanels();this.setMode(next.mode);this.setView(next.view);this.refresh(false);return true;
+  }
+  savePresetToDocument(){
+    const value=validateConfiguration(this.active,this.registry,this.engine);
+    return this.change("Save document preset",tx=>{tx.draft.preset=copyJson(value);});
+  }
+  captureTemplate(kind){
+    const block=kind==="document"?this.engine.document.root:this.selectedBlock;
+    const value=copyJson(this.active);value.templates[kind]=templateFromBlock(block);
+    this.active=validateConfiguration(value,this.registry,this.engine);this.report("Captured "+kind+" template in active preset. Not saved.");
+  }
+  addPage(){
+    if(!this.active.templates.page||this.engine.document.root.common.locked)return;
+    const options=insertionOptions(this.engine.document.root,"container");
+    const result=this.change("Add page",tx=>addPage(tx,this.active,this.registry,options));
+    if(result)this.select(result.value);
+  }
   add(type){
     if(this.selection.locked)return;
-    const parent=this.insertionParent,options=insertionOptions(parent,type);
+    const parent=this.insertionParent,options=creationOptions(insertionOptions(parent,type),this.active,type);
     const result=this.change("Add "+type,tx=>type==="container"?tx.addContainer(parent.id,options):tx.addContent(parent.id,type,options));
     if(result)this.select(result.value);
   }
@@ -184,6 +213,7 @@ class Session {
       command("view.preview",this.preview?"Exit preview":"Preview document",()=>this.setPreview(!this.preview)),
       command("history.undo","Undo",()=>this.history(),this.engine.canUndo||!!this.editor?.state?.dirty?.()),
       command("history.redo","Redo",()=>this.history(true),this.engine.canRedo),
+      command("page.add","Add page from active template",()=>this.addPage(),!!this.active.templates.page&&!this.engine.document.root.common.locked),
       command("block.container","Add container",()=>this.add("container"),!this.selection.locked),
       ...this.registry.list("content").map(m=>command("block.add."+m.id,"Add "+m.id,()=>this.add(m.id),!this.selection.locked)),
       command("block.delete","Delete selected blocks",()=>this.remove(),editable),
