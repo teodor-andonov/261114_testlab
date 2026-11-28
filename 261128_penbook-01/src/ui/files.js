@@ -115,9 +115,10 @@ class FileWorkspace{
     });
   }
   askFolderName(){
+    if(!this.folder||this.busy)return false;
     const name=this.platform.prompt("New file in "+this.folder.name,suggestedName(this.getSession().engine.document.title));
     if(name!==null)return this.saveInFolder(name);
-    this.report("File operation cancelled.");
+    this.report("File operation cancelled.");return false;
   }
   render(){
     const {fileLabel,folderLabel,folderList}=this.ui;

@@ -13,7 +13,7 @@ function toBase64(bytes){
 function fromBase64(value,length){
   invariant(typeof value==="string"&&Number.isSafeInteger(length)&&length>=0&&length<=MAX_RESOURCE_BYTES,"resource","invalid payload or size limit");
   invariant(value.length===4*Math.ceil(length/3),"resource","base64 length mismatch");
-  invariant(/^[A-Za-z0-9+/]*={0,2}$/.test(value),"resource","invalid base64");
+  invariant(!/[^A-Za-z0-9+/=]/.test(value)&&!/=/.test(value.slice(0,-2)),"resource","invalid base64");
   let raw;try{raw=atob(value);}catch{throw Error("resource: malformed base64");}
   invariant(raw.length===length,"resource","decoded length mismatch");
   const out=new Uint8Array(length);for(let i=0;i<length;i++)out[i]=raw.charCodeAt(i);

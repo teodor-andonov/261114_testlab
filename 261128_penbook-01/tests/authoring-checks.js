@@ -1,5 +1,5 @@
-import { getSession, run, load, createNew } from '../src/ui/app.js';
-import { createRegistry, Engine, makeDocument, makeContainer, indexBlocks } from '../src/index.js';
+import { getSession, run, load, createNew, workspace } from '../src/ui/app.js';
+import { createRegistry, Engine, makeDocument, makeContainer, indexBlocks, encodeDocument } from '../src/index.js';
 import { Session } from '../src/ui/session.js';
 const $=id=>document.getElementById(id);
 const results=[];
@@ -185,6 +185,46 @@ await test("reconstructed document snapshot activates mode/view and page templat
     s.addPage();check(s.nav.pageCount===2,"saved page template missing on reconstructed session");
     check(s.engine.block(s.selection.primary).children[0].id!==first.children[0].id,"reconstructed page not independent");
   }finally{s.dispose();load("note",true);}
+});
+await test("actual editor local file open and save-back, corrupt open and denied writes preserve document",async()=>{
+  let s=reset("note"),encoded=await encodeDocument(s.engine,s.registry,"html");
+  const file=new File([encoded.text],"local.html",{type:"text/html"});
+  const ok=await workspace.openFile(file,null,{force:true});s=getSession();
+  check(ok&&s.sampleName==="file"&&workspace.binding.name==="local.html","open file failed");
+  const before=s.engine.document;
+  check(!await workspace.openFile(new File(["{bad"],"bad.json"),null,{force:true}),"bad file accepted");
+  check(getSession()===s&&s.engine.document===before,"bad file discarded session");
+  s.engine.context("heading").commit("Edit",p=>{p.data.markdown="# Saved locally";});s.refresh();
+  const denied={kind:"file",name:"local.html",async createWritable(){throw new DOMException("Denied","NotAllowedError");}};
+  check(!await workspace.saveHandle(denied)&&s.engine.dirty,"denied save lost dirty state");
+  let saved="";
+  const handle={kind:"file",name:"local.html",async createWritable(){return {async write(blob){saved=await blob.text();},async close(){},async abort(){}};},async getFile(){return new File([saved],"local.html");}};
+  check(await workspace.saveHandle(handle)&&!s.engine.dirty,"save did not mark written snapshot");
+  check(workspace.binding.handle===handle&&saved.includes("Saved locally"),"save binding or projection missing");
+  s.engine.context("heading").commit("Edit again",p=>{p.data.markdown="# Save back";});s.refresh();
+  check(await workspace.save()&&!s.engine.dirty&&saved.includes("Save back"),"save-back failed");
+  check(await workspace.openFile(await handle.getFile(),handle,{force:true}),"reopen failed");
+  check(getSession().engine.block("heading").data.markdown==="# Save back","reopened source wrong");
+});
+await test("folder permission/cancellation and local file listing/create through workspace",async()=>{
+  const s=reset("note"),before=s.engine.document,previous=workspace.platform;
+  const entries=new Map();
+  const folder={kind:"directory",name:"Test folder",async *entries(){yield* entries;},async getFileHandle(name,{create=false}={}){
+    if(entries.has(name))return entries.get(name);
+    if(!create)throw new DOMException("Not found","NotFoundError");
+    let data="";const h={kind:"file",name,async createWritable(){return {async write(blob){data=await blob.text();},async close(){},async abort(){}};},async getFile(){return new File([data],name);}};entries.set(name,h);return h;
+  }};
+  try{
+    workspace.platform={showDirectoryPicker:async()=>{throw new DOMException("Denied","NotAllowedError");},showOpenFilePicker:async()=>{throw new DOMException("Cancelled","AbortError");}};
+    check(!await workspace.openFolder()&&getSession().engine.document===before,"folder denial changed document");
+    check(!await workspace.open()&&getSession().engine.document===before,"open cancellation changed document");
+    workspace.platform={showDirectoryPicker:async()=>folder};
+    check(await workspace.openFolder()&&workspace.folder===folder,"folder grant failed");
+    check(await workspace.saveInFolder("new.json")&&entries.size===1,"folder create failed");
+    check(!await workspace.saveInFolder("new.json")&&entries.size===1,"folder overwrite protection");
+    check(await workspace.openEntry(workspace.entries[0])&&getSession().sampleName==="file","folder reopen failed");
+    workspace.closeFolder();check(!workspace.folder,"folder close failed");
+  }finally{workspace.platform=previous;workspace.closeFolder();}
 });
 await test("registration-only editor uses generic selection, properties and scoped commit",()=>{
   const initial=getSession();const registry=createRegistry();

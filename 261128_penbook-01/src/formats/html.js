@@ -9,7 +9,7 @@ function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&am
 
 // Fixed trusted code, no interpolated source strings. Only the raster elements
 // that the generated projection references receive resource URLs.
-const ASSET_RESOLVER='(()=>{const source=JSON.parse(document.getElementById("document-source").textContent);const payloads=JSON.parse(document.getElementById("document-resources").textContent);const urls=new Map();for(const image of document.querySelectorAll("img[data-pb-resource]")){const id=image.dataset.pbResource;const meta=Object.hasOwn(source.resources,id)?source.resources[id]:null;if(!meta||!Object.hasOwn(payloads,id)||!/^image\\/(png|jpeg|webp|gif|avif|bmp)$/.test(meta.mime))continue;if(!urls.has(id))urls.set(id,"data:"+meta.mime+";base64,"+payloads[id]);image.src=urls.get(id);}})();';
+const ASSET_RESOLVER='(()=>{const source=JSON.parse(document.getElementById("document-source").textContent);const payloads=JSON.parse(document.getElementById("document-resources").textContent);const urls=new Map();for(const image of document.querySelectorAll("img[data-pb-resource]")){const id=image.dataset.pbResource;const meta=Object.hasOwn(source.resources,id)?source.resources[id]:null;if(!meta||!Object.hasOwn(payloads,id)||!/^image\\/(png|jpeg|webp|gif|avif|bmp)$/.test(meta.mime))continue;if(!urls.has(id))urls.set(id,"data:"+meta.mime+";base64,"+payloads[id]);image.addEventListener("load",()=>image.dataset.pbLoaded="true",{once:true});image.src=urls.get(id);}})();';
 
 function selectCSS(host){
   return presentationCSS.split("\n").filter(line=>{
@@ -65,12 +65,12 @@ function extractHTML(text,dom=globalThis.document){
   const one=(id,required)=>{
     const nodes=t.content.querySelectorAll('[id="'+id+'"]');
     invariant(nodes.length<2,"HTML","duplicate "+id);
-    if(!nodes.length){invariant(!required,"HTML","missing authoritative "+id);return null;}
+    if(!nodes.length){invariant(!required,"HTML","missing authoritative "+id);return undefined;}
     const el=nodes[0];invariant(el.localName==="script"&&el.getAttribute("type")==="application/json","HTML","invalid "+id+" marker");
     return JSON.parse(el.textContent);
   };
   const payloads=one("document-resources",false);
-  return {document:one("document-source",true),payloads:payloads===null?{}:payloads};
+  return {document:one("document-source",true),payloads:payloads===undefined?{}:payloads};
 }
 const htmlFormat={
   id:"html",extension:".html",mime:"text/html",
