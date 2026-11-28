@@ -38,6 +38,8 @@ Build a fresh, independent foundation in Testlab. Use only the supplied specific
 
 **Exit:** Actual rendered note, nested composition and fixed grid with a full-page transparent SVG annotation, plus pan/zoom and paged navigation. Verify targeted updates at the renderer boundary. F02 (render), F03–F05, F07, F10 (initial), F18 (markup portion).
 
+**Interim publication:** At user request, Stage 02 now has a discoverable Testlab preview (0.0.3). It uses the existing engine and disposable fixtures; Stage 03 authoring and Stage 05 persistence are not implemented. Final release integration remains Stage 07.
+
 ## Stage 3 — Live authoring and command shell
 
 - Minimal shell: live central document, recursive hierarchy, properties, contextual toolbar, optional module tools slot, file explorer region, searchable command palette and status bar. Restrained grayscale UI with theme overrides; use Testlab navigation at publication, not duplicate shell controls.
