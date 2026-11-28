@@ -15,6 +15,10 @@ async function enableOffline(label,platform=globalThis){
     sw.addEventListener("controllerchange",update);
     registration.addEventListener("updatefound",()=>registration.installing?.addEventListener("statechange",update));
     update();return registration;
-  }catch(error){if(label)label.textContent="Offline editor unavailable";return null;}
+  }catch(error){
+    const controlled=sw.controller?.scriptURL===url.href;
+    if(label){label.textContent=controlled?"Offline editor ready":"Offline editor unavailable";if(controlled)label.ownerDocument.documentElement.setAttribute("data-offline-ready","true");}
+    return null;
+  }
 }
 export { enableOffline };
