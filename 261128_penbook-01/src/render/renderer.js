@@ -6,21 +6,21 @@ import { containerBox } from '../layouts/render.js';
 function signature(value){return JSON.stringify(value);}
 
 // Presentation never receives authoring commands or the transaction/commit service.
-function presentationContext(context){
+function presentationContext(context,onResourceUrl){
   return Object.freeze({
     id:context.id,type:context.type,data:context.data,properties:context.properties,
     storedProperties:context.storedProperties,
     resourceInfo:context.resourceInfo,readResource:context.readResource,
-    acquireResourceUrl:context.acquireResourceUrl
+    acquireResourceUrl:id=>{const lease=context.acquireResourceUrl(id);onResourceUrl?.(id,lease.url);return lease;}
   });
 }
 
 class Renderer {
   #engine; #registry; #host; #doc; #entries=new Map(); #roots=[]; #observer; #scheduled=false; #disposed=false;
-  #mode; #rootSize; #pendingFrame=null; #measurements=new Map();
-  constructor({engine,registry,host,mode="editor",rootSize={x:true,y:false},observe=true,installCSS=true}){
+  #mode; #rootSize; #onResourceUrl; #pendingFrame=null; #measurements=new Map();
+  constructor({engine,registry,host,mode="editor",rootSize={x:true,y:false},observe=true,installCSS=true,onResourceUrl}){
     this.#engine=engine;this.#registry=registry;this.#host=host;this.#doc=host.ownerDocument;
-    this.#mode=mode;this.#rootSize=rootSize;
+    this.#mode=mode;this.#rootSize=rootSize;this.#onResourceUrl=onResourceUrl;
     if(installCSS)installStyles(this.#doc);
     const Observer=this.#doc.defaultView?.ResizeObserver;
     if(observe&&Observer)this.#observer=new Observer(()=>this.#schedule());
@@ -72,7 +72,7 @@ class Renderer {
   #setContent(entry,block,allocation){
     const module=this.#registry.get("content",block.type);
     const scoped=module?this.#engine.context(block.id):null;
-    const context=scoped&&this.#mode==="presentation"?presentationContext(scoped):scoped;
+    const context=scoped&&this.#mode==="presentation"?presentationContext(scoped,this.#onResourceUrl):scoped;
     const mount=module&&(this.#mode==="presentation"?(module.renderPresentation||module.mount):module.mount);
     const props=module?context.properties:block.properties;
     const key=signature([block.data,props]);

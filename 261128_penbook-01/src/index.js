@@ -11,3 +11,4 @@ export { convertLayout, changeExtent } from './layouts/convert.js';
 export { importImage } from './content/modules.js';
 export { builtins, standardPreset, normalizePreset, instantiateTemplate, validateConfiguration, newFromPreset, addPage } from './presets/config.js';
 export { PresetLibrary } from './presets/library.js';
+export { registerFormats, formatFromName, encodeDocument, decodeDocument } from './formats/index.js';

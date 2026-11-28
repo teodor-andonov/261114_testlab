@@ -1,8 +1,8 @@
 {
   "title": "Penbook 01",
-  "description": "Stage 04 preview: live modular authoring, active and saved presets, independent document/page templates and creation defaults.",
+  "description": "Stage 05: file-first Penbook editor with portable HTML and JSON, embedded resources, standalone presentation and local folder access.",
   "category": "Design / Documents",
-  "status": "Stage 04 preview",
+  "status": "Stage 05 preview",
   "icon": "notebook-pen",
   "tags": [
     "Documents",

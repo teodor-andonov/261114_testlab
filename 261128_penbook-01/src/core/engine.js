@@ -129,6 +129,12 @@ class Engine {
     invariant(!this.#busy, "engine", "nested transaction or history mutation");
   }
 
+  exportSnapshot() {
+    this.#check();
+    // Fork only the immutable resource map; concurrent edits cannot affect export.
+    return {document:this.document,resources:this.#store.fork()};
+  }
+
   get document() { return this.#current.document; }
   get diagnostics() { return this.#current.diagnostics; }
   get dirty() { return this.document !== this.#saved; }
