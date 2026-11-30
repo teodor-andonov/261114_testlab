@@ -58,11 +58,8 @@ for name in args.folders:
     folder = ROOT / name
     metadata = json.loads((folder / "prototype.json").read_text())
     assert metadata["createdAt"][:10].replace("-", "")[2:] == name[:6]
-    manifest = json.loads((folder / "manifest.webmanifest").read_text())
-    assert manifest["id"] == f"/261114_testlab/{name}/"
-    assert manifest["scope"] == manifest["start_url"] == "./"
-    for icon in manifest["icons"]:
-        check_asset(folder, icon["src"])
+    assert not (folder / "manifest.webmanifest").exists(), f"{name}: prototype manifest is forbidden"
+    assert not re.search(r'<link\b[^>]*\brel=["\']manifest["\']', (folder / "index.html").read_text(), re.I), name
     worker = (folder / "sw.js").read_text()
     assert "testlab-" in worker
     match = re.search(r"const (?:STATIC|SHELL|ASSETS)\s*=\s*\[(.*?)\]", worker, re.S)

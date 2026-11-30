@@ -16,8 +16,11 @@ class Identity(HTMLParser):
     def __init__(self):
         super().__init__()
         self.found = []
+        self.manifests = []
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
+        if tag == "link" and "manifest" in (a.get("rel") or "").lower().split():
+            self.manifests.append(a.get("href"))
         if "testlab-release-id" in (a.get("class") or "").split():
             self.found.append((a.get("data-version"), a.get("data-commit")))
 
@@ -32,9 +35,18 @@ for i in range(24):
         actual = json.loads(get("release.json"))
         if actual != expected:
             raise ValueError("Public manifest has a different release SHA or versions")
+        gallery = Identity()
+        gallery.feed(get(""))
+        if len(gallery.manifests) != 1:
+            raise ValueError("Gallery must link exactly one web app manifest")
+        manifest = json.loads(get("manifest.webmanifest"))
+        if manifest.get("id") != "/261114_testlab/" or manifest.get("scope") != "./":
+            raise ValueError("Gallery manifest identity or scope is incorrect")
         for folder, version in expected["projects"].items():
             parser = Identity()
             parser.feed(get(folder + "/"))
+            if parser.manifests:
+                raise ValueError(folder + " unexpectedly links an independent manifest")
             if parser.found != [(version or "unversioned", expected["projectCommits"][folder])]:
                 raise ValueError(folder + " has a missing or stale release label: " + repr(parser.found))
         print("Verified public deployment:", expected["commit"], "|", len(expected["projects"]), "prototypes", flush=True)
