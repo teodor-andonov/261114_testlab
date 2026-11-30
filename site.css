@@ -25,3 +25,20 @@ footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid 
 
 /* Separate gallery sections without duplicating the full page's bottom gap. */
 .projects:has(+.standalone){padding-bottom:40px}
+
+/* Source links are separate from the app link and use the same reveal behavior as unpinned pins. */
+.source-link{display:grid;place-items:center;width:30px;height:30px;border:1px solid transparent;border-radius:6px;background:var(--card);color:var(--muted);opacity:0;pointer-events:none}
+.source-icon{display:block;width:17px;height:17px;background:currentColor;mask:url('./icons/lucide/github.svg') center/contain no-repeat;-webkit-mask:url('./icons/lucide/github.svg') center/contain no-repeat}
+.source-link:hover,.source-link:focus-visible{background:var(--soft);color:var(--ink);border-color:var(--line)}
+.project-tile>.source-link{position:absolute;top:12px;right:45px}
+.project-tile .card-head{padding-right:64px}
+.project-grid[data-view="small"] .project-tile>.source-link{top:5px;right:37px}
+.project-grid[data-view="list"] .project-tile>.source-link{top:50%;transform:translateY(-50%)}
+.project-grid[data-view="list"] .project-tile .project-card{padding-right:84px}
+.project-grid[data-view="list"] .project-tile .card-head{padding-right:0}
+.project-grid[data-view="icons"] .project-tile>.source-link{top:2px;left:2px;right:auto;width:22px;height:22px;padding:0}
+.project-grid[data-view="icons"] .source-icon{width:13px;height:13px}
+.prototype-table th:nth-last-child(2),.prototype-table td:nth-last-child(2){width:45px}
+.source-link:focus-visible,.pin-revealed .source-link,.project-tile:has(.project-card:focus-visible,.pin-button:focus-visible)>.source-link,.prototype-table tr:has(.table-app:focus-visible,.pin-button:focus-visible) .source-link{opacity:1;pointer-events:auto}
+@media(hover:hover) and (pointer:fine){.project-tile:hover>.source-link,.prototype-table tr:hover .source-link{opacity:1;pointer-events:auto}}
+.project-tile:has(.source-link:focus-visible)>.pin-button,.prototype-table tr:has(.source-link:focus-visible) .pin-button{opacity:1;pointer-events:auto}
