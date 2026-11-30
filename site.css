@@ -22,3 +22,6 @@ footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid 
 @media(hover:none),(pointer:coarse){.project-card,.table-app{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
 
 @media(max-width:600px){footer{flex-direction:column;gap:4px}.view-controls button{width:29px}.gallery-tools{justify-content:flex-start}}
+
+/* Separate gallery sections without duplicating the full page's bottom gap. */
+.projects:has(+.standalone){padding-bottom:40px}
