@@ -3,6 +3,7 @@
 import argparse
 import json
 from html import escape
+from html.parser import HTMLParser
 import os
 import re
 import shutil
@@ -38,9 +39,28 @@ def version_of(folder, metadata):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+class ManifestLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "link" and "manifest" in (attrs.get("rel") or "").lower().split():
+            self.found.append(attrs.get("href"))
+
+
+def assert_no_manifest(markup, path):
+    parser = ManifestLinks()
+    parser.feed(markup)
+    if parser.found:
+        raise ValueError(f"{path}: only Testlab may link a web app manifest")
+
+
 def inject_shell(index_file, folder_name, has_theme, version, commit):
     """Inject shared controls and the identity of the actual built release."""
     markup = index_file.read_text(encoding="utf-8")
+    assert_no_manifest(markup, index_file)
     if "</head>" not in markup or "</body>" not in markup:
         raise ValueError(f"Prototype {folder_name} must have closing head and body tags")
     boot = """<script>
@@ -135,6 +155,8 @@ def main():
         target = OUTPUT / folder.name
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(
             "node_modules", ".git", ".DS_Store", "tests", "__pycache__"))
+        for manifest_file in target.rglob("*.webmanifest"):
+            raise ValueError(f"{manifest_file}: prototype web app manifests are forbidden")
         app_theme = folder / "testlab-theme.css"
         if app_theme.is_file():
             shutil.copy2(app_theme, target / "testlab-theme.css")

@@ -1,15 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
+const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const worker=await readFile(new URL('../sw.js',import.meta.url),'utf8');
 
-test('TaCodegraph has a stable app-specific identity and concise names',()=>{
-  assert.equal(manifest.id,'/261114_testlab/261012_cad-graph/');
-  assert.equal(manifest.name,'TaCodegraph');
-  assert.equal(manifest.short_name,'TaCodegraph');
-  assert.equal(manifest.start_url,'./');
-  assert.equal(manifest.scope,'./');
+test('prototype does not declare an installation identity',()=>{
+  assert.doesNotMatch(html,/<link\b[^>]*\brel=["']manifest["']/i);
 });
 
 test('activation preserves every other app cache and the current shell',async()=>{

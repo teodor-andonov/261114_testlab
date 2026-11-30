@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
+const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
 const worker=await readFile(new URL('../sw.js',import.meta.url),'utf8');
-test('Mindmap manifest has a stable, repo-specific identity and scope',()=>{
-  assert.equal(manifest.id,'/261114_testlab/261019_mindmap/');
-  assert.equal(manifest.start_url,'./');
-  assert.equal(manifest.scope,'./');
+test('prototype does not declare an installation identity',()=>{
+  assert.doesNotMatch(html,/<link\b[^>]*\brel=["']manifest["']/i);
 });
 test('Mindmap activation leaves Sourcebook and unrelated caches intact',async()=>{
   const listeners=new Map(),deleted=[];

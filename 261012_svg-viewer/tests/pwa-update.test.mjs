@@ -5,11 +5,10 @@ import {MessageChannel} from 'node:worker_threads';
 
 const sw=await readFile(new URL('../sw.js',import.meta.url),'utf8');
 const client=await readFile(new URL('../pwa-update.js',import.meta.url),'utf8');
-const manifest=JSON.parse(await readFile(new URL('../manifest.webmanifest',import.meta.url),'utf8'));
 
 async function harness(answers=[true],sourceInScope=true){
   const listeners=new Map(),messages=[],deleted=[];
-  const scope='https://example.org'+manifest.id;
+  const scope='https://example.org/261114_testlab/261012_svg-viewer/';
   let activated=0;
   const windows=answers.map((answer,i)=>({url:scope+'?tab='+i,postMessage(message,ports){
     messages.push(message.type);
