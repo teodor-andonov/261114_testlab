@@ -1,7 +1,7 @@
 /* Offline app shell and on-device SVG share handoff. */
-const CACHE='testlab-svg-viewer-shell-v5-ta-names-2-ta-update-v5-quiet-v1';;
+const CACHE='testlab-svg-viewer-shell-v5-ta-names-2-ta-update-v5-quiet-v1-single-pwa';;
 const INBOX='testlab-svg-viewer-inbox-v1';
-const ASSETS=['./pwa-update.js','./','./index.html','./styles.css','./app.js','./manifest.webmanifest','./sample.svg','./icons/icon.svg','./icons/icon.svg?v=5','./icons/icon-192-v5.png','./icons/icon-512-v5.png','./icons/icon-maskable-192-v5.png','./icons/icon-maskable-512-v5.png'];
+const ASSETS=['./pwa-update.js','./','./index.html','./styles.css','./app.js','./sample.svg','./icons/icon.svg','./icons/icon.svg?v=5','./icons/icon-192-v5.png','./icons/icon-512-v5.png','./icons/icon-maskable-192-v5.png','./icons/icon-maskable-512-v5.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));});
 self.addEventListener('activate',e=>{e.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(k=>(k.startsWith('testlab-svg-viewer-shell-'))&&k!==CACHE).map(k=>caches.delete(k)))),self.clients.claim()]));});
 self.addEventListener('fetch',e=>{
