@@ -82,6 +82,26 @@ function projectHref(project) {
   if (project.repository) return pagesHref(project.repository);
   return './' + encodeURIComponent(project.folder) + '/' + ((project.deploymentCommit || project.commit) ? '?v=' + encodeURIComponent((project.deploymentCommit || project.commit).slice(0,7)) : '');
 }
+function sourceHref(project) {
+  const root = 'https://github.com/teodor-andonov/';
+  return project.repository
+    ? root + encodeURIComponent(project.repository)
+    : root + '261114_testlab/tree/main/' + encodeURIComponent(project.folder);
+}
+function sourceLink(project) {
+  const link = document.createElement('a');
+  link.className = 'source-link';
+  link.href = sourceHref(project);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.title = project.repository ? 'Open GitHub repository' : 'Open prototype folder on GitHub';
+  link.setAttribute('aria-label', link.title + ': ' + project.title + ' (new tab)');
+  const icon = document.createElement('span');
+  icon.className = 'source-icon';
+  icon.setAttribute('aria-hidden', 'true');
+  link.append(icon);
+  return link;
+}
 function projectCard(project) {
   const card = document.createElement('a');
   card.className = 'project-card';
@@ -128,7 +148,7 @@ function projectCard(project) {
   card.append(header, symbol, bottom);
   const tile = document.createElement('div');
   tile.className = 'project-tile';
-  tile.append(card, pinButton(project));
+  tile.append(card, sourceLink(project), pinButton(project));
   return tile;
 }
 function projectIcon(project) {
@@ -145,7 +165,7 @@ function projectIcon(project) {
   initials.setAttribute('aria-hidden', 'true');
   initials.textContent = (words.length === 1 ? words[0].slice(0,2) : words.slice(0,3).map(word => word[0]).join('')).toUpperCase();
   card.append(iconElement(project), initials);
-  tile.append(card, pinButton(project));
+  tile.append(card, sourceLink(project), pinButton(project));
   return tile;
 }
 function pinButton(project) {
@@ -165,7 +185,7 @@ function projectTable(items) {
   const table = document.createElement('table');
   table.className = 'prototype-table';
   const head = table.createTHead().insertRow();
-  for (const label of ['App','Category','Created','Updated','Version','Status','Pin']) {
+  for (const label of ['App','Category','Created','Updated','Version','Status','Source','Pin']) {
     const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; head.append(th);
   }
   const body = table.createTBody();
@@ -178,11 +198,12 @@ function projectTable(items) {
     for (const value of [project.category, timestampLabel(project.createdAt), timestampLabel(project.updatedAt), project.version ? 'v'+project.version : '—', project.status]) {
       row.insertCell().textContent = value || '—';
     }
+    row.insertCell().append(sourceLink(project));
     row.insertCell().append(pinButton(project));
   }
   return table;
 }
-// Touch has no hover: hold an app to expose its pin without opening it.
+// Touch has no hover: hold an app to expose its source and pin controls without opening it.
 let hold = null;
 let revealed = null;
 let suppressLink = null;
