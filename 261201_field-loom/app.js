@@ -11,8 +11,9 @@ function activate(id){
  if(active?.def.id===id)return active;
  let entry=instances.get(id);
  if(!entry){const root=document.createElement('main');root.className='system-root';root.dataset.system=id;const instance=def.mount(root,{download,notify});if(!root.querySelector('aside')||!instance.snapshot||!instance.load)throw Error('Invalid system interface: '+id);entry={root,def,instance};instances.set(id,entry);}
+ const picker=$('systemPicker');
  if(active){active.instance.suspend?.();active.root.remove();}
- active=entry;$('workspace').replaceChildren(entry.root);entry.root.querySelector('aside').prepend($('systemPicker'));$('systemSelect').value=id;entry.instance.resume?.();return entry;
+ active=entry;$('workspace').replaceChildren(entry.root);entry.root.querySelector('aside').prepend(picker);$('systemSelect').value=id;entry.instance.resume?.();return entry;
 }
 function showNotes(){if(!active)return;const {def}=active;$('noteTitle').textContent=def.title+' / algorithm';const host=$('noteBody');host.replaceChildren();for(const [title,body] of def.notes||[]){const h=document.createElement('h3'),p=document.createElement('p');h.textContent=title;p.textContent=body;host.append(h,p);}$('notes').showModal();}
 function save(){const data=active.instance.snapshot();download(active.def.id+'.json',JSON.stringify(data,null,2),'application/json');}
