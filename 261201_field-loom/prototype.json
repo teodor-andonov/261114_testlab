@@ -1,15 +1,16 @@
 {
-  "title": "Field Loom",
-  "description": "Compose orthogonal vector fields into architectural linework. Drag vortex and radial sources, explore streamline patterns and export SVG or DXF.",
+  "title": "Field Lab",
+  "description": "Modular algorithmic graphics workspace: orthogonal streamlines, deformed spatial grids and density-driven particle trajectories.",
   "category": "Computational design",
   "status": "Prototype",
   "tags": [
-    "Vector fields",
     "Generative",
+    "Vector fields",
+    "Simulation",
     "SVG",
     "DXF",
     "File-first"
   ],
   "icon": "grid-3x3",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
