@@ -3,15 +3,15 @@
 <style>
 :root{color-scheme:dark;--bg:#151515;--panel:#202020;--ink:#e9e9e9;--muted:#9b9b9b;--border:#383838}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px system-ui,sans-serif}main{padding:14px;max-width:1500px;margin:auto}header{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}h1{font-size:19px;font-weight:550;margin:0}small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin-bottom:10px}label{display:grid;gap:4px;color:var(--muted);font-size:11px}select,button,input{font:inherit;color:var(--ink);accent-color:var(--muted)}select,button{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:7px 9px}button{cursor:pointer}input[type=range]{width:110px}input[type=checkbox]{margin:0}.check{display:flex;align-items:center;gap:5px;padding:7px 0}.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden}canvas{width:100%;height:clamp(400px,65vh,760px);display:block;touch-action:none;cursor:grab}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--border);border-top:1px solid var(--border)}.metric{background:var(--panel);padding:10px 12px;display:grid;gap:3px}.metric span{color:var(--muted);font-size:11px}.metric strong{font-weight:500;font-variant-numeric:tabular-nums}details{margin-top:10px;border:1px solid var(--border);border-radius:9px;padding:10px 12px}summary{cursor:pointer}p{line-height:1.5;margin:8px 0;color:var(--muted)}pre{white-space:pre-wrap;max-height:250px;overflow:auto;font-size:11px}footer{margin-top:9px;padding-bottom:28px;color:var(--muted)}@media(max-width:600px){main{padding:9px}canvas{height:66vh;min-height:410px}}
 </style></head><body><main><header><h1>Boundary Geometry</h1><small>Surface laboratory</small></header><div class="controls">
-<label>Algorithm<select id="method"><option value="harmonic">Harmonic</option><option value="bending">Bending energy</option><option value="sphere">Sphere-fit benchmark</option></select></label>
+<label>Algorithm<select id="method"><option value="harmonic">Harmonic</option><option value="bending">Bending energy (proxy)</option><option value="sphere">Sphere-fit benchmark</option></select></label>
 <label>Shape<select id="shape"><option>Sphere octant</option><option>Plane</option><option>Cylinder</option><option>Saddle</option><option>Concave</option><option>Freeform</option></select></label>
 <label>Procedure<select id="operation"><option>Evaluate</option><option>Split</option><option>Segment edges</option></select></label>
 <label>Resolution<select id="resolution"><option value="24">Draft</option><option value="48" selected>Normal</option><option value="72">High</option></select></label>
 <label>Cut position<input id="cut" type="range" min="0" max=".49" step=".01" value=".125"></label>
-<label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><button id="reset">Reset view</button></div>
+<label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><label>Zoom<input id="zoom" type="range" min="-1.4" max="2.1" step=".01" value="0"></label><button id="reset">Reset view</button></div>
 <section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
-<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Sphere fitting is explicitly a benchmark, not a generic curvature-variation algorithm.</p></details>
-<details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll to zoom · surface meshes are derived, not saved.</footer></main>
+<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Sphere fitting is explicitly a benchmark, not a generic curvature-variation algorithm. True minimum variation surfaces (MVS), which minimise spatial changes in principal curvature, are not implemented yet.</p></details>
+<details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll, pinch or use Zoom · surface meshes are derived, not saved.</footer></main>
 <script>function kernel(){
 const add=(a,b)=>a.map((x,i)=>x+b[i]), sub=(a,b)=>a.map((x,i)=>x-b[i]), mul=(a,s)=>a.map(x=>x*s), dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], len=a=>Math.hypot(...a), unit=a=>mul(a,1/(len(a)||1)), mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)), avg=a=>mul(a.reduce(add,[0,0,0]),1/a.length), dist=(a,b)=>len(sub(a,b));
 function arc(a,b,c,start,end,t){
@@ -80,15 +80,70 @@ function deviation(from,to){let max=0,sum=0,count=0;for(const m of from){const s
 return {curve,shape,mesh,split,segment,deviation,dist,sub,add,mul,dot,cross,unit,len,avg};
 }
 (function ui(){
-const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,drag=null,original,children=[],segmented,scale=1,center=[0,0,0],timer;
-const descriptions={harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy, not a true minimum-curvature-variation solver.",sphere:"Harmonic fill with a fitted-sphere projection when the sampled boundary is co-spherical. Explicit special-case benchmark, not a universal solution."};
+const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,original,children=[],segmented,scale=1,center=[0,0,0],timer,frame=0;const pointers=new Map();
+const descriptions={harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy. True curvature-variation minimisation (MVS) is not implemented yet.",sphere:"Harmonic fill with a fitted-sphere projection when the sampled boundary is co-spherical. Explicit special-case benchmark, not a universal solution."};
 function rebuild(){const start=performance.now(),name=$("shape").value,method=$("method").value,n=+$("resolution").value,ring= Math.max(5,Math.round(n/6)),edges=K.shape(name);original=K.mesh(edges,method,n,ring);const op=$("operation").value;children=op==="Split"?K.split(original,+$("cut").value).map(e=>K.mesh(e,method,n,ring)):[];segmented=op==="Segment edges"?K.mesh(K.segment(edges),method,n,ring):null;center=K.avg(original.boundary);scale=Math.max(...original.v.map(p=>K.dist(p,center)))||1;const elapsed=performance.now()-start;draw();$("info").textContent=descriptions[method];$("cut").disabled=op!=="Split";$("counts").textContent=edges.length+" edges · "+original.faces.length+" derived triangles";$("timing").textContent=elapsed.toFixed(1)+" ms evaluation";$("error").textContent="—";$("reference").textContent="—";if(name==="Sphere octant"||name==="Cylinder"||name==="Plane"||name==="Concave"){let err=p=>name==="Sphere octant"?Math.abs(K.len(p)-1):name==="Cylinder"?Math.abs(Math.hypot(p[0],p[1])-1):Math.abs(p[2]);$("reference").textContent=Math.max(...original.v.map(err)).toExponential(3);}
  $("data").textContent=JSON.stringify({edges:edges,faces:[edges.map((_,i)=>i)]},null,2);clearTimeout(timer);if(children.length||segmented){$("error").textContent="Measuring…";timer=setTimeout(()=>{let target=children.length?children:[segmented],a=K.deviation([original],target),b=K.deviation(target,[original]);$("error").textContent=Math.max(a.max,b.max).toExponential(3)+" max · "+Math.sqrt((a.rms*a.rms+b.rms*b.rms)/2).toExponential(3)+" RMS";},30);}}
 function project(p,x,y,s){let [a,b,c]=K.sub(p,center);let u=Math.cos(yaw)*a-Math.sin(yaw)*b,v=Math.sin(yaw)*a+Math.cos(yaw)*b;return [x+s*u,y-s*(Math.cos(pitch)*c-Math.sin(pitch)*v),Math.cos(pitch)*v+Math.sin(pitch)*c];}
-function draw(){if(!original)return;const W=canvas.clientWidth,H=canvas.clientHeight,dpr=devicePixelRatio||1;if(canvas.width!==Math.round(W*dpr)||canvas.height!==Math.round(H*dpr)){canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",two=children.length||segmented,stack=two&&W<590, panes=two?2:1,pw=stack?W:W/panes,ph=stack?H/2:H,s=Math.min(pw,ph)*.35*zoom/scale;const sets=two?[[original],children.length?children:[segmented]]:[[original]];
- sets.forEach((models,j)=>{let x=stack?W/2:pw*(j+.5),y=stack?ph*(j+.5):H/2;const all=[];models.forEach((m,k)=>{let p=m.v.map(q=>project(q,x,y,s));for(const f of m.faces){let z=f.reduce((a,i)=>a+p[i][2],0)/3,normal=K.unit(K.cross(K.sub(m.v[f[1]],m.v[f[0]]),K.sub(m.v[f[2]],m.v[f[0]]))),light=Math.abs(K.dot(normal,K.unit([.5,-.7,1])));all.push({p:f.map(i=>p[i]),z,light,k});}});all.sort((a,b)=>a.z-b.z);for(const f of all){ctx.beginPath();f.p.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();let g=Math.round(95+105*f.light+f.k*22);ctx.fillStyle="rgb("+g+","+g+","+g+")";ctx.fill();if($("wire").checked){ctx.strokeStyle="rgba(25,25,25,.23)";ctx.lineWidth=.5;ctx.stroke();}}for(const m of models){ctx.beginPath();m.boundary.forEach((q,i)=>{let p=project(q,x,y,s);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.closePath();ctx.strokeStyle=ink;ctx.lineWidth=1.5;ctx.stroke();if($("points").checked){for(const e of m.edges){for(const q of e){let p=project(q,x,y,s);ctx.beginPath();ctx.arc(p[0],p[1],2.8,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();}}}}
- ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(j===0?"Original":children.length?"Independent rebuilt patches":"Rebuilt after edge segmentation",x,stack?ph*j+20:20);
- });if(two){ctx.strokeStyle=muted;ctx.globalAlpha=.35;ctx.beginPath();if(stack){ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);}else{ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);}ctx.stroke();ctx.globalAlpha=1;}}
+// Area-weighted vertex normals; interpolated per pixel with a depth buffer.
+// Render at a bounded resolution for responsive interaction on high-DPI phones.
+function draw(){
+ if(!original)return;
+ const W=canvas.clientWidth,H=canvas.clientHeight;if(!W||!H)return;
+ const dpr=Math.min(devicePixelRatio||1,1.5,1500/Math.max(W,H)),bw=Math.max(1,Math.round(W*dpr)),bh=Math.max(1,Math.round(H*dpr));
+ if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",two=!!(children.length||segmented),stack=two&&W<590,pw=stack?W:W/(two?2:1),ph=stack?H/2:H,s=Math.min(pw,ph)*.35*zoom/scale;
+ const sets=two?[[original],children.length?children:[segmented]]:[[original]],image=ctx.createImageData(bw,bh),pixels=image.data,depth=new Float32Array(bw*bh);depth.fill(-Infinity);
+ const wire=$("wire").checked,light=K.unit([.5,-.7,1]);
+ function normals(m){
+  if(m.normals)return m.normals;
+  const a=m.v.map(()=>[0,0,0]);for(const f of m.faces){const n=K.cross(K.sub(m.v[f[1]],m.v[f[0]]),K.sub(m.v[f[2]],m.v[f[0]]));for(const i of f)a[i]=K.add(a[i],n);}
+  return m.normals=a.map(K.unit);
+ }
+ function raster(a,b,c,na,nb,nc,k,clip){
+  const ax=a[0]*dpr,ay=a[1]*dpr,bx=b[0]*dpr,by=b[1]*dpr,cx=c[0]*dpr,cy=c[1]*dpr;
+  const det=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);if(Math.abs(det)<1e-8)return;
+  const x0=Math.max(clip[0],Math.floor(Math.min(ax,bx,cx))),x1=Math.min(clip[2],Math.ceil(Math.max(ax,bx,cx))),y0=Math.max(clip[1],Math.floor(Math.min(ay,by,cy))),y1=Math.min(clip[3],Math.ceil(Math.max(ay,by,cy)));
+  const ha=Math.hypot(bx-cx,by-cy)/Math.abs(det),hb=Math.hypot(cx-ax,cy-ay)/Math.abs(det),hc=Math.hypot(ax-bx,ay-by)/Math.abs(det);
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const u=((by-cy)*(x+.5-cx)+(cx-bx)*(y+.5-cy))/det,v=((cy-ay)*(x+.5-cx)+(ax-cx)*(y+.5-cy))/det,w=1-u-v;
+   if(u< -1e-7||v< -1e-7||w< -1e-7)continue;
+   const z=u*a[2]+v*b[2]+w*c[2],idx=y*bw+x;if(z<depth[idx])continue;depth[idx]=z;
+   const nx=u*na[0]+v*nb[0]+w*nc[0],ny=u*na[1]+v*nb[1]+w*nc[1],nz=u*na[2]+v*nb[2]+w*nc[2],nlen=Math.hypot(nx,ny,nz)||1;
+   let g=95+105*Math.abs((nx*light[0]+ny*light[1]+nz*light[2])/nlen)+k*22;
+   if(wire){const edge=Math.min(u/(ha||1),v/(hb||1),w/(hc||1));g*=1-.35*Math.max(0,1-edge/(.85*dpr));}
+   const q=idx*4;pixels[q]=pixels[q+1]=pixels[q+2]=g;pixels[q+3]=255;
+  }
+ }
+ sets.forEach((models,j)=>{
+  const x=stack?W/2:pw*(j+.5),y=stack?ph*(j+.5):H/2,left=stack?0:pw*j,top=stack?ph*j:0;
+  const clip=[Math.max(0,Math.round(left*dpr)),Math.max(0,Math.round(top*dpr)),Math.min(bw-1,Math.round((left+pw)*dpr)-1),Math.min(bh-1,Math.round((top+ph)*dpr)-1)];
+  models.forEach((m,k)=>{const p=m.v.map(q=>project(q,x,y,s)),n=normals(m);for(const f of m.faces)raster(p[f[0]],p[f[1]],p[f[2]],n[f[0]],n[f[1]],n[f[2]],k,clip);});
+ });
+ ctx.putImageData(image,0,0);
+ sets.forEach((models,j)=>{
+  const x=stack?W/2:pw*(j+.5),y=stack?ph*(j+.5):H/2;
+  ctx.save();ctx.beginPath();ctx.rect(stack?0:pw*j,stack?ph*j:0,pw,ph);ctx.clip();
+  for(const m of models){
+   ctx.beginPath();m.boundary.forEach((q,i)=>{let p=project(q,x,y,s);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.closePath();ctx.strokeStyle=ink;ctx.lineWidth=1.5;ctx.stroke();
+   if($("points").checked)for(const e of m.edges)for(const q of e){let p=project(q,x,y,s);ctx.beginPath();ctx.arc(p[0],p[1],2.8,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();}
+  }
+  ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(j===0?"Original":children.length?"Independent rebuilt patches":"Rebuilt after edge segmentation",x,stack?ph*j+20:20);ctx.restore();
+ });
+ if(two){ctx.strokeStyle=muted;ctx.globalAlpha=.35;ctx.beginPath();if(stack){ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);}else{ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);}ctx.stroke();ctx.globalAlpha=1;}
+}
+function requestDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
+function setZoom(value){zoom=Math.max(Math.exp(-1.4),Math.min(Math.exp(2.1),value));$("zoom").value=Math.log(zoom);requestDraw();}
  for(const id of ["shape","method","operation","resolution","cut"])$(id).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(rebuild,45);});for(const id of ["wire","points"])$(id).addEventListener("change",draw);
- canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];});canvas.addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw();});for(const ev of ["pointerup","pointercancel"])canvas.addEventListener(ev,()=>drag=null);canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.35,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});new ResizeObserver(draw).observe(canvas);window.addEventListener("testlab:themechange",draw);$("reset").onclick=()=>{yaw=-.72;pitch=.45;zoom=1;draw();};rebuild();
+ $("zoom").addEventListener("input",()=>setZoom(Math.exp(+$("zoom").value)));
+ canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);});
+ canvas.addEventListener("pointermove",e=>{const prev=pointers.get(e.pointerId);if(!prev)return;const next=[e.clientX,e.clientY];
+  if(pointers.size===2){const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)[1],before=Math.hypot(prev[0]-other[0],prev[1]-other[1]),after=Math.hypot(next[0]-other[0],next[1]-other[1]);if(before>1)setZoom(zoom*after/before);}
+  else if(pointers.size===1){yaw-=(next[0]-prev[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(next[1]-prev[1])*.009));requestDraw();}
+  pointers.set(e.pointerId,next);
+ });
+ for(const ev of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(ev,e=>pointers.delete(e.pointerId));
+ canvas.addEventListener("wheel",e=>{e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);setZoom(zoom*Math.exp(-delta*.0015));},{passive:false});
+ new ResizeObserver(requestDraw).observe(canvas);window.addEventListener("testlab:themechange",requestDraw);$("reset").onclick=()=>{yaw=-.72;pitch=.45;setZoom(1);};rebuild();
 })();</script></body></html>
