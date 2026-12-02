@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Boundary Geometry</title>
+<style>
+:root{color-scheme:dark;--bg:#151515;--panel:#202020;--ink:#e9e9e9;--muted:#9b9b9b;--border:#383838}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px system-ui,sans-serif}main{padding:14px;max-width:1500px;margin:auto}header{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}h1{font-size:19px;font-weight:550;margin:0}small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin-bottom:10px}label{display:grid;gap:4px;color:var(--muted);font-size:11px}select,button,input{font:inherit;color:var(--ink);accent-color:var(--muted)}select,button{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:7px 9px}button{cursor:pointer}input[type=range]{width:110px}input[type=checkbox]{margin:0}.check{display:flex;align-items:center;gap:5px;padding:7px 0}.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden}canvas{width:100%;height:clamp(400px,65vh,760px);display:block;touch-action:none;cursor:grab}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--border);border-top:1px solid var(--border)}.metric{background:var(--panel);padding:10px 12px;display:grid;gap:3px}.metric span{color:var(--muted);font-size:11px}.metric strong{font-weight:500;font-variant-numeric:tabular-nums}details{margin-top:10px;border:1px solid var(--border);border-radius:9px;padding:10px 12px}summary{cursor:pointer}p{line-height:1.5;margin:8px 0;color:var(--muted)}pre{white-space:pre-wrap;max-height:250px;overflow:auto;font-size:11px}footer{margin-top:9px;padding-bottom:28px;color:var(--muted)}@media(max-width:600px){main{padding:9px}canvas{height:66vh;min-height:410px}}
+</style></head><body><main><header><h1>Boundary Geometry</h1><small>Surface laboratory</small></header><div class="controls">
+<label>Algorithm<select id="method"><option value="harmonic">Harmonic</option><option value="bending">Bending energy</option><option value="sphere">Sphere-fit benchmark</option></select></label>
+<label>Shape<select id="shape"><option>Sphere octant</option><option>Plane</option><option>Cylinder</option><option>Saddle</option><option>Concave</option><option>Freeform</option></select></label>
+<label>Procedure<select id="operation"><option>Evaluate</option><option>Split</option><option>Segment edges</option></select></label>
+<label>Resolution<select id="resolution"><option value="24">Draft</option><option value="48" selected>Normal</option><option value="72">High</option></select></label>
+<label>Cut position<input id="cut" type="range" min="0" max=".49" step=".01" value=".125"></label>
+<label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><button id="reset">Reset view</button></div>
+<section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
+<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Sphere fitting is explicitly a benchmark, not a generic curvature-variation algorithm.</p></details>
+<details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll to zoom · surface meshes are derived, not saved.</footer></main>
+<script>function kernel(){
+const add=(a,b)=>a.map((x,i)=>x+b[i]), sub=(a,b)=>a.map((x,i)=>x-b[i]), mul=(a,s)=>a.map(x=>x*s), dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], len=a=>Math.hypot(...a), unit=a=>mul(a,1/(len(a)||1)), mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)), avg=a=>mul(a.reduce(add,[0,0,0]),1/a.length), dist=(a,b)=>len(sub(a,b));
+function arc(a,b,c,start,end,t){
+ const u=sub(b,a),v=sub(c,a),w=cross(u,v),den=2*dot(w,w);
+ if(den<1e-14*Math.max(1,dot(u,u)*dot(v,v)))return mix(start,end,t);
+ const o=add(a,mul(add(mul(cross(v,w),dot(u,u)),mul(cross(w,u),dot(v,v))),1/den));
+ const x=sub(start,o), y=sub(end,o), n=unit(w);
+ let ang=Math.atan2(dot(n,cross(x,y)),dot(x,y));if(ang<0)ang+=2*Math.PI;
+ return add(o,add(mul(x,Math.cos(t*ang)),mul(cross(n,x),Math.sin(t*ang))));
+}
+function curve(p,t){
+ if(p.length===2)return mix(p[0],p[1],t);
+ const q=Math.min(p.length-1,Math.max(0,t)*(p.length-1)), i=Math.min(p.length-2,Math.floor(q)), s=q-i;
+ const a=Math.max(0,Math.min(p.length-3,i-1)),b=Math.max(0,Math.min(p.length-3,i));
+ const A=arc(...p.slice(a,a+3),p[i],p[i+1],s),B=arc(...p.slice(b,b+3),p[i],p[i+1],s);
+ return mix(A,B,s*s*(3-2*s));
+}
+function sample(edges,n){
+ const p=[];for(const e of edges){const count=Math.max(48,(e.length-1)*12);for(let i=0;i<count;i++)p.push(curve(e,i/count));}
+ const d=[0];for(let i=0;i<p.length;i++)d.push(d[i]+dist(p[i],p[(i+1)%p.length]));
+ const out=[];let j=0;for(let i=0;i<n;i++){const t=d.at(-1)*i/n;while(j+1<d.length-1&&d[j+1]<t)j++;out.push(mix(p[j],p[(j+1)%p.length],(t-d[j])/(d[j+1]-d[j]||1)));}
+ return out;
+}
+function solve(A,b){A=A.map((r,i)=>[...r,b[i]]);const n=b.length;for(let i=0;i<n;i++){let j=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[j][i]))j=k;[A[i],A[j]]=[A[j],A[i]];if(Math.abs(A[i][i])<1e-10)return null;let v=A[i][i];for(let k=i;k<=n;k++)A[i][k]/=v;for(let j=0;j<n;j++)if(j!==i){v=A[j][i];for(let k=i;k<=n;k++)A[j][k]-=v*A[i][k];}}return A.map(r=>r[n]);}
+function sphereFit(p){const A=Array.from({length:4},()=>[0,0,0,0]),b=[0,0,0,0];for(const x of p){const r=[...mul(x,2),1],v=dot(x,x);for(let i=0;i<4;i++){b[i]+=r[i]*v;for(let j=0;j<4;j++)A[i][j]+=r[i]*r[j];}}const q=solve(A,b);if(!q)return null;const c=q.slice(0,3),r=Math.sqrt(q[3]+dot(c,c));if(!Number.isFinite(r)||r<1e-9)return null;return {c,r,error:Math.max(...p.map(x=>Math.abs(dist(c,x)-r)))/r};}
+function mesh(edges,method,n=48,rings=9){
+ const boundary=sample(edges,n),center=avg(boundary),vertices=[center],faces=[],idx=(r,i)=>1+(r-1)*n+(i+n)%n;
+ for(let r=1;r<=rings;r++)for(let i=0;i<n;i++)vertices.push(mix(center,boundary[i],r/rings));
+ for(let i=0;i<n;i++)faces.push([0,idx(1,i),idx(1,i+1)]);
+ for(let r=1;r<rings;r++)for(let i=0;i<n;i++){let a=idx(r,i),b=idx(r,i+1),c=idx(r+1,i),d=idx(r+1,i+1);faces.push([a,c,d],[a,d,b]);}
+ const adj=vertices.map(()=>new Set());for(const f of faces)for(let i=0;i<3;i++){let a=f[i],b=f[(i+1)%3];adj[a].add(b);adj[b].add(a);}
+ const neighbors=adj.map(a=>[...a]),free=1+(rings-1)*n;
+ const lap=(v,i)=>sub(avg(neighbors[i].map(j=>v[j])),v[i]);
+ let v=vertices;
+ // Harmonic discrete Dirichlet relaxation.
+ for(let k=0;k<180;k++)v=v.map((p,i)=>i<free?mix(p,avg(neighbors[i].map(j=>v[j])),.8):p);
+ if(method==="bending"){
+  // Gradient of sum of squared uniform graph Laplacians. Not exact MVS.
+  for(let k=0;k<180;k++){const L=v.map((_,i)=>lap(v,i));v=v.map((p,i)=>{if(i>=free)return p;let g=mul(L[i],-1);for(const j of neighbors[i])g=add(g,mul(L[j],1/neighbors[j].length));return sub(p,mul(g,.16));});}
+ }
+ if(method==="sphere"){
+  const fit=sphereFit(boundary);
+  if(fit&&fit.error<.0015)v=v.map((p,i)=>i<free?add(fit.c,mul(unit(sub(p,fit.c)),fit.r)):p);
+ }
+ return {v,faces,boundary,n,rings,idx,edges};
+}
+const arc3=(a,b)=>[a,unit(add(a,b)),b], line=(a,b)=>[a,b],loop=p=>p.map((a,i)=>line(a,p[(i+1)%p.length]));
+function shape(name){
+ const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
+ if(name==="Sphere octant")return [arc3(X,Y),arc3(Y,Z),arc3(Z,X)];
+ if(name==="Cylinder"){let a=[1,0,-.65],b=[0,1,-.65],c=[0,1,.65],d=[1,0,.65];return [[a,[Math.SQRT1_2,Math.SQRT1_2,-.65],b],[b,c],[c,[Math.SQRT1_2,Math.SQRT1_2,.65],d],[d,a]];}
+ if(name==="Plane")return loop([[-1,-.8,0],[1,-.8,0],[1,.8,0],[-1,.8,0]]);
+ if(name==="Saddle")return loop([[-1,-1,.6],[1,-1,-.6],[1,1,.6],[-1,1,-.6]]);
+ if(name==="Concave")return loop([[-1,-1,0],[1,-1,0],[1,-.2,0],[-.2,-.2,0],[-.2,1,0],[-1,1,0]]);
+ return [[[-1,-.4,0],[-.9,-1,.25],[0,-.85,.45]],[[0,-.85,.45],[.9,-.75,0],[1,.1,.7]],[[1,.1,.7],[.55,.65,1],[0,.9,.25]],[[0,.9,.25],[-.8,.8,-.3],[-1,-.4,0]]];
+}
+function split(m,angle){const {n,rings,idx,v,boundary}=m;let a=Math.floor(angle*n)%n,b=(a+n/2)%n;
+ const cut=[];for(let r=rings;r>=1;r--)cut.push(v[idx(r,a)]);cut.push(v[0]);for(let r=1;r<=rings;r++)cut.push(v[idx(r,b)]);
+ const side=(i)=>Array.from({length:n/2+1},(_,k)=>boundary[(i+k)%n]);
+ return [[side(a),[...cut].reverse()],[side(b),cut]];
+}
+function segment(edges){return edges.flatMap(e=>e.length===2?[[e[0],curve(e,.5)],[curve(e,.5),e[1]]]:[[curve(e,0),curve(e,.25),curve(e,.5)],[curve(e,.5),curve(e,.75),curve(e,1)]]);}
+function triDist(p,a,b,c){const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return dist(p,a);const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return dist(p,b);const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return dist(p,add(a,mul(ab,d1/(d1-d3))));const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return dist(p,c);const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return dist(p,add(a,mul(ac,d2/(d2-d6))));const va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return dist(p,mix(b,c,(d4-d3)/(d4-d3+d5-d6)));const norm=cross(ab,ac);return len(norm)<1e-12?Math.min(dist(p,a),dist(p,b),dist(p,c)):Math.abs(dot(ap,unit(norm)));}
+function deviation(from,to){let max=0,sum=0,count=0;for(const m of from){const stride=Math.max(1,Math.floor(m.v.length/120));for(let i=0;i<m.v.length;i+=stride){let d=Infinity;for(const t of to)for(const f of t.faces)d=Math.min(d,triDist(m.v[i],...f.map(j=>t.v[j])));max=Math.max(max,d);sum+=d*d;count++;}}return {max,rms:Math.sqrt(sum/count)};}
+return {curve,shape,mesh,split,segment,deviation,dist,sub,add,mul,dot,cross,unit,len,avg};
+}
+(function ui(){
+const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,drag=null,original,children=[],segmented,scale=1,center=[0,0,0],timer;
+const descriptions={harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy, not a true minimum-curvature-variation solver.",sphere:"Harmonic fill with a fitted-sphere projection when the sampled boundary is co-spherical. Explicit special-case benchmark, not a universal solution."};
+function rebuild(){const start=performance.now(),name=$("shape").value,method=$("method").value,n=+$("resolution").value,ring= Math.max(5,Math.round(n/6)),edges=K.shape(name);original=K.mesh(edges,method,n,ring);const op=$("operation").value;children=op==="Split"?K.split(original,+$("cut").value).map(e=>K.mesh(e,method,n,ring)):[];segmented=op==="Segment edges"?K.mesh(K.segment(edges),method,n,ring):null;center=K.avg(original.boundary);scale=Math.max(...original.v.map(p=>K.dist(p,center)))||1;const elapsed=performance.now()-start;draw();$("info").textContent=descriptions[method];$("cut").disabled=op!=="Split";$("counts").textContent=edges.length+" edges · "+original.faces.length+" derived triangles";$("timing").textContent=elapsed.toFixed(1)+" ms evaluation";$("error").textContent="—";$("reference").textContent="—";if(name==="Sphere octant"||name==="Cylinder"||name==="Plane"||name==="Concave"){let err=p=>name==="Sphere octant"?Math.abs(K.len(p)-1):name==="Cylinder"?Math.abs(Math.hypot(p[0],p[1])-1):Math.abs(p[2]);$("reference").textContent=Math.max(...original.v.map(err)).toExponential(3);}
+ $("data").textContent=JSON.stringify({edges:edges,faces:[edges.map((_,i)=>i)]},null,2);clearTimeout(timer);if(children.length||segmented){$("error").textContent="Measuring…";timer=setTimeout(()=>{let target=children.length?children:[segmented],a=K.deviation([original],target),b=K.deviation(target,[original]);$("error").textContent=Math.max(a.max,b.max).toExponential(3)+" max · "+Math.sqrt((a.rms*a.rms+b.rms*b.rms)/2).toExponential(3)+" RMS";},30);}}
+function project(p,x,y,s){let [a,b,c]=K.sub(p,center);let u=Math.cos(yaw)*a-Math.sin(yaw)*b,v=Math.sin(yaw)*a+Math.cos(yaw)*b;return [x+s*u,y-s*(Math.cos(pitch)*c-Math.sin(pitch)*v),Math.cos(pitch)*v+Math.sin(pitch)*c];}
+function draw(){if(!original)return;const W=canvas.clientWidth,H=canvas.clientHeight,dpr=devicePixelRatio||1;if(canvas.width!==Math.round(W*dpr)||canvas.height!==Math.round(H*dpr)){canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",two=children.length||segmented,stack=two&&W<590, panes=two?2:1,pw=stack?W:W/panes,ph=stack?H/2:H,s=Math.min(pw,ph)*.35*zoom/scale;const sets=two?[[original],children.length?children:[segmented]]:[[original]];
+ sets.forEach((models,j)=>{let x=stack?W/2:pw*(j+.5),y=stack?ph*(j+.5):H/2;const all=[];models.forEach((m,k)=>{let p=m.v.map(q=>project(q,x,y,s));for(const f of m.faces){let z=f.reduce((a,i)=>a+p[i][2],0)/3,normal=K.unit(K.cross(K.sub(m.v[f[1]],m.v[f[0]]),K.sub(m.v[f[2]],m.v[f[0]]))),light=Math.abs(K.dot(normal,K.unit([.5,-.7,1])));all.push({p:f.map(i=>p[i]),z,light,k});}});all.sort((a,b)=>a.z-b.z);for(const f of all){ctx.beginPath();f.p.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();let g=Math.round(95+105*f.light+f.k*22);ctx.fillStyle="rgb("+g+","+g+","+g+")";ctx.fill();if($("wire").checked){ctx.strokeStyle="rgba(25,25,25,.23)";ctx.lineWidth=.5;ctx.stroke();}}for(const m of models){ctx.beginPath();m.boundary.forEach((q,i)=>{let p=project(q,x,y,s);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.closePath();ctx.strokeStyle=ink;ctx.lineWidth=1.5;ctx.stroke();if($("points").checked){for(const e of m.edges){for(const q of e){let p=project(q,x,y,s);ctx.beginPath();ctx.arc(p[0],p[1],2.8,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();}}}}
+ ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(j===0?"Original":children.length?"Independent rebuilt patches":"Rebuilt after edge segmentation",x,stack?ph*j+20:20);
+ });if(two){ctx.strokeStyle=muted;ctx.globalAlpha=.35;ctx.beginPath();if(stack){ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);}else{ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);}ctx.stroke();ctx.globalAlpha=1;}}
+ for(const id of ["shape","method","operation","resolution","cut"])$(id).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(rebuild,45);});for(const id of ["wire","points"])$(id).addEventListener("change",draw);
+ canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];});canvas.addEventListener("pointermove",e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch=Math.max(-1.5,Math.min(1.5,pitch+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw();});for(const ev of ["pointerup","pointercancel"])canvas.addEventListener(ev,()=>drag=null);canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.35,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));draw();},{passive:false});new ResizeObserver(draw).observe(canvas);window.addEventListener("testlab:themechange",draw);$("reset").onclick=()=>{yaw=-.72;pitch=.45;zoom=1;draw();};rebuild();
+})();</script></body></html>
