@@ -10,7 +10,7 @@
 <label>Cut position<input id="cut" type="range" min="0" max=".49" step=".01" value=".125"></label>
 <label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><button id="reset">Reset view</button></div>
 <section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
-<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Sphere fitting is explicitly a benchmark, not a generic curvature-variation algorithm.</p></details>
+<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Sphere fitting is explicitly a benchmark, not a generic curvature-variation algorithm.</p></details>
 <details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll to zoom · surface meshes are derived, not saved.</footer></main>
 <script>function kernel(){
 const add=(a,b)=>a.map((x,i)=>x+b[i]), sub=(a,b)=>a.map((x,i)=>x-b[i]), mul=(a,s)=>a.map(x=>x*s), dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], len=a=>Math.hypot(...a), unit=a=>mul(a,1/(len(a)||1)), mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)), avg=a=>mul(a.reduce(add,[0,0,0]),1/a.length), dist=(a,b)=>len(sub(a,b));
@@ -30,15 +30,15 @@ function curve(p,t){
  return mix(A,B,s*s*(3-2*s));
 }
 function sample(edges,n){
- const p=[];for(const e of edges){const count=Math.max(48,(e.length-1)*12);for(let i=0;i<count;i++)p.push(curve(e,i/count));}
+ const p=[],meta=[];for(let k=0;k<edges.length;k++){const edge=edges[k],count=Math.max(96,(edge.length-1)*16);for(let i=0;i<count;i++){p.push(curve(edge,i/count));meta.push({edge:k,t:i/count,count});}}
  const d=[0];for(let i=0;i<p.length;i++)d.push(d[i]+dist(p[i],p[(i+1)%p.length]));
- const out=[];let j=0;for(let i=0;i<n;i++){const t=d.at(-1)*i/n;while(j+1<d.length-1&&d[j+1]<t)j++;out.push(mix(p[j],p[(j+1)%p.length],(t-d[j])/(d[j+1]-d[j]||1)));}
- return out;
+ const out=[],locations=[];let j=0;for(let i=0;i<n;i++){const target=d.at(-1)*i/n;while(j+1<d.length-1&&d[j+1]<target)j++;const m=meta[j],t=m.t+(target-d[j])/(d[j+1]-d[j]||1)/m.count;out.push(curve(edges[m.edge],t));locations.push({edge:m.edge,t});}
+ return {points:out,locations};
 }
 function solve(A,b){A=A.map((r,i)=>[...r,b[i]]);const n=b.length;for(let i=0;i<n;i++){let j=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[j][i]))j=k;[A[i],A[j]]=[A[j],A[i]];if(Math.abs(A[i][i])<1e-10)return null;let v=A[i][i];for(let k=i;k<=n;k++)A[i][k]/=v;for(let j=0;j<n;j++)if(j!==i){v=A[j][i];for(let k=i;k<=n;k++)A[j][k]-=v*A[i][k];}}return A.map(r=>r[n]);}
 function sphereFit(p){const A=Array.from({length:4},()=>[0,0,0,0]),b=[0,0,0,0];for(const x of p){const r=[...mul(x,2),1],v=dot(x,x);for(let i=0;i<4;i++){b[i]+=r[i]*v;for(let j=0;j<4;j++)A[i][j]+=r[i]*r[j];}}const q=solve(A,b);if(!q)return null;const c=q.slice(0,3),r=Math.sqrt(q[3]+dot(c,c));if(!Number.isFinite(r)||r<1e-9)return null;return {c,r,error:Math.max(...p.map(x=>Math.abs(dist(c,x)-r)))/r};}
 function mesh(edges,method,n=48,rings=9){
- const boundary=sample(edges,n),center=avg(boundary),vertices=[center],faces=[],idx=(r,i)=>1+(r-1)*n+(i+n)%n;
+ const sampled=sample(edges,n),boundary=sampled.points,center=avg(boundary),vertices=[center],faces=[],idx=(r,i)=>1+(r-1)*n+(i+n)%n;
  for(let r=1;r<=rings;r++)for(let i=0;i<n;i++)vertices.push(mix(center,boundary[i],r/rings));
  for(let i=0;i<n;i++)faces.push([0,idx(1,i),idx(1,i+1)]);
  for(let r=1;r<rings;r++)for(let i=0;i<n;i++){let a=idx(r,i),b=idx(r,i+1),c=idx(r+1,i),d=idx(r+1,i+1);faces.push([a,c,d],[a,d,b]);}
@@ -56,7 +56,7 @@ function mesh(edges,method,n=48,rings=9){
   const fit=sphereFit(boundary);
   if(fit&&fit.error<.0015)v=v.map((p,i)=>i<free?add(fit.c,mul(unit(sub(p,fit.c)),fit.r)):p);
  }
- return {v,faces,boundary,n,rings,idx,edges};
+ return {v,faces,boundary,n,rings,idx,edges,locations:sampled.locations};
 }
 const arc3=(a,b)=>[a,unit(add(a,b)),b], line=(a,b)=>[a,b],loop=p=>p.map((a,i)=>line(a,p[(i+1)%p.length]));
 function shape(name){
@@ -68,10 +68,11 @@ function shape(name){
  if(name==="Concave")return loop([[-1,-1,0],[1,-1,0],[1,-.2,0],[-.2,-.2,0],[-.2,1,0],[-1,1,0]]);
  return [[[-1,-.4,0],[-.9,-1,.25],[0,-.85,.45]],[[0,-.85,.45],[.9,-.75,0],[1,.1,.7]],[[1,.1,.7],[.55,.65,1],[0,.9,.25]],[[0,.9,.25],[-.8,.8,-.3],[-1,-.4,0]]];
 }
-function split(m,angle){const {n,rings,idx,v,boundary}=m;let a=Math.floor(angle*n)%n,b=(a+n/2)%n;
+function split(m,angle){const {n,rings,idx,v,edges,locations}=m;let a=Math.floor(angle*n)%n,b=(a+n/2)%n;
  const cut=[];for(let r=rings;r>=1;r--)cut.push(v[idx(r,a)]);cut.push(v[0]);for(let r=1;r<=rings;r++)cut.push(v[idx(r,b)]);
- const side=(i)=>Array.from({length:n/2+1},(_,k)=>boundary[(i+k)%n]);
- return [[side(a),[...cut].reverse()],[side(b),cut]];
+ function fragment(e,lo,hi){if(hi-lo<1e-10)return null;if(lo<1e-10&&hi>1-1e-10)return e;if(e.length===2)return [curve(e,lo),curve(e,hi)];const count=e.length===3?3:Math.max(3,Math.ceil((hi-lo)*(e.length-1))*3+1);return Array.from({length:count},(_,k)=>curve(e,lo+(hi-lo)*k/(count-1)));}
+ function side(from,to){let start=locations[from],end=locations[to],out=[],k=start.edge,lo=start.t;for(let i=0;i<=edges.length;i++){let last=k===end.edge&&(i>0||end.t>=lo),hi=last?end.t:1,p=fragment(edges[k],lo,hi);if(p)out.push(p);if(last)break;k=(k+1)%edges.length;lo=0;}return out;}
+ return [[...side(a,b),[...cut].reverse()],[...side(b,a),cut]];
 }
 function segment(edges){return edges.flatMap(e=>e.length===2?[[e[0],curve(e,.5)],[curve(e,.5),e[1]]]:[[curve(e,0),curve(e,.25),curve(e,.5)],[curve(e,.5),curve(e,.75),curve(e,1)]]);}
 function triDist(p,a,b,c){const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return dist(p,a);const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return dist(p,b);const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return dist(p,add(a,mul(ab,d1/(d1-d3))));const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return dist(p,c);const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return dist(p,add(a,mul(ac,d2/(d2-d6))));const va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return dist(p,mix(b,c,(d4-d3)/(d4-d3+d5-d6)));const norm=cross(ab,ac);return len(norm)<1e-12?Math.min(dist(p,a),dist(p,b),dist(p,c)):Math.abs(dot(ap,unit(norm)));}
