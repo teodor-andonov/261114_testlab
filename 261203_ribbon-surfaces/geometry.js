@@ -185,7 +185,7 @@ function controlLoops(loops){
 }
 function editPair(loops,edge,index,P,Q){
  const out=controlLoops(loops),all=out.flat(),e=all[edge];if(!e||!e.p[index]||![...P,...Q].every(Number.isFinite))throw Error("Invalid control point");
- const before=e.p[index].slice(),delta=sub(P,before),oldN=e.n[index].slice(),frame=frameFor(loops),scale=frame.scale;
+ const before=e.p[index].slice(),delta=sub(P,before),oldN=e.n[index].slice(),frame=frameFor(loops),scale=frame.scale,moved=len(delta)>1e-10*scale;if(!moved&&dist(Q,e.q[index])<1e-10*scale)return out;
  // Shared corner positions follow together. Each adjacent ribbon keeps its
  // own transverse handle; corner tangent plane is inferred from both tangents.
  const refs=[];for(const l of out)for(const r of l)for(let i=0;i<r.p.length;i++)if((r===e&&i===index)||((index===0||index===e.p.length-1)&&(i===0||i===r.p.length-1)&&dist(r.p[i],before)<1e-8*scale))refs.push([r,i]);
@@ -205,7 +205,7 @@ function editPair(loops,edge,index,P,Q){
  for(const [r,i] of refs)r.n[i]=N.slice();
  // A moved sample also changes neighbouring discrete tangents. Reproject
  // their stored handles into the new cross direction without changing P/Q.
- for(const [r,i] of refs)for(const j of [i-1,i+1])if(j>0&&j<r.p.length-1){const t=tangent(r,j),v=cross(t,sub(r.q[j],r.p[j]));if(len(v)>1e-9*scale){let n=unit(v);if(dot(n,r.n[j])<0)n=mul(n,-1);r.n[j]=n;}}
+ if(moved)for(const [r,i] of refs)for(const j of [i-1,i+1])if(j>0&&j<r.p.length-1){const t=tangent(r,j),v=cross(t,sub(r.q[j],r.p[j]));if(len(v)>1e-9*scale){let n=unit(v);if(dot(n,r.n[j])<0)n=mul(n,-1);r.n[j]=n;}}
  return out;
 }
 function differential(m,x,y){
@@ -259,7 +259,7 @@ function seamScore(children,seam,scale,parent=null,chartSeam=null){
  return d.length?{pos:100*rms(d)/scale,normal:rms(a),near:near.length?rms(near):null,coverage:d.length/expected}:null;
 }
 function run(c,method,res=16,cut=.5,edit=null,ref=null){
- let loops=sourceLoops(c,Math.max(8,Math.round(res*.6)));if(edit?.loops)loops=edit.loops;else if(edit?.degrees)loops=tiltRibbon(loops,edit.edge,edit.degrees);
+ let loops=controlLoops(sourceLoops(c,Math.max(8,Math.round(res*.6))));if(edit?.loops)loops=controlLoops(edit.loops);else if(edit?.degrees)loops=controlLoops(tiltRibbon(loops,edit.edge,edit.degrees));
  ref=ref||reference(c,Math.max(26,res*2));
  const m=build(loops,method,res),tests={},notes={};
  const input=boundaryError(m);tests.reference=referenceScore(c,m,ref);tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
