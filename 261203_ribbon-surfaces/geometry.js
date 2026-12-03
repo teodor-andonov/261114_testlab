@@ -40,8 +40,8 @@ function frameFor(loops){
  const ref=Math.abs(n[0])<.8?[1,0,0]:[0,1,0],u=unit(cross(ref,n)),v=cross(n,u);
  return {origin,scale,u,v,n,local:p=>{const q=mul(sub(p,origin),1/scale);return [dot(q,u),dot(q,v),dot(q,n)];},world:(x,y,z)=>add(origin,mul(add(add(mul(u,x),mul(v,y)),mul(n,z)),scale)),normal:(x,y)=>unit(add(add(mul(u,-x),mul(v,-y)),n))};
 }
-function chart(loops){
- const frame=frameFor(loops),P=[],Z=[],N=[],rings=[],E=[],membership=[];
+function chart(loops,frame=frameFor(loops)){
+ const P=[],Z=[],N=[],rings=[],E=[],membership=[];
  for(const loop of loops){const ring=[];for(const e of loop){const ids=[],edge=E.length;for(let i=0;i<e.p.length-1;i++){const q=frame.local(e.p[i]);if(!q.every(Number.isFinite))throw Error("Nonfinite ribbon");ids.push(P.length);ring.push(P.length);P.push(q.slice(0,2));Z.push(q[2]);N.push(unit(e.n[i]));membership.push([{edge,s:i/(e.p.length-1)}]);}E.push({ids,loop:rings.length});}
   let k=0;for(const e of loop){const id=E.length-loop.length+k,ed=E[id],next=E[E.length-loop.length+(k+1)%loop.length].ids[0];ed.ids.push(next);membership[next].push({edge:id,s:1});k++;}rings.push(ring);}
  const paths=rings.map(r=>r.map(i=>P[i]));
@@ -349,9 +349,9 @@ function seamScore(children,seam,scale,parent=null,chartSeam=null){
 }
 function run(c,method,res=16,cut=.5,edit=null,ref=null){
  const controls=edit?.controls?controlLoops(edit.controls):sourceControls(c);let loops=sampleControls(controls,Math.max(12,Math.round(res*.8)));
- ref=ref||reference(c,Math.max(26,res*2));
+ ref=edit?.custom?null:(ref||reference(c,Math.max(26,res*2)));
  const m=build(loops,method,res),tests={},notes={};
- const input=boundaryError(m);tests.reference=referenceScore(c,m,ref);tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
+ const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
  let children=[],seam=null,extension=null,repeated=[],joined=null;
  try{const split=splitLoops(m,cut);children=split.children.map(l=>build(l,method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
   try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(l,method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
@@ -455,9 +455,9 @@ function coordinateTests(c,m,co){
  return {coord:errors.length?100*rms(errors)/m.C.frame.scale:null,walk:walk.length?100*rms(walk)/m.C.frame.scale:null,inset:insets.length?100*rms(insets)/m.C.frame.scale:null,ambiguity:100*ambiguous/Math.max(1,total),missingChart:100*missing/Math.max(1,total)};
 }
 // Derived discretizations share the continuous evaluator; no refitting.
-function retessellate(m,res){
- const T=triangulate(m.C.paths,res),v=T.p.map(p=>m.evaluate(...p)),normals=T.p.map(p=>m.normal(...p));
- if(v.some(p=>!p)||normals.some(n=>!n))return m;return {...m,...T,v,normals};
+function retessellate(m,res,controls=null){
+ let C=m.C,loops=m.loops;if(controls){try{loops=sampleControls(controls,Math.max(24,Math.min(48,res)));C=chart(loops,m.C.frame);}catch(e){C=m.C;loops=m.loops;}}
+ try{const T=triangulate(C.paths,res),v=T.p.map(p=>m.evaluate(...p)),normals=T.p.map(p=>m.normal(...p));if(v.some(p=>!p)||normals.some(n=>!n))return m;return {...m,...T,C,loops,v,normals};}catch(e){return m;}
 }
 function displayMesh(m,level=2){
  if(!m)return null;let p=m.p.map(q=>q.slice()),faces=m.faces.map(f=>f.slice()),v=m.v.map(q=>q.slice()),normals=m.normals.map(q=>q.slice());
@@ -471,9 +471,10 @@ function traceMedial(m,co,controls,edge,s,t,absolute=null){
  const e=controls.flat()[edge];if(!e)return null;s=clamp(s);const P=edgePosition(e,s),T=edgeTangent(e,s),f=m.C.frame,q=f.local(P),xy=q.slice(0,2),N=m.normal(...xy);if(!N)return null;
  const insideDomain=p=>inside(p,m.C.paths[0])&&!m.C.paths.slice(1).some(r=>inside(p,r));
  const crossDir=unit(cross(N,T)),dir=[dot(crossDir,f.u),dot(crossDir,f.v)],eps=2e-4;
- if(!insideDomain(add(xy,mul(dir,eps)))){dir[0]*=-1;dir[1]*=-1;}
+ const inward=d=>[eps,.001,.003,.007].some(a=>insideDomain(add(xy,mul(d,a))));
+ if(!inward(dir)){dir[0]*=-1;dir[1]*=-1;}
  // At exact corners the normal ray can leave the domain immediately.
- if(!insideDomain(add(xy,mul(dir,eps))))return null;
+ if(!inward(dir))return null;
  function slope(x,y){const n=m.normal(x,y),d=n&&dot(n,f.n);if(!n||Math.abs(d)<1e-6)return null;return [-dot(n,f.u)/d,-dot(n,f.v)/d];}
  function rhs(X){const [x,y,u,v]=X,g=slope(x,y),h=2e-5;if(!g)return null;const a=slope(x+h,y),b=slope(x-h,y),c=slope(x,y+h),d=slope(x,y-h);if(!a||!b||!c||!d)return null;
   const xx=(a[0]-b[0])/(2*h),yy=(c[1]-d[1])/(2*h),xy=((a[1]-b[1])+(c[0]-d[0]))/(4*h),k=(u*u*xx+2*u*v*xy+v*v*yy)/(1+dot(g,g));return [u,v,-g[0]*k,-g[1]*k];}
