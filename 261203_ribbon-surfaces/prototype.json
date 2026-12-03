@@ -1,7 +1,7 @@
 {
   "title": "Ribbon Surfaces",
-  "description": "Three geometry experiments: boundary-only reconstruction, derived-corner ribbons, and nonlinear polygon subdivision.",
-  "version": "0.4.0",
+  "description": "Boundary control polygons, automatic tangency and nonlinear curve/cage refinement with shared domains and editing.",
+  "version": "0.5.0",
   "icon": "box",
   "category": "Geometry",
   "tags": [
