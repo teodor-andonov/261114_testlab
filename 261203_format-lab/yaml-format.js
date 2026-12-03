@@ -1,4 +1,4 @@
-import { Document, parseDocument, visit, isScalar, isSeq, isMap } from 'yaml';
+import { Document, parseDocument, visit, isScalar, isSeq, isMap, isAlias } from 'yaml';
 
 // The tag is explicit so ordinary {columns, rows} objects are never reinterpreted.
 const tableTag = { tag: '!table', collection: 'map', resolve: value => value };
@@ -19,11 +19,8 @@ const mapKeys = n => n.items.map(p => {
 export function parseYAML(source) {
   const doc = parseDocument(source, options);
   if (doc.errors.length || doc.warnings.length) throw Error([...doc.errors, ...doc.warnings].map(e => e.message).join('; '));
-  // Validate before converting tags: aliases and non-string keys are not JSON values.
-  visit(doc, {
-    Alias() { throw Error('YAML aliases are not supported'); },
-    Map(_, n) { mapKeys(n); }
-  });
+  // Require string keys; YAML 1.2 aliases are expanded to independent JSON values.
+  visit(doc, { Map(_, n) { mapKeys(n); } });
   visit(doc, {
     Map(_, n) {
       if (n.tag !== '!table') return;
@@ -38,13 +35,60 @@ export function parseYAML(source) {
         if (!isSeq(row) || row.items.length !== keys.length) throw Error('Table row length must match columns');
         return Object.fromEntries(keys.map((key, i) => [key, cellValue(row.items[i])]));
       });
-      return doc.createNode(records);
+      const expanded = doc.createNode(records);
+      if (n.anchor) expanded.anchor = n.anchor;
+      return expanded;
     }
   });
-  return doc.toJS({ maxAliasCount: 0 });
+  return expandReferences(doc.toJS({ maxAliasCount: 100 }));
 }
 
+// Reject cycles and bound expanded size before cloning shared alias targets.
+function expandReferences(value) {
+  let budget = 250000;
+  const path = new Set();
+  function copy(v, depth = 0) {
+    if (--budget < 0 || depth > 100) throw Error('Expanded YAML exceeds safety limits');
+    if (v === null || typeof v !== 'object') return v;
+    if (path.has(v)) throw Error('Cyclic YAML reference');
+    path.add(v);
+    let out;
+    if (Array.isArray(v)) out = v.map(x => copy(x, depth + 1));
+    else {
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) throw Error('Unsupported YAML value');
+      out = Object.fromEntries(Object.entries(v).map(([k,x]) => [k, copy(x, depth + 1)]));
+    }
+    path.delete(v);
+    return out;
+  }
+  return copy(value);
+}
+
+// Exact repeated subtrees only: never infer shared semantic identity from similarity.
+// Retain insertion order, and ignore tiny objects where anchor syntax is not useful.
+function reuseIdentical(value) {
+  const seen = new Map();
+  function intern(v) {
+    if (v === null || typeof v !== 'object') return v;
+    const key = JSON.stringify(v);
+    const eligible = key.length >= 48 && Object.keys(v).length >= 2;
+    if (eligible && seen.has(key)) return seen.get(key);
+    const out = Array.isArray(v) ? v.map(intern) : Object.fromEntries(Object.entries(v).map(([k,x]) => [k,intern(x)]));
+    if (eligible) seen.set(key, out);
+    return out;
+  }
+  return intern(value);
+}
+function hasReference(n) {
+  if (!n) return false;
+  if (n.anchor || isAlias(n)) return true;
+  if (isSeq(n)) return n.items.some(hasReference);
+  if (isMap(n)) return n.items.some(p => hasReference(p.key) || hasReference(p.value));
+  return false;
+}
 function tryTable(doc, seq) {
+  if (hasReference(seq)) return;
   if (seq.items.length < 3 || !seq.items.every(isMap)) return;
   const keys = mapKeys(seq.items[0]);
   if (keys.length < 2 || keys.length > 16) return;
@@ -56,8 +100,8 @@ function tryTable(doc, seq) {
   for (const row of table.get('rows', true).items) row.flow = true;
   return table;
 }
-export function stringifyYAML(value, mode = 'block') {
-  const doc = new Document(value, { ...options, aliasDuplicateObjects: false });
+export function stringifyYAML(value, mode = 'block', refs = false) {
+  const doc = new Document(refs ? reuseIdentical(value) : value, { ...options, aliasDuplicateObjects: refs });
   if (mode !== 'block') {
     visit(doc, {
       Seq(_, n) {
