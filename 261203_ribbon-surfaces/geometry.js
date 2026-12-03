@@ -175,7 +175,7 @@ function build(loops,method,res=18){
 const polygon=(p)=>p.map((a,i)=>t=>mix(a,p[(i+1)%p.length],t));
 const quad=(x0=-1,y0=-1,x1=1,y1=1)=>polygon([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);
 const radial=(n,r=1,reverse=false)=>Array.from({length:n},(_,i)=>t=>{const a=(reverse?-1:1)*2*Math.PI*(i+t)/n;return [r*Math.cos(a),r*Math.sin(a)];});
-const flat=(x,y)=>0,saddle=(x,y)=>.44*x*y,free=(x,y)=>.22*Math.sin(2.2*x+.5)*Math.cos(2.1*y)+.15*x*x-.18*y+.09*x*y*y;
+const flat=(x,y)=>0,saddle=(x,y)=>.44*x*y,free=(x,y)=>.26*x*x*y*y+.19*x*x*x*y*y*y-.22*x*y+.12*x*x*x-.16*y*y+.08*y;
 const curved=[t=>[-1+2*t,-1-.28*Math.sin(Math.PI*t)],t=>[1+.18*Math.sin(Math.PI*t),-1+2*t],t=>[1-2*t,1+.22*Math.sin(Math.PI*t)],t=>[-1-.18*Math.sin(Math.PI*t),1-2*t]];
 const cases=[
  {id:"triangle",name:"Triangle",type:"Flat · triangle",curves:[polygon([[-1,-.7],[1,-.7],[.2,1]])],h:flat,convex:true},
@@ -188,12 +188,28 @@ const cases=[
  {id:"cylinder",name:"Cylinder",type:"Curved · developable",curves:[quad(0,-.65,Math.PI/2,.65)],map:(x,y)=>[Math.cos(x),Math.sin(x),y],cylinder:true,convex:true},
  {id:"saddle",name:"Saddle",type:"Curved · bilinear NURBS",curves:[quad()],h:saddle,convex:true},
  {id:"four",name:"Four-edge curved",type:"Curved · curved boundaries",curves:[curved],h:(x,y)=>.30*x*y+.18*x*x-.23*y*y+.1*x},
- {id:"free",name:"Freeform",type:"Curved · 5 edges",curves:[polygon([[-1,-.55],[-.25,-1],[.85,-.65],[1,.4],[-.35,1]])],h:free},
- {id:"curvedhole",name:"Curved with hole",type:"Curved · multiply connected",curves:[radial(5,1),radial(4,.35,true)],h:free,cut:.13}
+ {id:"free",name:"Freeform",type:"Curved · trimmed bicubic NURBS",curves:[polygon([[-1,-.55],[-.25,-1],[.85,-.65],[1,.4],[-.35,1]])],h:free},
+ {id:"curvedhole",name:"Curved with hole",type:"Curved · multiply connected",curves:[radial(5,1),radial(4,.35,true)],h:(x,y)=>.22*Math.sin(2.2*x+.5)*Math.cos(2.1*y)+.15*x*x-.18*y+.09*x*y*y,cut:.13}
 ];
 function source(c,x,y){return c.map?c.map(x,y):[x,y,c.h(x,y)];}
 function sourceNormal(c,x,y){if(c.sphere)return source(c,x,y);if(c.cylinder)return [Math.cos(x),Math.sin(x),0];const d=1e-6;return unit(cross(sub(source(c,x+d,y),source(c,x-d,y)),sub(source(c,x,y+d),source(c,x,y-d))));}
 function sourceLoops(c,samples=10){return c.curves.map(loop=>loop.map(fn=>{const p=[],n=[];for(let i=0;i<=samples;i++){const q=fn(i/samples);p.push(source(c,...q));n.push(sourceNormal(c,...q));}return {p,n};}));}
+// Rotate the ribbon normal around its boundary tangent, with corner
+// values held fixed. This is an explicit edit of the stored ribbon data.
+function tiltRibbon(loops,index,degrees){
+ let k=0;return loops.map(l=>l.map(e=>{if(k++!==index||!degrees)return e;const n=e.n.map((N,i)=>{const t=i/(e.n.length-1),a=degrees*Math.PI/180*Math.sin(Math.PI*t),T=unit(sub(e.p[Math.min(i+1,e.p.length-1)],e.p[Math.max(0,i-1)]));return unit(add(add(mul(N,Math.cos(a)),mul(cross(T,N),Math.sin(a))),mul(T,dot(T,N)*(1-Math.cos(a)))));});return {p:e.p.map(p=>p.slice()),n};}));
+}
+function differential(m,x,y){
+ const p=m.evaluate(x,y),n=m.normal(x,y);if(!p||!n)return null;
+ const h=1e-4,u=m.evaluate(x+h,y),v=m.evaluate(x,y+h),a=m.evaluate(x-h,y),b=m.evaluate(x,y-h);
+ const result={p,n,tangent:u&&a?unit(sub(u,a)):null,curvature:null};
+ if(m.method==="variational"||![u,v,a,b].every(Boolean))return result;
+ const c=m.evaluate(x+h,y+h),d=m.evaluate(x+h,y-h),e=m.evaluate(x-h,y+h),f=m.evaluate(x-h,y-h);if(![c,d,e,f].every(Boolean))return result;
+ const U=mul(sub(u,a),.5/h),V=mul(sub(v,b),.5/h),UU=mul(sub(add(u,a),mul(p,2)),1/h**2),VV=mul(sub(add(v,b),mul(p,2)),1/h**2),UV=mul(add(sub(c,d),sub(f,e)),.25/h**2);
+ const E=dot(U,U),F=dot(U,V),G=dot(V,V),det=E*G-F*F;if(det<1e-12)return result;
+ const l=dot(n,UU),q=dot(n,UV),r=dot(n,VV),H=(G*l-2*F*q+E*r)/(2*det),K=(l*r-q*q)/det;
+ const disc=Math.sqrt(Math.max(0,H*H-K));if(Number.isFinite(H+K))result.curvature={k1:H+disc,k2:H-disc,mean:H,gaussian:K};return result;
+}
 function reference(c,res=36){const paths=c.curves.map(l=>l.flatMap(fn=>Array.from({length:18},(_,i)=>fn(i/18)))),M=triangulate(paths,res);return {...M,v:M.p.map(p=>source(c,...p)),normals:M.p.map(p=>sourceNormal(c,...p))};}
 function referenceScore(c,m,ref){const distance=c.sphere?p=>Math.abs(len(p)-1):c.cylinder?p=>Math.abs(Math.hypot(p[0],p[1])-1):distanceTree([ref]);return 100*rms(m.v.map(distance))/m.C.frame.scale;}
 function dev(m,children){const a=distanceTree(children),b=distanceTree([m]);return 100*Math.sqrt((rms(m.v.map(a))**2+rms(children.flatMap(c=>c.v.map(b)))**2)/2)/m.C.frame.scale;}
@@ -222,17 +238,38 @@ function splitLoops(m,fraction=.5){
 function segmented(loops){return loops.map(loop=>loop.flatMap(e=>{const i=Math.floor((e.p.length-1)/2);return i<1?[e]:[{p:e.p.slice(0,i+1),n:e.n.slice(0,i+1)},{p:e.p.slice(i),n:e.n.slice(i)}];}));}
 function extendLoops(m,factor=1.15){if(m.method==="variational")throw Error("Discrete variational evaluator has no exterior continuation");const C=m.C,c=avg(C.paths[0]);return C.rings.map((_,li)=>C.E.filter(e=>e.loop===li).map(e=>sampleRibbon(m,e.ids.map(i=>li?C.P[i]:add(c,mul(sub(C.P[i],c),factor))))));}
 function boundaryError(m){const positions=[],normals=[];for(const l of m.loops)for(const e of l)for(let i=0;i<e.p.length;i++){const r=m.atWorld(e.p[i]);if(r.p)positions.push(dist(r.p,e.p[i]));if(r.n)normals.push(angle(r.n,e.n[i]));}return {pos:100*rms(positions)/m.C.frame.scale,normal:rms(normals)};}
-function seamScore(children,seam,scale){const d=[],a=[];for(let i=1;i<seam.p.length-1;i++){const p=seam.p[i],q=children.map(c=>c.atWorld(p));if(q.every(x=>x.p&&x.n)){d.push(dist(q[0].p,q[1].p));a.push(angle(q[0].n,q[1].n));}}return d.length?{pos:100*rms(d)/scale,normal:rms(a),coverage:d.length/(seam.p.length-2)}:null;}
-function run(c,method,res=16,cut=.5){
- const loops=sourceLoops(c,Math.max(8,Math.round(res*.6))),ref=reference(c,Math.max(30,res*2)),m=build(loops,method,res),tests={},notes={};
+function seamScore(children,seam,scale,parent=null,chartSeam=null){
+ const d=[],a=[],near=[],expected=(seam.p.length-1)*2;
+ for(let i=0;i<seam.p.length-1;i++)for(const t of [.25,.75]){
+  const p=parent&&chartSeam?parent.evaluate(...mix(chartSeam[i],chartSeam[i+1],t)):mix(seam.p[i],seam.p[i+1],t);if(!p)continue;
+  const q=children.map(c=>c.atWorld(p));if(q.every(x=>x.p&&x.n)){d.push(dist(q[0].p,q[1].p));a.push(angle(q[0].n,q[1].n));}
+ }
+ // Compare actual rendered seam-adjacent normals at a small interior
+ // distance. This is a near-seam kink indicator, not an exact G1 proof.
+ if(parent&&chartSeam){for(let i=1;i<chartSeam.length-1;i++){const q=chartSeam[i],eps=.003,p=[parent.evaluate(q[0]-eps,q[1]),parent.evaluate(q[0]+eps,q[1])];if(p.every(Boolean)){const v=children.map((c,k)=>c.atWorld(p[k]));if(v.every(x=>x.p&&x.n))near.push(angle(v[0].n,v[1].n));}}}
+ return d.length?{pos:100*rms(d)/scale,normal:rms(a),near:near.length?rms(near):null,coverage:d.length/expected}:null;
+}
+function run(c,method,res=16,cut=.5,edit=null,ref=null){
+ let loops=sourceLoops(c,Math.max(8,Math.round(res*.6)));if(edit?.degrees)loops=tiltRibbon(loops,edit.edge,edit.degrees);
+ ref=ref||reference(c,Math.max(26,res*2));
+ const m=build(loops,method,res),tests={},notes={};
  const input=boundaryError(m);tests.reference=referenceScore(c,m,ref);tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
- let children=[],seam=null,extension=null,repeated=[];
- try{const split=splitLoops(m,cut);children=split.children.map(l=>build(l,method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale);tests.join=join?.pos??null;tests.normal=join?.normal??null;notes.join=join?"Measured "+Math.round(join.coverage*100)+"% of interior seam samples":"No valid seam samples";
+ let children=[],seam=null,extension=null,repeated=[],joined=null;
+ try{const split=splitLoops(m,cut);children=split.children.map(l=>build(l,method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
   try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(l,method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
- }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.repeat=null;}
- try{extension=build(extendLoops(m),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;}catch(e){notes.extension=e.message;tests.extension=null;}
+  // Independent neighboring patch: change a non-seam ribbon of the right
+  // child while preserving the shared ribbon and all corner normals.
+  try{const l=split.children[1],seamEnds=[seam.p[0],seam.p.at(-1)],isSeam=e=>seamEnds.every(p=>Math.min(dist(p,e.p[0]),dist(p,e.p.at(-1)))<1e-7*m.C.frame.scale),edge=l[0].findIndex(e=>!isSeam(e)&&e.p.length>=3);
+   if(edge<0)throw Error("No editable non-seam ribbon");
+   joined=build(tiltRibbon(l,edge,18),method,res);
+   const s=seamScore([children[0],joined],seam,m.C.frame.scale,m,split.chartSeam);tests.adjacent=s?.normal??null;tests.adjacentPos=s?.pos??null;notes.adjacent=s?"Non-seam ribbon tilted 18°; "+Math.round(s.coverage*100)+"% of between-knot samples evaluated":"No valid adjacent seam samples";
+  }catch(e){notes.adjacent=e.message;tests.adjacent=tests.adjacentPos=null;}
+ }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.near=tests.repeat=tests.adjacent=tests.adjacentPos=null;}
+ try{extension=build(extendLoops(m),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
+  const C=extension.C;const coverage=m.v.filter(p=>{const q=C.frame.local(p).slice(0,2);return !!locate(extension,q);}).length/m.v.length;notes.extension="Exterior samples from parent evaluator; original vertex coverage "+Math.round(coverage*100)+"%";if(coverage<.995)notes.extension+="; enlarged domain does not fully contain original";
+ }catch(e){notes.extension=e.message;tests.extension=null;}
  try{const s=build(segmented(loops),method,res);tests.segment=dev(m,[s]);}catch(e){notes.segment=e.message;tests.segment=null;}
- return {m,children,seam,extension,repeated,ref,tests,notes,kind:m.kind,degree:m.degree};
+ return {m,children,seam,extension,repeated,joined,ref,tests,notes,kind:m.kind,degree:m.degree};
 }
 // Distances measured along triangulation edges (Dijkstra), not exact
 // continuous geodesics. Keep source and predecessor for local edge charts.
@@ -251,16 +288,27 @@ function coordinates(m){
  const vertices=C.E.map(e=>e.ids[0]),weights=vertices.map((id,k)=>{let w=Array(n).fill(0);
   C.E.forEach((e,j)=>{const next=vertices.indexOf(e.ids.at(-1));e.ids.forEach((i,a)=>{const t=a/(e.ids.length-1);w[i]=(j===k?1-t:0)+(next===k?t:0);});});
   for(let it=0;it<180;it++){const z=w.slice();for(let i=m.nb;i<n;i++){const a=m.adj[i];if(a.length)z[i]=a.reduce((s,j)=>s+w[j],0)/a.length;}w=z;}return w;});
- const chartValues=(edge,mode)=>{
-  const f=fields[edge],ids=C.E[edge].ids,next=vertices.indexOf(ids.at(-1)),max=Math.max(...f.d.filter(Number.isFinite),1e-10),S=[],T=[],allowed=[];
+ const charts=new Map();const chartValues=(edge,mode)=>{
+  const key=edge+":"+mode;if(charts.has(key))return charts.get(key);
+  const f=fields[edge],ids=C.E[edge].ids,next=vertices.indexOf(ids.at(-1)),max=Math.max(...f.d.filter(Number.isFinite),1e-10),S=[],T=[],allowed=[],ribbonMax=mode==="ribbon"?Math.max(...m.p.map(p=>edgeFoot(C,p,edge).d),1e-8):1;
   for(let i=0;i<n;i++){const a=ids.indexOf(f.source[i]);let s=a/(ids.length-1),t=f.d[i]/max,ok=true;
    if(mode==="medial"){const depth=maxDepth[edge].get(f.source[i])||0;t=depth?f.d[i]/depth:0;ok=nearest[i]===edge||ids.includes(i);}
    if(mode==="barycentric"){const w=weights[edge][i],q=weights[next]?.[i]||0;s=w+q>1e-8?q/(w+q):.5;t=1-w-q;ok=w+q>1e-5;}
-   if(mode==="ribbon"){const q=edgeFoot(C,m.p[i],edge),d=Math.max(...C.P.map(p=>edgeFoot(C,p,edge).d),1e-8);s=q.s;t=q.d/d;}
+   if(mode==="ribbon"){const q=edgeFoot(C,m.p[i],edge);s=q.s;t=q.d/ribbonMax;}
    S.push(clamp(s));T.push(clamp(t));allowed.push(ok&&Number.isFinite(s+t));}
-  return {S,T,allowed};
+  const result={S,T,allowed};charts.set(key,result);return result;
  };
- function point(edge,mode,s,t){const V=chartValues(edge,mode);let i=-1,best=Infinity;for(let k=0;k<n;k++)if(V.allowed[k]){const q=(V.S[k]-s)**2+(V.T[k]-t)**2;if(q<best){best=q;i=k;}}if(i<0)return null;const f=fields[edge],path=[];let j=i;for(let k=0;j>=0&&k<=n;k++){path.push(m.v[j]);j=f.prev[j];}path.reverse();return {i,p:m.v[i],n:m.normals[i],s:V.S[i],t:V.T[i],distance:f.d[i],path,error:Math.sqrt(best)};}
+ function point(edge,mode,s,t){
+  const V=chartValues(edge,mode),target=[s,t],solutions=[];
+  for(const f of m.faces){if(f.some(i=>!V.allowed[i]))continue;const q=f.map(i=>[V.S[i],V.T[i]]);if(Math.abs(orient(...q))<1e-10)continue;const w=bary(target,...q);if(Math.min(...w)>=-1e-8){const p=avg(f.map((i,k)=>mul(m.v[i],w[k]*3))),xy=avg(f.map((i,k)=>mul(m.p[i],w[k]*3))),n=unit(avg(f.map((i,k)=>mul(m.normals[i],w[k]*3))));solutions.push({p,xy,n,f,w});}}
+  let best=solutions[0],error=0,i=-1;
+  if(best){i=best.f[best.w.indexOf(Math.max(...best.w))];}
+  else{error=Infinity;for(let k=0;k<n;k++)if(V.allowed[k]){const q=(V.S[k]-s)**2+(V.T[k]-t)**2;if(q<error){error=q;i=k;}}if(i<0)return null;error=Math.sqrt(error);best={p:m.v[i],xy:m.p[i],n:m.normals[i]};}
+  const f=fields[edge],path=[];let j=i;for(let k=0;j>=0&&k<=n;k++){path.push(m.v[j]);j=f.prev[j];}path.reverse();if(dist(path.at(-1),best.p)>1e-10)path.push(best.p);
+  const distinct=solutions.filter((q,k)=>solutions.slice(0,k).every(r=>dist(r.p,q.p)>1e-6*m.C.frame.scale)).length;
+  const distance=path.reduce((sum,p,k)=>k?sum+dist(p,path[k-1]):0,0);
+  return {...best,i,s:error?V.S[i]:s,t:error?V.T[i]:t,distance,path,error,ambiguity:Math.max(0,distinct-1),interpolated:!error&&!!solutions.length};
+ }
  return {fields,nearest,distances,medial,weights,chartValues,point};
 }
 function isolines(m,field,levels){const out=[];for(const f of m.faces)for(const level of levels){const hit=[];for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],x=field[a],y=field[b];if((x<level)!==(y<level))hit.push(mix(m.v[a],m.v[b],(level-x)/(y-x)));}if(hit.length===2)out.push(hit);}return out;}
@@ -277,5 +325,5 @@ function coordinateTests(c,m,co){
  return {coord:errors.length?100*rms(errors)/m.C.frame.scale:null,walk:walk.length?100*rms(walk)/m.C.frame.scale:null,inset:insets.length?100*rms(insets)/m.C.frame.scale:null};
 }
 function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
-return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore};
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore};
 })();
