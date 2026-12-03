@@ -1,9 +1,4 @@
-import CFB from 'cfb';
-const magic=[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1];
 export async function sha(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');}
-export function commonEdges(a,b){let prefix=0,suffix=0;const n=Math.min(a.length,b.length);while(prefix<n&&a[prefix]===b[prefix])prefix++;while(suffix<n-prefix&&a[a.length-1-suffix]===b[b.length-1-suffix])suffix++;return {prefix,suffix};}
-export function readStreams(bytes){if(!magic.every((v,i)=>bytes[i]===v))throw Error('Not a Compound File Binary document.');const c=CFB.read(bytes,{type:'array'}),m=new Map();for(let i=0;i<c.FileIndex.length;i++){const e=c.FileIndex[i];if(e.type!==2)continue;const path=c.FullPaths[i].split('/').slice(1).join('/');if(!path||m.has(path))throw Error('Invalid or duplicate stream path');m.set(path,Uint8Array.from(e.content||[]));}if(!m.has('BasicFileInfo')&&!m.has('Global/Latest'))throw Error('Compound document has no recognized Revit streams.');return m;}
-export async function compareStreams(before,after){const rows=[];for(const name of [...new Set([...before.keys(),...after.keys()])].sort()){const a=before.get(name),b=after.get(name),aHash=a?await sha(a):null,bHash=b?await sha(b):null;const status=!a?'added':!b?'removed':aHash===bHash?'unchanged':'changed';rows.push({name,status,beforeBytes:a?.length??null,afterBytes:b?.length??null,beforeSha256:aHash,afterSha256:bHash,...(a&&b?commonEdges(a,b):{prefix:null,suffix:null})});}return rows;}
 const member=(object,key)=>typeof object[key]==='function'?object[key]():object[key];
 function* entries(table){if(table[Symbol.iterator]){yield* table;return;}const count=member(table,'count');if(!Number.isInteger(count))throw Error('Unrecognized Rhino table API');for(let i=0;i<count;i++)yield table.get(i);}
 const coord=p=>Array.isArray(p)?p.slice(0,3):[p?.X??p?.x,p?.Y??p?.y,p?.Z??p?.z];

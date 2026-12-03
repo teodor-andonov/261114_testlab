@@ -1,14 +1,14 @@
 # CAD Viewer & Converter
 
-A single browser-only workspace with resizable Explorer and Inspector, multi-file scene, command palette, visibility, grid, materials and display modes. Consolidates USD Viewer, Maya to 3DM and Revit Export Lab. No upload or backend.
+Browser-only USD / Maya / Rhino / IFC4.3 viewer and converter. One workspace, no uploads.
 
 | Source | View | Export |
 | --- | --- | --- |
-| USD / USDA / USDC / USDZ | Existing USD meshes; SMLib extension B-reps for supported USDA; quality modes | — |
-| Maya MA / experimental MB | Existing static polygon decoder, subdivision, layer and material preview | 3DM meshes with materials, UVs, layers and optional groups |
-| Rhino 3DM | Meshes, supported B-rep faces, curves and points; object user text | IFC 4.3 ADD2 tessellated bodies; JSON exact object archives |
-| RVT / RFA | Raw CFB comparison in research dialog, not geometry viewer | Diff JSON and raw streams |
+| USD / USDA / USDC / USDZ | Existing USD mesh / SMLib B-rep previews | — |
+| Maya MA / experimental MB | Static polygon geometry | 3DM with layers, materials and groups |
+| Rhino 3DM | Meshes, B-reps with cached meshes or supported planar boundaries, curves and points | IFC4X3_ADD2 native or mesh; exact object archives JSON |
+| IFC4X3_ADD2 | web-ifc tessellated preview, spatial tree, attributes, property sets, type, material and representation inspection | — |
 
-Select a file in Explorer. Maya settings appear in Inspector (source axis, subdivision, layer organization, visibility and groups); exports are available in Ctrl+K and Inspector. Rhino IFC exports one element per object with source GUID, Rhino layer and user-text property sets. The optional `ifcClass` user text selects a supported element class; otherwise generic proxy. The `material` user text becomes IfcMaterial. Coordinates are in metres, Z-up. Tessellated representations are not exact NURBS; original object archives can be exported separately. No family creation or native RVT export. IFC4.3 is the latest published schema; Revit compatibility must be checked in the target release. If an object is unsupported or lacks complete mesh data, the exporter rejects the whole file instead of silently dropping objects. Save render meshes in Rhino for complex B-reps. Mesh-free B-reps with a single straight-edge planar boundary per face are triangulated directly; a generated box is covered by regression tests; blocks, complex trims without cached meshes, and curve-only geometry are unsupported by IFC export. No guarantee of full MVD certification.
+Native IFC export uses IfcPolygonalFaceSet for Rhino triangle/quad mesh faces (non-planar quads split), IfcFacetedBrep for closed straight-edged planar B-reps and IfcShellBasedSurfaceModel for supported open planar faces. Source geometry remains exact for planar B-reps (no diagonal edges). General curved NURBS, holes and unsupported trims are rejected in native mode. The separate triangulated mode uses available render meshes. No silent dropping or downgrade. Native mode does not imply a certified MVD or native Revit families. Rhino GUIDs, model units, layer names, material user text and object/geometry user text survive export. The Revit binary comparison experiment was removed; source object archive export remains. IFC files must declare IFC4X3_ADD2. IFC display uses triangles even when the source representation is exact. Source geometry is not altered by viewing.
 
-Maya parser and Rhino mesh writer regression tests are retained, as are USD BRep and browser tests. Previous Maya-only layout tests were superseded by the unified UI. Run npm install, npm test, npm run build, npm run test:browser (Playwright chromium required). IFC CI uses IfcOpenShell for independent parsing and property checks.
+Run npm install, npm test, npm run build and npm run test:browser (Playwright Chromium). CI also checks IFC fixtures with IfcOpenShell.

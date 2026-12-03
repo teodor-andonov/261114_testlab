@@ -44,6 +44,16 @@ jobs:
           logger=ifcopenshell.validate.json_logger()
           ifcopenshell.validate.validate(f,logger)
           assert not logger.statements, logger.statements
+          for name, cls, faces in [('test-native.ifc','IfcFacetedBrep',6),('test-polygon.ifc','IfcPolygonalFaceSet',6)]:
+              model=ifcopenshell.open(name)
+              item=model.by_type(cls)[0]
+              assert len(item.Outer.CfsFaces if cls=='IfcFacetedBrep' else item.Faces)==faces
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, log.statements
+              import ifcopenshell.geom
+              shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), model.by_type('IfcBuildingElementProxy')[0])
+              assert len(shape.geometry.verts)>0
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium

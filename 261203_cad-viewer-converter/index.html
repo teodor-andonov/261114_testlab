@@ -4,11 +4,11 @@
 <header><strong>CAD Viewer & Converter</strong><span id="fileName">0 files</span><button id="commands" title="Commands (Ctrl+K)">⌕ Commands <kbd>Ctrl K</kbd></button></header>
 <main>
 <aside class="left"><div class="panel-title">Explorer</div><div class="panel-input"><input id="search" type="search" placeholder="Filter objects" aria-label="Filter objects"></div><div id="tree" role="tree"></div><div id="resize-left" class="sidebar-resize" role="separator" aria-label="Resize explorer" aria-orientation="vertical" tabindex="0"></div></aside>
-<section id="viewport" aria-label="3D viewport"><div id="empty"><strong>Open CAD files</strong><span>USD · Rhino · Maya · Drop files or press Ctrl+O</span><span>Ctrl+K for commands and demo</span></div><div id="viewLabel">Perspective</div></section>
+<section id="viewport" aria-label="3D viewport"><div id="empty"><strong>Open CAD files</strong><span>USD · Rhino · Maya · IFC · Drop files or press Ctrl+O</span><span>Ctrl+K for commands and demo</span></div><div id="viewLabel">Perspective</div></section>
 <aside class="right"><div class="panel-title">Object details</div><div id="details" class="details"><p>Select an object to inspect it.</p></div><div id="resize-right" class="sidebar-resize" role="separator" aria-label="Resize object details" aria-orientation="vertical" tabindex="0"></div></aside>
 </main>
 <footer><span id="status" role="status">Ready</span><span id="stats"></span></footer>
-<input type="file" hidden id="file" multiple accept=".usd,.usda,.usdc,.usdz,.3dm,.ma,.mb">
+<input type="file" hidden id="file" multiple accept=".usd,.usda,.usdc,.usdz,.3dm,.ma,.mb,.ifc">
 <dialog id="palette"><input id="commandSearch" type="search" placeholder="Search commands…" aria-label="Search commands"><div id="commandList"></div></dialog>
-<dialog id="research"><h3>Revit stream comparison</h3><p>Raw CFB streams only. No RVT geometry import or export.</p><label>Before <input id="rvtBefore" type="file" accept=".rvt,.rfa,.rte,.rft"></label><label>After <input id="rvtAfter" type="file" accept=".rvt,.rfa,.rte,.rft"></label><p id="rvtResult" role="status"></p><div id="rvtRows"></div><button id="rvtReport" disabled>Download report</button> <button id="rvtClose">Close</button></dialog><script type="module" src="./app.js"></script>
+<script type="module" src="./app.js"></script>
 </body></html>
