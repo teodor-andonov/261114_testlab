@@ -64,6 +64,14 @@ jobs:
               import ifcopenshell.geom
               shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),model.by_type('IfcBuildingElementProxy')[0])
               assert len(shape.geometry.verts)>0, name
+              import ifcopenshell.util.shape
+              if closed:
+                  volume=ifcopenshell.util.shape.get_volume(shape.geometry)
+                  assert abs(volume-0.7853981633974483)<0.02, (name,volume)
+              else:
+                  verts=shape.geometry.verts
+                  extents=[max(verts[i::3])-min(verts[i::3]) for i in range(3)]
+                  assert all(abs(a-b)<0.01 for a,b in zip(extents,[1.0,0.5,0.15])), (name,extents)
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium
