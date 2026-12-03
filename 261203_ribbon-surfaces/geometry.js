@@ -139,7 +139,7 @@ const METHODS=[{id:"implicit",name:"Ribbon implicit",description:"Recover a lowe
 function hermiteField(C){
  // Subsample only if necessary to bound solve cost. Input is still the
  // derived boundary/ribbon samples, never the reference interior.
- const ids=Array.from({length:C.P.length},(_,i)=>i),step=Math.max(1,Math.ceil(ids.length/90)),I=ids.filter((i)=>i%step===0),P=I.map(i=>C.P[i]),M=P.length,D=3*M+3;
+ const ids=Array.from({length:C.P.length},(_,i)=>i),step=Math.max(1,Math.ceil(ids.length/150)),I=ids.filter((i)=>i%step===0),P=I.map(i=>C.P[i]),M=P.length,D=3*M+3;
  if(M<3)return null;
  // Multiscale Gaussian with affine tail; derivative interpolation follows
  // the symmetric Hermite kernel Gram matrix.
@@ -148,7 +148,7 @@ function hermiteField(C){
  for(let i=0;i<M;i++){const p=P[i],idx=I[i];b[3*i]=C.Z[idx];b[3*i+1]=C.slopes[idx][0];b[3*i+2]=C.slopes[idx][1];
   for(let j=0;j<M;j++){const [v,x,y,xx,xy,yy]=kernel(p[0]-P[j][0],p[1]-P[j][1]),block=[[v,-x,-y],[x,-xx,-xy],[y,-xy,-yy]];for(let k=0;k<3;k++)for(let l=0;l<3;l++)A[3*i+k][3*j+l]=block[k][l];}
   const tail=[[1,p[0],p[1]],[0,1,0],[0,0,1]];
-  for(let k=0;k<3;k++){A[3*i+k][3*i+k]+=k?1e-7:1e-10;for(let l=0;l<3;l++)A[3*i+k][3*M+l]=A[3*M+l][3*i+k]=tail[k][l];}
+  for(let k=0;k<3;k++){A[3*i+k][3*i+k]+=k?.1:1e-4;for(let l=0;l<3;l++)A[3*i+k][3*M+l]=A[3*M+l][3*i+k]=tail[k][l];}
  }
  const c=solve(A,b);if(!c||c.some(x=>!Number.isFinite(x)))return null;
  const height=(x,y)=>{let z=c[3*M]+c[3*M+1]*x+c[3*M+2]*y;for(let i=0;i<M;i++){const [v,dx,dy]=kernel(x-P[i][0],y-P[i][1]);z+=c[3*i]*v-c[3*i+1]*dx-c[3*i+2]*dy;}return z;};
@@ -162,7 +162,7 @@ function build(loops,method,res=18){
  const C=chart(loops),M=triangulate(C.paths,res);let fit=null,field=null,height,kind=method,z;
  if(method!=="implicit")throw Error("Only Ribbon Implicit is supported");
  {fit=implicitFit(C);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
- if(!fit){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map((p,i)=>i<M.nb?C.Z[i]:height(...p));
+ if(!fit){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map(p=>height(...p));
  if(z.some(x=>!Number.isFinite(x)))throw Error("Nonfinite surface evaluation");
  const v=M.p.map((p,i)=>C.frame.world(...p,z[i]));
  function normal(x,y){if(field)return C.frame.normal(...field.slope(x,y));if(fit){const h=height(x,y),g=fit.grad([x,y,h]);if(g.every(Number.isFinite)&&Math.abs(g[2])>1e-10)return C.frame.normal(-g[0]/g[2],-g[1]/g[2]);}
@@ -454,6 +454,49 @@ function coordinateTests(c,m,co){
  if(c.h===flat&&c.convex)for(let i=0;i<m.v.length;i+=stride){const d=Math.min(...m.C.segments.map(s=>segmentFoot(m.p[i],m.C.P[s.a],m.C.P[s.b]).d))*m.C.frame.scale;insets.push(co.distances[i]-d);}
  return {coord:errors.length?100*rms(errors)/m.C.frame.scale:null,walk:walk.length?100*rms(walk)/m.C.frame.scale:null,inset:insets.length?100*rms(insets)/m.C.frame.scale:null,ambiguity:100*ambiguous/Math.max(1,total),missingChart:100*missing/Math.max(1,total)};
 }
+// Derived discretizations share the continuous evaluator; no refitting.
+function retessellate(m,res){
+ const T=triangulate(m.C.paths,res),v=T.p.map(p=>m.evaluate(...p)),normals=T.p.map(p=>m.normal(...p));
+ if(v.some(p=>!p)||normals.some(n=>!n))return m;return {...m,...T,v,normals};
+}
+function displayMesh(m,level=2){
+ if(!m)return null;let p=m.p.map(q=>q.slice()),faces=m.faces.map(f=>f.slice()),v=m.v.map(q=>q.slice()),normals=m.normals.map(q=>q.slice());
+ for(let l=0;l<level;l++){const edges=new Map(),F=[];
+  function mid(a,b){const k=key(a,b);if(edges.has(k))return edges.get(k);const q=mix(p[a],p[b],.5),P=m.evaluate(...q),N=m.normal(...q),i=p.length;p.push(q);v.push(P||mix(v[a],v[b],.5));normals.push(N||unit(mix(normals[a],normals[b],.5)));edges.set(k,i);return i;}
+  for(const [a,b,c] of faces){const x=mid(a,b),y=mid(b,c),z=mid(c,a);F.push([a,x,z],[x,b,y],[z,y,c],[x,y,z]);}faces=F;
+ }
+ return {v,normals,faces,loops:m.loops,kind:m.kind,degree:m.degree};
+}
+function traceMedial(m,co,controls,edge,s,t,absolute=null){
+ const e=controls.flat()[edge];if(!e)return null;s=clamp(s);const P=edgePosition(e,s),T=edgeTangent(e,s),f=m.C.frame,q=f.local(P),xy=q.slice(0,2),N=m.normal(...xy);if(!N)return null;
+ const insideDomain=p=>inside(p,m.C.paths[0])&&!m.C.paths.slice(1).some(r=>inside(p,r));
+ const crossDir=unit(cross(N,T)),dir=[dot(crossDir,f.u),dot(crossDir,f.v)],eps=2e-4;
+ if(!insideDomain(add(xy,mul(dir,eps)))){dir[0]*=-1;dir[1]*=-1;}
+ // At exact corners the normal ray can leave the domain immediately.
+ if(!insideDomain(add(xy,mul(dir,eps))))return null;
+ function slope(x,y){const n=m.normal(x,y),d=n&&dot(n,f.n);if(!n||Math.abs(d)<1e-6)return null;return [-dot(n,f.u)/d,-dot(n,f.v)/d];}
+ function rhs(X){const [x,y,u,v]=X,g=slope(x,y),h=2e-5;if(!g)return null;const a=slope(x+h,y),b=slope(x-h,y),c=slope(x,y+h),d=slope(x,y-h);if(!a||!b||!c||!d)return null;
+  const xx=(a[0]-b[0])/(2*h),yy=(c[1]-d[1])/(2*h),xy=((a[1]-b[1])+(c[0]-d[0]))/(4*h),k=(u*u*xx+2*u*v*xy+v*v*yy)/(1+dot(g,g));return [u,v,-g[0]*k,-g[1]*k];}
+ function advance(X,h){const a=rhs(X);if(!a)return null;const b=rhs(add(X,mul(a,h/2)));if(!b)return null;const c=rhs(add(X,mul(b,h/2)));if(!c)return null;const d=rhs(add(X,mul(c,h)));if(!d)return null;return add(X,mul(add(add(a,mul(b,2)),add(mul(c,2),d)),h/6));}
+ function gap(p){const a=locate(m,p);if(!a)return null;const values=co.fields.map(g=>a.f.reduce((v,i,k)=>v+a.w[k]*g.d[i],0));return Math.min(...values.filter((_,i)=>i!==edge))-values[edge];}
+ const g=slope(...xy);if(!g)return null;const v=mul(dir,1/Math.sqrt(dot(dir,dir)+dot(g,dir)**2)),X0=[...xy,...v],origin=m.evaluate(...xy);if(!origin)return null;
+ let X=X0,L=0,reason="integration limit",samples=[{xy:xy.slice(),p:origin,d:0}];const ds=.004,limit=1.6;
+ for(let i=0;i<Math.ceil(limit/ds);i++){let next=advance(X,ds);if(!next){reason="singular evaluator";break;}const p=next.slice(0,2),valid=insideDomain(p),delta=valid?gap(p):null;
+  // The continuous ray is stopped at an approximate equal-distance
+  // frontier. Bisection removes step-size-dependent overshoot.
+  if(!valid||delta===null||(i>1&&delta<0)){
+   let lo=0,hi=ds;for(let k=0;k<14;k++){const mid=(lo+hi)/2,Y=advance(X,mid),q=Y?.slice(0,2),a=q&&insideDomain(q)?gap(q):null;if(a!==null&&a>=-1e-8)lo=mid;else hi=mid;}
+   if(lo>1e-8){next=advance(X,lo);const p=next.slice(0,2),P=m.evaluate(...p);if(P){L+=lo*f.scale;samples.push({xy:p,p:P,d:L});}}
+   reason="sampled medial frontier";break;
+  }
+  const P=m.evaluate(...p);if(!P){reason="evaluation failed";break;}X=next;L+=ds*f.scale;samples.push({xy:p,p:P,d:L});
+ }
+ if(samples.length<2||L<1e-8)return null;
+ function at(d){d=clamp(d,0,L);let i=samples.findIndex(p=>p.d>=d);if(i<=0)return samples[0];const a=samples[i-1],b=samples[i],q=mix(a.xy,b.xy,(d-a.d)/(b.d-a.d||1));return {xy:q,p:m.evaluate(...q),d};}
+ const wanted=absolute==null?clamp(t)*L:Math.max(0,absolute),target=at(wanted),diff=differential(m,...target.xy);if(!diff)return null;
+ const path=samples.filter(p=>p.d<target.d).concat([target]),chartPath=path.map(p=>p.xy),length=path.reduce((s,p,i)=>i?s+dist(p.p,path[i-1].p):0,0);
+ return {...diff,xy:target.xy,s,t:target.d/L,distance:target.d,reach:L,path:path.map(p=>p.p),chartPath,pathLength:length,reason,clamped:wanted>L,ray:samples.map(p=>p.p),rayXY:samples.map(p=>p.xy),levels:[.2,.4,.6,.8,1].map(t=>at(t*L))};
+}
 function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
-return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore};
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
 })();
