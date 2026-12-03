@@ -47,7 +47,7 @@ const fmt=(v,unit="%")=>v==null||!Number.isFinite(v)?"—":unit===""?(v?"Valid":
 const vec=p=>p?p.map(x=>Number(x).toFixed(3)).join(", "):"—";
 function color(v,unit){
  if(!Number.isFinite(v))return "";if(unit==="")return v?"hsl(143 40% 45% / .2)":"hsl(4 60% 50% / .35)";
- const x=unit==="°"?v*.5:v,stops=[[0,143,.32],[.1,143,.32],[.5,120,.22],[2,44,.26],[5,4,.36]];let j=1;while(j<stops.length-1&&x>stops[j][0])j++;
+ const x=v,stops=unit==="°"?[[0,143,.32],[.1,143,.32],[.5,120,.22],[3,44,.26],[10,4,.36]]:[[0,143,.32],[.1,143,.32],[.5,120,.22],[2,44,.26],[5,4,.36]];let j=1;while(j<stops.length-1&&x>stops[j][0])j++;
  const a=stops[j-1],b=stops[j],t=Math.max(0,Math.min(1,(x-a[0])/(b[0]-a[0])));return "hsl("+(a[1]+(b[1]-a[1])*t).toFixed(1)+" 50% 48% / "+(a[2]+(b[2]-a[2])*t).toFixed(3)+")";
 }
 function option(select,value,label){const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);}
@@ -208,7 +208,7 @@ function drawSurfaces(){
 }
 function drawCoordinates(){
  const r=result(),co=getCoordinates(),point=coordPoint;if(!r||!co){render($("coordView"),[{label:"Surface",models:[],empty:"Computing…"}]);return;}
- const m=r.m,edge=Math.max(0,Math.min(m.C.E.length-1,+$("edge").value||0)),mode=$("coordMode").value,V=co.chartValues(edge,mode),flat={...m,v:m.p.map(q=>[...q,0]),normals:m.p.map(()=>[0,0,1]),loops:m.C.rings.map(ids=>[{p:ids.concat(ids[0]).map(i=>[...m.p[i],0]),n:ids.concat(ids[0]).map(()=>[0,0,1])}])};
+ const m=r.m,edge=Math.max(0,Math.min(m.C.E.length-1,+$("edge").value||0)),mode=$("coordMode").value,V=co.chartValues(edge,mode),flat={...m,v:m.p.map(q=>[...q,0]),normals:m.p.map(()=>[0,0,1]),loops:m.rings.map(ids=>[{p:ids.concat(ids[0]).map(i=>[...m.p[i],0]),n:ids.concat(ids[0]).map(()=>[0,0,1])}])};
  const panels=[{label:"Intrinsic surface",models:[m]},{label:"Derived projected chart",models:[flat],flat:true}];
  render($("coordView"),panels,(i,p,path,dot,accent,ink)=>{
   const mesh=i?flat:m;
