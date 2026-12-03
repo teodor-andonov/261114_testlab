@@ -530,7 +530,7 @@ function refresh(){
   const values=METHODS.map(([m])=>cache.get(key(m,name))?.[field]).filter(Number.isFinite),best=values.length?Math.min(...values):Infinity;
   for(const [m] of METHODS){const r=cache.get(key(m,name)),td=cells.get(key(m,name))[i],v=r?.[field],pending=active?.method===m&&active?.name===name,problem=r?.error||(i===1?r?.splitProblem:null);
    td.textContent=problem?"Error":Number.isFinite(v)?fmt(v):pending?"…":"—";
-   td.className=(i===0?"groupstart ":"")+(problem?"bad":Number.isFinite(v)?(Math.abs(v-best)<1e-10?"best":""):"empty");
+   td.className=(i===0?"groupstart ":"")+(problem?"bad":Number.isFinite(v)?(values.length>1&&Math.abs(v-best)<1e-10?"best":""):"empty");
    td.title=problem||(!Number.isFinite(v)?"Not computed":i===0?r.referenceLabel+" · RMS / boundary diagonal: "+v.toPrecision(5)+"%": "Independent child rebuild · RMS / boundary diagonal: "+v.toPrecision(5)+"%"+(r.original?.cutInfo?" · Cut interpolation "+(r.original.cutInfo.met?"within tolerance":"sampling cap reached")+" ("+r.original.cutInfo.points+" points)":""));
   }
  }
@@ -549,7 +549,7 @@ function draw(){
  if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
  const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",border=css.getPropertyValue("--border").trim()||"#444";
- const left=82,top=32,pw=(W-left)/SHAPES.length,ph=(H-top)/2,image=ctx.createImageData(bw,bh),pixels=image.data,depth=new Float32Array(bw*bh);depth.fill(-Infinity);
+ const left=184,top=32,pw=(W-left)/SHAPES.length,ph=(H-top)/2,image=ctx.createImageData(bw,bh),pixels=image.data,depth=new Float32Array(bw*bh);depth.fill(-Infinity);
  const wire=$("wire").checked,light=K.unit([.5,-.7,1]);
  function normals(m){
   if(m.normals)return m.normals;
