@@ -2,3 +2,6 @@ test-export.ifc
 
 test-native.ifc
 test-polygon.ifc
+
+test-curved.ifc
+test-cylinder.ifc

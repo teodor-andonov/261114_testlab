@@ -54,6 +54,16 @@ jobs:
               import ifcopenshell.geom
               shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), model.by_type('IfcBuildingElementProxy')[0])
               assert len(shape.geometry.verts)>0
+          for name, closed in [('test-curved.ifc',False),('test-cylinder.ifc',True)]:
+              model=ifcopenshell.open(name)
+              assert len(model.by_type('IfcAdvancedFace'))>0
+              assert bool(model.by_type('IfcAdvancedBrep'))==closed
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, log.statements
+              import ifcopenshell.geom
+              shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),model.by_type('IfcBuildingElementProxy')[0])
+              assert len(shape.geometry.verts)>0, name
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium
