@@ -1,0 +1,14 @@
+{
+  "title": "Format Lab",
+  "description": "Compare JSON, YAML and TOON on Penbook compositions and Archbook model data: live conversion, tokens and round-trip fidelity.",
+  "category": "Research",
+  "status": "Prototype",
+  "icon": "box",
+  "version": "0.1.0",
+  "tags": [
+    "JSON",
+    "YAML",
+    "TOON",
+    "Serialization"
+  ]
+}
