@@ -153,7 +153,7 @@ const commands=[
  {title:"Export selected Rhino file → IFC 4.3",key:"",run:exportIFC,enabled:()=>!busy&&activeDoc()?.mode==="rhino"},
  {title:"Export selected Maya file → 3DM",key:"",run:exportMaya,enabled:()=>!busy&&activeDoc()?.mode==="maya"},
  {title:"Download Rhino object archives / user text",key:"",run:exportRecords,enabled:()=>!busy&&activeDoc()?.mode==="rhino"},
- {title:"Load Rhino test geometry",key:"",run:async()=>{try{const b=makeRhinoDemo(await initRhino());await openFiles([new File([b],"box-and-mesh.3dm")]);}catch(e){status(e.message);}},enabled:()=>!busy},
+ {title:"Load Rhino test geometry",key:"",run:async()=>{try{const b=makeRhinoDemo(await initRhino());await openFiles([new File([b],"mesh-box.3dm")]);}catch(e){status(e.message);}},enabled:()=>!busy},
  {title:"Compare RVT / RFA streams (research)",key:"",run:()=>$("research").showModal(),enabled:()=>!busy},
  {title:"Load mesh-free BRep demo",key:"",run:demo,enabled:()=>!busy},
  {title:"Close selected file",key:"Delete",run:closeDocument,enabled:()=>!busy&&!!fileOf(selected)},
