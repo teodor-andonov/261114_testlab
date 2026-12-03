@@ -1,0 +1,11 @@
+{
+  "title": "Ribbon Surfaces",
+  "description": "Boundary ribbons, four construction experiments, intrinsic coordinates and reconstruction benchmarks.",
+  "version": "0.1.0",
+  "icon": "box",
+  "category": "Geometry",
+  "tags": [
+    "CAD",
+    "Research"
+  ]
+}
