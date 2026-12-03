@@ -3,14 +3,14 @@
 <style>
 :root{color-scheme:dark;--bg:#151515;--panel:#202020;--ink:#e9e9e9;--muted:#9b9b9b;--border:#383838}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px system-ui,sans-serif}main{padding:14px;max-width:1500px;margin:auto}header{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}h1{font-size:19px;font-weight:550;margin:0}small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin-bottom:10px}label{display:grid;gap:4px;color:var(--muted);font-size:11px}select,button,input{font:inherit;color:var(--ink);accent-color:var(--muted)}select,button{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:7px 9px}button{cursor:pointer}input[type=range]{width:110px}input[type=checkbox]{margin:0}.check{display:flex;align-items:center;gap:5px;padding:7px 0}.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden}canvas{width:100%;height:clamp(400px,65vh,760px);display:block;touch-action:none;cursor:grab}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--border);border-top:1px solid var(--border)}.metric{background:var(--panel);padding:10px 12px;display:grid;gap:3px}.metric span{color:var(--muted);font-size:11px}.metric strong{font-weight:500;font-variant-numeric:tabular-nums}details{margin-top:10px;border:1px solid var(--border);border-radius:9px;padding:10px 12px}summary{cursor:pointer}p{line-height:1.5;margin:8px 0;color:var(--muted)}pre{white-space:pre-wrap;max-height:250px;overflow:auto;font-size:11px}footer{margin-top:9px;padding-bottom:28px;color:var(--muted)}@media(max-width:600px){main{padding:9px}canvas{height:66vh;min-height:410px}}
 </style></head><body><main><header><h1>Boundary Geometry</h1><small>Surface laboratory</small></header><div class="controls">
-<label>Algorithm<select id="method"><option value="mvs" selected>MVS · principal variation</option><option value="mvsfull">MVS · full curvature variation</option><option value="harmonic">Harmonic</option><option value="bending">Bending energy (proxy)</option></select></label>
-<label>Shape<select id="shape"><option>Sphere octant</option><option>Quarter sphere</option><option>Plane</option><option>Cylinder</option><option>Saddle</option><option>Concave</option><option>Freeform</option></select></label>
+<label>Algorithm<select id="method"><option value="skeletal" selected>Skeletal · chordal axis</option><option value="mvs">MVS · principal variation</option><option value="mvsfull">MVS · full curvature variation</option><option value="harmonic">Harmonic</option><option value="bending">Bending energy (proxy)</option></select></label>
+<label>Shape<select id="shape"><option>Sphere octant</option><option>Quarter sphere</option><option>Plane</option><option>Cylinder</option><option>Saddle</option><option>Concave</option><option>Four-edge twisted</option><option>Four-edge curved</option><option>Freeform</option></select></label>
 <label>Procedure<select id="operation"><option>Evaluate</option><option>Split</option><option>Segment edges</option></select></label>
 <label>Resolution<select id="resolution"><option value="24" selected>Draft</option><option value="48">Normal</option><option value="72">High</option></select></label>
 <label>Cut position<input id="cut" type="range" min="0" max=".49" step=".01" value=".125"></label>
-<label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><label>Zoom<input id="zoom" type="range" min="-1.4" max="2.1" step=".01" value="0"></label><button id="reset">Reset view</button></div>
-<section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>MVS energy (normalized)</span><strong id="energy">—</strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
-<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Quarter sphere is a spherical lune bounded by two perpendicular meridians, each split at the equator (four quarter-circle arcs). All algorithms use the same boundary-only procedure for every preset. Shape names are used only to select inputs and measure analytic error. Preview and deviation use a quasi-uniform Delaunay triangulation of the parameter disk; the original radial solver grid is retained for harmonic/bending evaluation and for extracting the split path. Uniformity in 3D is not guaranteed. The two MVS options directly optimize curvature variation, not a graph-Laplacian proxy. They use a Fourier-interpolated sampled boundary, 15 interior polynomial displacement modes in a fixed boundary-normal direction, midpoint quadrature and finite-difference L-BFGS. The sampled boundary vertices are held fixed; between them the continuous boundary is approximated. This restricted numerical search is not the original spline-based implementation, does not guarantee global minima or exact primitive reproduction, and can struggle at corners or non-graph-like boundaries. Energy is dimensionless after boundary normalization; compare energies within the same boundary and resolution. See <a href="https://www2.eecs.berkeley.edu/Pubs/TechRpts/1993/5219.html" style="color:inherit">Moreton's thesis</a>.</p></details>
+<label class="check"><input id="benchmark" type="checkbox">CAD reference</label><label class="check"><input id="skeleton" type="checkbox" checked>Skeleton</label><label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><label>Zoom<input id="zoom" type="range" min="-1.4" max="2.1" step=".01" value="0"></label><button id="reset">Reset view</button></div>
+<section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>BG vs CAD reference (sampled)</span><strong id="caderror">—</strong></div><div class="metric"><span>MVS energy (normalized)</span><strong id="energy">—</strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
+<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. Quarter sphere is a spherical lune bounded by two perpendicular meridians, each split at the equator (four quarter-circle arcs). All BG algorithms use the same boundary-only procedure for every preset. Shape names select input boundaries and independent reference geometry only. The CAD reference toggle shows the original reference, not a CAD split of the children: exact rational quadratic tensor-product sphere/cylinder, four-sided Coons (EdgeSrf-like), planar trimmed polygon or thin-plate patch interpolation (not Rhino Patch). Reference geometry never feeds BG. The skeletal approach uses projected chordal-axis triangulation, local curvature-derived circular transverse chords and triangular transfinite interpolation; ambiguous projection falls back to the parameter disk. Preview and deviation use a quasi-uniform Delaunay triangulation of the parameter disk; the original radial solver grid is retained for harmonic/bending evaluation and for extracting the split path. Uniformity in 3D is not guaranteed. The two MVS options directly optimize curvature variation, not a graph-Laplacian proxy. They use a Fourier-interpolated sampled boundary, 15 interior polynomial displacement modes in a fixed boundary-normal direction, midpoint quadrature and finite-difference L-BFGS. The sampled boundary vertices are held fixed; between them the continuous boundary is approximated. This restricted numerical search is not the original spline-based implementation, does not guarantee global minima or exact primitive reproduction, and can struggle at corners or non-graph-like boundaries. Energy is dimensionless after boundary normalization; compare energies within the same boundary and resolution. See <a href="https://www2.eecs.berkeley.edu/Pubs/TechRpts/1993/5219.html" style="color:inherit">Moreton's thesis</a>.</p></details>
 <details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll, pinch or use Zoom · surface meshes are derived, not saved.</footer></main>
 <script>function mvsSolver(K,boundary,mode="mvs",quality=1){
  // Smooth disk parameterization: Fourier interpolation of the fixed sampled boundary
@@ -138,6 +138,136 @@ function radialPoint(p,radial,n,rings,idx){
  const w0=1-z,w1=(U-r*w0)/(r+1),w2=z-w1;
  return add(mul(radial[idx(r,i)],w0),add(mul(radial[idx(r+1,i)],w1),mul(radial[idx(r+1,i+1)],w2)));
 }
+// A chordal-axis construction on the projected boundary, with a disk
+// parameterization for evaluation and a derived spatial skeletal network.
+function polygonTriangulation(p){
+ const det=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const area=p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0);
+ if(Math.abs(area)<1e-12)return null;
+ const ring=Array.from({length:p.length},(_,i)=>i);if(area<0)ring.reverse();
+ const faces=[],eps=1e-11;
+ const inside=(x,a,b,c)=>det(a,b,x)>=-eps&&det(b,c,x)>=-eps&&det(c,a,x)>=-eps;
+ while(ring.length>3){
+  let best=-1,score=-1;
+  for(let j=0;j<ring.length;j++){
+   const a=ring[(j+ring.length-1)%ring.length],b=ring[j],c=ring[(j+1)%ring.length],D=det(p[a],p[b],p[c]);if(D<=eps)continue;
+   if(ring.some(i=>i!==a&&i!==b&&i!==c&&inside(p[i],p[a],p[b],p[c])))continue;
+   const l=dist(p[a],p[b])**2+dist(p[b],p[c])**2+dist(p[c],p[a])**2,q=D/l;
+   if(q>score){score=q;best=j;}
+  }
+  if(best<0)return null;
+  faces.push([ring[(best+ring.length-1)%ring.length],ring[best],ring[(best+1)%ring.length]]);ring.splice(best,1);
+ }
+ if(det(...ring.map(i=>p[i]))<=eps)return null;faces.push(ring.slice());
+ const key=(i,j)=>i<j?i+":"+j:j+":"+i;
+ // Improve the chord network by local Delaunay-quality edge flips.
+ const quality=(a,b,c)=>Math.abs(det(p[a],p[b],p[c]))/(dist(p[a],p[b])**2+dist(p[b],p[c])**2+dist(p[c],p[a])**2);
+ for(let pass=0;pass<4*p.length;pass++){
+  const map=new Map();for(let k=0;k<faces.length;k++)for(let j=0;j<3;j++){const t=faces[k],i=t[j],l=t[(j+1)%3],v=t[(j+2)%3],id=key(i,l);if(!map.has(id))map.set(id,[]);map.get(id).push({k,i,l,v});}
+  let changed=false;
+  for(const pair of map.values()){
+   if(pair.length!==2)continue;const [a,b]=pair,i=a.i,j=a.l,u=a.v,v=b.v;
+   if(det(p[u],p[v],p[i])*det(p[u],p[v],p[j])>=-eps)continue;
+   if(Math.min(quality(u,v,i),quality(u,v,j))<=Math.min(quality(i,j,u),quality(i,j,v))+1e-9)continue;
+   const ccw=t=>det(...t.map(i=>p[i]))>0?t:[t[0],t[2],t[1]];
+   faces[a.k]=ccw([u,v,i]);faces[b.k]=ccw([v,u,j]);changed=true;break;
+  }
+  if(!changed)break;
+ }
+ return faces;
+}
+function projectedBoundary(boundary){
+ const o=avg(boundary),s=Math.max(...boundary.map(p=>dist(p,o)))||1,q=boundary.map(p=>mul(sub(p,o),1/s));
+ let normal=[0,0,0];for(let i=0;i<q.length;i++)normal=add(normal,cross(q[i],q[(i+1)%q.length]));normal=unit(normal);
+ if(len(normal)<.5)return null;
+ const ref=Math.abs(normal[0])<.8?[1,0,0]:[0,1,0],u=unit(cross(ref,normal)),v=cross(normal,u);
+ const p=q.map(x=>[dot(x,u),dot(x,v)]),orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ for(let i=0;i<p.length;i++)for(let j=i+2;j<p.length;j++){if(i===0&&j===p.length-1)continue;let a=p[i],b=p[(i+1)%p.length],c=p[j],d=p[(j+1)%p.length];if(orient(a,b,c)*orient(a,b,d)<-1e-13&&orient(c,d,a)*orient(c,d,b)<-1e-13)return null;}
+ return p;
+}
+function skeletalSurface(edges,sampled){
+ const boundary=sampled.points,n=boundary.length,loc=sampled.locations,domain=Array.from({length:n},(_,i)=>[Math.cos(2*Math.PI*i/n),Math.sin(2*Math.PI*i/n)]);
+ const proj=projectedBoundary(boundary),projected=proj&&polygonTriangulation(proj),tri=projected||polygonTriangulation(domain);
+ if(!tri)throw Error("Skeletal triangulation failed");
+ const rim=(i,j)=>(i+1)%n===j||(j+1)%n===i,key=(i,j)=>i<j?i+":"+j:j+":"+i;
+ // Estimate dT/ds at each rim sample from its own curve (not across corners).
+ const curvature=loc.map(({edge,t})=>{
+  const e=edges[edge];if(e.length===2)return [0,0,0];
+  const h=1e-3,m=Math.max(h,Math.min(1-h,t)),p=curve(e,m-h),q=curve(e,m),r=curve(e,m+h),a=sub(q,p),b=sub(r,q),length=(len(a)+len(b))/2;
+  return length>1e-10?mul(sub(unit(b),unit(a)),1/length):[0,0,0];
+ });
+ const chords=new Map();
+ function chord(i,j,t){
+  if(i>j)return chord(j,i,1-t);
+  if(rim(i,j))return mix(boundary[i],boundary[j],t);
+  const id=key(i,j);if(!chords.has(id)){
+   const a=boundary[i],b=boundary[j],d=sub(b,a),L=len(d),axis=unit(d),k=mul(add(curvature[i],curvature[j]),.5),out=mul(sub(k,mul(axis,dot(k,axis))),-1);
+   // Circular transverse sagitta inferred from local boundary curvature.
+   // Bound the curvature to a minor arc; never infer an object primitive.
+   const magnitude=(len(curvature[i])+len(curvature[j]))/2,half=L/2,x=Math.min(.999,half*magnitude);
+   const sag=len(out)>1e-7&&magnitude>1e-8?half*x/(1+Math.sqrt(1-x*x)):0;
+   const mid=add(mix(a,b,.5),mul(unit(out),sag));
+   chords.set(id,{a,b,mid,sag});
+  }
+  const {a,b,mid,sag}=chords.get(id);return sag>1e-9?arc(a,mid,b,a,b,t):mix(a,b,t);
+ }
+ function patch(t,w){
+  let p=[0,0,0];for(let i=0;i<3;i++)p=add(p,mul(boundary[t[i]],w[i]));
+  for(let i=0;i<3;i++){let j=(i+1)%3,s=w[i]+w[j];if(s<1e-10)continue;const q=w[j]/s;p=add(p,mul(sub(chord(t[i],t[j],q),mix(boundary[t[i]],boundary[t[j]],q)),s*s));}
+  return p;
+ }
+ function point(x,y){
+  let best=null,score=-Infinity;
+  for(const t of tri){const [a,b,c]=t.map(i=>domain[i]),D=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(Math.abs(D)<1e-14)continue;
+   const u=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/D,v=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/D,w=1-u-v,m=Math.min(u,v,w);
+   if(m>score){score=m;best={t,w:[u,v,w]};}if(m>=-1e-10)break;
+  }
+  if(!best)return avg(boundary);
+  const w=best.w.map(x=>Math.max(0,x)),s=w.reduce((a,b)=>a+b,0);return patch(best.t,w.map(x=>x/s));
+ }
+ const skeleton=[];
+ for(const t of tri){const mids=[];for(let i=0;i<3;i++){const j=(i+1)%3;if(!rim(t[i],t[j])){let w=[0,0,0];w[i]=w[j]=.5;mids.push(w);}}
+  const path=(a,b)=>Array.from({length:9},(_,k)=>patch(t,a.map((x,i)=>x+(b[i]-x)*k/8)));
+  if(mids.length===3)for(const m of mids)skeleton.push(path(m,[1/3,1/3,1/3]));
+  if(mids.length===2)skeleton.push(path(mids[0],mids[1]));
+  if(mids.length===1){const k=mids[0].indexOf(0),w=[0,0,0];w[k]=1;skeleton.push(path(mids[0],w));}
+ }
+ return {point,skeleton,description:projected?"Projected chordal axis":"Projection ambiguous; circular-domain chordal axis"};
+}
+// Conventional reference geometry, isolated from the BG mesh evaluator.
+function referenceMesh(name,edges,n){
+ const boundary=sample(edges,n).points;
+ // Exact rational quadratic 90-degree arc: endpoint weights 1, tangent
+ // intersection weight sqrt(1/2). Tensor products reproduce sphere/cylinder.
+ function circle(a,t){const s=1-t,w=Math.SQRT1_2,D=s*s+2*w*s*t+t*t,x=(s*s+2*w*s*t)/D,y=(2*w*s*t+t*t)/D;return [Math.cos(a)*x-Math.sin(a)*y,Math.sin(a)*x+Math.cos(a)*y];}
+ function grid(fn,steps,vertical,label){
+  const v=[],faces=[],map=new Map(),id=(i,j)=>j*(steps+1)+i;
+  for(let j=0;j<=vertical;j++)for(let i=0;i<=steps;i++)v.push(fn(i/steps,j/vertical));
+  for(let j=0;j<vertical;j++)for(let i=0;i<steps;i++)for(const t of [[id(i,j),id(i+1,j),id(i+1,j+1)],[id(i,j),id(i+1,j+1),id(i,j+1)]])if(len(cross(sub(v[t[1]],v[t[0]]),sub(v[t[2]],v[t[0]])))>1e-12)faces.push(t);
+  return {v,faces,boundary,edges,label};
+ }
+ const steps=Math.max(12,Math.ceil(n/2));
+ if(name==="Sphere octant"||name==="Quarter sphere"){
+  const quarter=name==="Quarter sphere";
+  return grid((u,v)=>{const [x,y]=circle(0,u),[r,z]=quarter?(v<=.5?circle(-Math.PI/2,2*v):circle(0,2*v-1)):circle(0,v);return [r*x,r*y,z];},steps,quarter?steps*2:steps,"Exact rational sphere");
+ }
+ if(name==="Cylinder")return grid((u,v)=>{const [x,y]=circle(0,u);return [x,y,-.65+1.3*v];},steps,steps,"Exact rational cylinder");
+ if(name==="Concave"){
+  const p=projectedBoundary(boundary),faces=p&&polygonTriangulation(p);if(faces)return {v:boundary,faces,boundary,edges,label:"Planar trimmed surface"};
+ }
+ if(edges.length===4&&name!=="Freeform"){
+  const a=edges[0][0],b=edges[1][0],c=edges[2][0],d=edges[3][0];
+  return grid((u,v)=>sub(add(mix(curve(edges[0],u),curve(edges[2],1-u),v),mix(curve(edges[3],1-v),curve(edges[1],v),u)),mix(mix(a,b,u),mix(d,c,u),v)),steps,steps,"Four-edge Coons reference");
+ }
+ // Thin-plate radial basis interpolation in a disk: patch-style reference,
+ // not Rhino's proprietary Patch command or an exact NURBS fit.
+ const samples=sample(edges,Math.min(n,48)).points,N=samples.length,domain=Array.from({length:N},(_,i)=>[Math.cos(2*Math.PI*i/N),Math.sin(2*Math.PI*i/N)]),phi=r=>r<1e-12?0:r*r*Math.log(r);
+ const A=Array.from({length:N+3},()=>Array(N+3).fill(0));
+ for(let i=0;i<N;i++){for(let j=0;j<N;j++)A[i][j]=phi(dist(domain[i],domain[j]));const q=[1,...domain[i]];for(let j=0;j<3;j++)A[i][N+j]=A[N+j][i]=q[j];}
+ const c=[0,1,2].map(k=>solve(A,[...samples.map(p=>p[k]),0,0,0]));
+ const disk=diskTriangulation(n),v=disk.p.map(([x,y],i)=>i<n?boundary[i]:c.map(w=>w?w[N]+w[N+1]*x+w[N+2]*y+domain.reduce((s,p,j)=>s+w[j]*phi(dist(p,[x,y])),0):avg(boundary)[0]));
+ return {v,faces:disk.faces,boundary,edges,label:"Thin-plate patch reference"};
+}
 function mesh(edges,method,n=48,rings=9){
  const sampled=sample(edges,n),boundary=sampled.points,center=avg(boundary),vertices=[center],faces=[],idx=(r,i)=>1+(r-1)*n+(i+n)%n;
  for(let r=1;r<=rings;r++)for(let i=0;i<n;i++)vertices.push(mix(center,boundary[i],r/rings));
@@ -153,14 +283,15 @@ function mesh(edges,method,n=48,rings=9){
   // Gradient of sum of squared uniform graph Laplacians. Not exact MVS.
   for(let k=0;k<180;k++){const L=v.map((_,i)=>lap(v,i));v=v.map((p,i)=>{if(i>=free)return p;let g=mul(L[i],-1);for(const j of neighbors[i])g=add(g,mul(L[j],1/neighbors[j].length));return sub(p,mul(g,.16));});}
  }
- let stats=null,solver=null;
+ let stats=null,solver=null,skeleton=null,skeletonDescription=null;
+ if(method==='skeletal'){const sk=skeletalSurface(edges,sampled);solver={point:sk.point};skeleton=sk.skeleton;skeletonDescription=sk.description;v[0]=solver.point(0,0);for(let r=1;r<rings;r++)for(let i=0;i<n;i++){const t=2*Math.PI*i/n;v[idx(r,i)]=solver.point(r/rings*Math.cos(t),r/rings*Math.sin(t));}}
  if(method==="mvs"||method==="mvsfull"){
   solver=mvsSolver({add,sub,mul,dot,cross,len,unit,avg,dist},boundary,method,n<=24?0:n>=72?2:1);
   v[0]=solver.point(0,0);for(let r=1;r<rings;r++)for(let i=0;i<n;i++){const t=2*Math.PI*i/n;v[idx(r,i)]=solver.point(r/rings*Math.cos(t),r/rings*Math.sin(t));}stats=solver.stats;
  }
  const radialV=v,uniform=diskTriangulation(n);
  const display=uniform.p.map((p,i)=>i<n?boundary[i]:solver?solver.point(p[0],p[1]):radialPoint(p,radialV,n,rings,idx));
- return {v:display,faces:uniform.faces,radialV,boundary,n,rings,idx,edges,locations:sampled.locations,stats};
+ return {v:display,faces:uniform.faces,radialV,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription};
 }
 const arc3=(a,b)=>[a,unit(add(a,b)),b], line=(a,b)=>[a,b],loop=p=>p.map((a,i)=>line(a,p[(i+1)%p.length]));
 function shape(name){
@@ -168,6 +299,8 @@ function shape(name){
  if(name==="Sphere octant")return [arc3(X,Y),arc3(Y,Z),arc3(Z,X)];
  if(name==="Quarter sphere"){const S=[0,0,-1];return [arc3(Z,X),arc3(X,S),arc3(S,Y),arc3(Y,Z)];}
  if(name==="Cylinder"){let a=[1,0,-.65],b=[0,1,-.65],c=[0,1,.65],d=[1,0,.65];return [[a,[Math.SQRT1_2,Math.SQRT1_2,-.65],b],[b,c],[c,[Math.SQRT1_2,Math.SQRT1_2,.65],d],[d,a]];}
+ if(name==="Four-edge twisted")return loop([[-1,-1,0],[1,-1,.25],[1,1,1.1],[-1,1,-.35]]);
+ if(name==="Four-edge curved")return [[[-1,-1,0],[0,-1.15,.45],[1,-1,.1]],[[1,-1,.1],[1.2,0,-.2],[1,1,.65]],[[1,1,.65],[0,1.15,1.1],[-1,1,.15]],[[-1,1,.15],[-1.25,0,.4],[-1,-1,0]]];
  if(name==="Plane")return loop([[-1,-.8,0],[1,-.8,0],[1,.8,0],[-1,.8,0]]);
  if(name==="Saddle")return loop([[-1,-1,.6],[1,-1,-.6],[1,1,.6],[-1,1,-.6]]);
  if(name==="Concave")return loop([[-1,-1,0],[1,-1,0],[1,-.2,0],[-.2,-.2,0],[-.2,1,0],[-1,1,0]]);
@@ -182,11 +315,11 @@ function split(m,angle){const {n,rings,idx,radialV:v,edges,locations}=m;let a=Ma
 function segment(edges){return edges.flatMap(e=>e.length===2?[[e[0],curve(e,.5)],[curve(e,.5),e[1]]]:[[curve(e,0),curve(e,.25),curve(e,.5)],[curve(e,.5),curve(e,.75),curve(e,1)]]);}
 function triDist(p,a,b,c){const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return dist(p,a);const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return dist(p,b);const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return dist(p,add(a,mul(ab,d1/(d1-d3))));const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return dist(p,c);const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return dist(p,add(a,mul(ac,d2/(d2-d6))));const va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return dist(p,mix(b,c,(d4-d3)/(d4-d3+d5-d6)));const norm=cross(ab,ac);return len(norm)<1e-12?Math.min(dist(p,a),dist(p,b),dist(p,c)):Math.abs(dot(ap,unit(norm)));}
 function deviation(from,to){let max=0,sum=0,count=0;for(const m of from){const stride=Math.max(1,Math.floor(m.v.length/120));for(let i=0;i<m.v.length;i+=stride){let d=Infinity;for(const t of to)for(const f of t.faces)d=Math.min(d,triDist(m.v[i],...f.map(j=>t.v[j])));max=Math.max(max,d);sum+=d*d;count++;}}return {max,rms:Math.sqrt(sum/count)};}
-return {curve,shape,mesh,split,segment,deviation,dist,sub,add,mul,dot,cross,unit,len,avg,diskTriangulation,radialPoint};
+return {curve,shape,mesh,split,segment,deviation,dist,sub,add,mul,dot,cross,unit,len,avg,diskTriangulation,radialPoint,referenceMesh};
 }
 (function ui(){
-const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,original,children=[],segmented,scale=1,center=[0,0,0],timer,frame=0;const pointers=new Map();
-const descriptions={mvs:"Original Moreton–Séquin objective: integrated squared principal curvature derivatives along their respective principal directions. Nonlinear L-BFGS optimisation of a smooth disk patch with fixed sampled boundary.",mvsfull:"Cross-derivative-inclusive MVS variant: integrated squared norm of the covariant derivative of the second fundamental form. It also penalizes mixed curvature derivatives and is orientation-independent at umbilics.",harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy. Compare the two MVS algorithms for direct curvature-variation minimisation."};
+const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,original,benchmark,children=[],segmented,scale=1,center=[0,0,0],timer,frame=0;const pointers=new Map();
+const descriptions={skeletal:"Chordal-axis construction: triangulate a projected boundary, derive internal chords and their branching axis, lift chords using local boundary curvature, then evaluate triangular transfinite patches. No shape-specific branches. Continuity between internal patches is positional, not guaranteed tangent-continuous.",mvs:"Original Moreton–Séquin objective: integrated squared principal curvature derivatives along their respective principal directions. Nonlinear L-BFGS optimisation of a smooth disk patch with fixed sampled boundary.",mvsfull:"Cross-derivative-inclusive MVS variant: integrated squared norm of the covariant derivative of the second fundamental form. It also penalizes mixed curvature derivatives and is orientation-independent at umbilics.",harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy. Compare the two MVS algorithms for direct curvature-variation minimisation."};
 let worker=null,workerUrl=null,requestId=0;
 function computeTask(){
  const K=kernel();
@@ -196,15 +329,16 @@ function computeTask(){
    const original=K.mesh(edges,method,n,ring);let children=[],segmented=null;
    if(op==="Split"){const loops=K.split(original,cut);children=loops.map((e,i)=>{self.postMessage({id,progress:"Optimising child "+(i+1)+" / 2…"});return K.mesh(e,method,n,ring);});}
    if(op==="Segment edges"){self.postMessage({id,progress:"Rebuilding segmented boundary…"});segmented=K.mesh(K.segment(edges),method,n,ring);}
-   const elapsed=performance.now()-start, target=children.length?children:segmented?[segmented]:[],serial=m=>{const {idx,radialV,...rest}=m;return rest;};
-   self.postMessage({id,original:serial(original),children:children.map(serial),segmented:segmented?serial(segmented):null,elapsed,edges});
+   const elapsed=performance.now()-start,benchmark=K.referenceMesh(name,edges,n), target=children.length?children:segmented?[segmented]:[],serial=m=>{const {idx,radialV,...rest}=m;return rest;};
+   self.postMessage({id,original:serial(original),children:children.map(serial),segmented:segmented?serial(segmented):null,benchmark,elapsed,edges});
+   const ca=K.deviation([original],[benchmark]),cb=K.deviation([benchmark],[original]);self.postMessage({id,cadDeviation:{max:Math.max(ca.max,cb.max),rms:Math.sqrt((ca.rms*ca.rms+cb.rms*cb.rms)/2)}});
    if(target.length){const a=K.deviation([original],target),b=K.deviation(target,[original]);self.postMessage({id,deviation:{max:Math.max(a.max,b.max),rms:Math.sqrt((a.rms*a.rms+b.rms*b.rms)/2)}});}
   }catch(e){self.postMessage({id,error:String(e)});}
  };
 }
 function rebuild(){
  const name=$("shape").value,method=$("method").value,n=+$("resolution").value,op=$("operation").value,cut=+$("cut").value,id=++requestId;
- $("cut").disabled=op!=="Split";$("timing").textContent="Evaluating…";$("energy").textContent="—";$("error").textContent="—";$("reference").textContent="—";$("info").textContent=descriptions[method];$("counts").textContent="—";
+ $("cut").disabled=op!=="Split";$("timing").textContent="Evaluating…";$("energy").textContent="—";$("caderror").textContent="—";$("error").textContent="—";$("reference").textContent="—";$("info").textContent=descriptions[method];$("counts").textContent="—";
  if(worker)worker.terminate();
  if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([mvsSolver.toString(),"\n",kernel.toString(),"\n(",computeTask.toString(),")();"],{type:"text/javascript"}));
  worker=new Worker(workerUrl);
@@ -213,10 +347,11 @@ function rebuild(){
   if(r.id!==requestId)return;
   if(r.error){$("timing").textContent="Solver failed";$("info").textContent=r.error;return;}
   if(r.progress){$("timing").textContent=r.progress;return;}
+  if(r.cadDeviation){$("caderror").textContent=r.cadDeviation.max.toExponential(3)+" max · "+r.cadDeviation.rms.toExponential(3)+" RMS";return;}
   if(r.deviation){$("error").textContent=r.deviation.max.toExponential(3)+" max · "+r.deviation.rms.toExponential(3)+" RMS";return;}
-  original=r.original;children=r.children;segmented=r.segmented;center=K.avg(original.boundary);scale=Math.max(...original.v.map(p=>K.dist(p,center)))||1;draw();
+  original=r.original;benchmark=r.benchmark;children=r.children;segmented=r.segmented;center=K.avg(original.boundary);scale=Math.max(...original.v.map(p=>K.dist(p,center)))||1;draw();
   $("info").textContent=descriptions[method];const stat=m=>m.stats?m.stats.initial.toExponential(2)+" → "+m.stats.final.toExponential(2)+" · "+m.stats.iterations+" iter":"—";
-  $("energy").textContent=stat(original);
+  $("energy").textContent=stat(original);$("caderror").textContent="Measuring…";if(original.skeletonDescription)$("info").textContent+=" "+original.skeletonDescription+".";
   if(original.stats){$("info").textContent+=" Solver: "+original.stats.status+"; "+original.stats.quadrature+" quadrature samples.";const target=children.length?children:segmented?[segmented]:[];target.forEach((m,i)=>{$("info").textContent+=" Rebuild "+(i+1)+": "+stat(m)+" ("+m.stats.status+").";});}
   $("counts").textContent=r.edges.length+" edges · "+original.faces.length+" derived triangles";$("timing").textContent=r.elapsed.toFixed(1)+" ms evaluation";
   $("error").textContent=children.length||segmented?"Measuring…":"—";
@@ -234,8 +369,8 @@ function draw(){
  const dpr=Math.min(devicePixelRatio||1,1.5,1500/Math.max(W,H)),bw=Math.max(1,Math.round(W*dpr)),bh=Math.max(1,Math.round(H*dpr));
  if(canvas.width!==bw||canvas.height!==bh){canvas.width=bw;canvas.height=bh;}
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
- const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",two=!!(children.length||segmented),stack=two&&W<590,pw=stack?W:W/(two?2:1),ph=stack?H/2:H,s=Math.min(pw,ph)*.35*zoom/scale;
- const sets=two?[[original],children.length?children:[segmented]]:[[original]],image=ctx.createImageData(bw,bh),pixels=image.data,depth=new Float32Array(bw*bh);depth.fill(-Infinity);
+ const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue("--ink").trim()||"#ddd",muted=css.getPropertyValue("--muted").trim()||"#888",showCAD=$("benchmark").checked&&!!benchmark,two=!showCAD&&!!(children.length||segmented),stack=two&&W<590,pw=stack?W:W/(two?2:1),ph=stack?H/2:H,s=Math.min(pw,ph)*.35*zoom/scale;
+ const sets=showCAD?[[benchmark]]:two?[[original],children.length?children:[segmented]]:[[original]],image=ctx.createImageData(bw,bh),pixels=image.data,depth=new Float32Array(bw*bh);depth.fill(-Infinity);
  const wire=$("wire").checked,light=K.unit([.5,-.7,1]);
  function normals(m){
   if(m.normals)return m.normals;
@@ -268,15 +403,16 @@ function draw(){
   ctx.save();ctx.beginPath();ctx.rect(stack?0:pw*j,stack?ph*j:0,pw,ph);ctx.clip();
   for(const m of models){
    ctx.beginPath();m.boundary.forEach((q,i)=>{let p=project(q,x,y,s);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.closePath();ctx.strokeStyle=ink;ctx.lineWidth=1.5;ctx.stroke();
+   if(!showCAD&&$("skeleton").checked&&m.skeleton){ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.setLineDash([4,3]);for(const path of m.skeleton){ctx.beginPath();path.forEach((q,i)=>{const p=project(q,x,y,s);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);});ctx.stroke();}ctx.setLineDash([]);}
    if($("points").checked)for(const e of m.edges)for(const q of e){let p=project(q,x,y,s);ctx.beginPath();ctx.arc(p[0],p[1],2.8,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();}
   }
-  ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(j===0?"Original":children.length?"Independent rebuilt patches":"Rebuilt after edge segmentation",x,stack?ph*j+20:20);ctx.restore();
+  ctx.fillStyle=muted;ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(showCAD?benchmark.label:j===0?"Original":children.length?"Independent rebuilt patches":"Rebuilt after edge segmentation",x,stack?ph*j+20:20);ctx.restore();
  });
  if(two){ctx.strokeStyle=muted;ctx.globalAlpha=.35;ctx.beginPath();if(stack){ctx.moveTo(0,H/2);ctx.lineTo(W,H/2);}else{ctx.moveTo(W/2,0);ctx.lineTo(W/2,H);}ctx.stroke();ctx.globalAlpha=1;}
 }
 function requestDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
 function setZoom(value){zoom=Math.max(Math.exp(-1.4),Math.min(Math.exp(2.1),value));$("zoom").value=Math.log(zoom);requestDraw();}
- for(const id of ["shape","method","operation","resolution","cut"])$(id).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(rebuild,45);});for(const id of ["wire","points"])$(id).addEventListener("change",draw);
+ for(const id of ["shape","method","operation","resolution","cut"])$(id).addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(rebuild,45);});for(const id of ["wire","points","benchmark","skeleton"])$(id).addEventListener("change",draw);
  $("zoom").addEventListener("input",()=>setZoom(Math.exp(+$("zoom").value)));
  canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);});
  canvas.addEventListener("pointermove",e=>{const prev=pointers.get(e.pointerId);if(!prev)return;const next=[e.clientX,e.clientY];
