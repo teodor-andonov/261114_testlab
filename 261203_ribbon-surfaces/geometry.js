@@ -213,7 +213,7 @@ function build(loops,method,res=18){
  if(!boundary&&method!=="derived")throw Error("Unsupported boundary construction");
  {fit=implicitFit(C,4,boundary);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
  if(!fit&&boundary){field=positionField(C);if(!field)throw Error("Position-only interpolation failed");height=field.height;kind="Boundary thin-plate field";}
- if(!fit&&!boundary){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map(p=>height(...p));
+ if(!fit&&!boundary){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){const blend=(x,y)=>ribbonBlend(C,[x,y]),span=Math.max(...C.Z)-Math.min(...C.Z),mid=(Math.max(...C.Z)+Math.min(...C.Z))/2;const test=M.p.map(p=>blend(...p));if(test.every(z=>Number.isFinite(z)&&Math.abs(z-mid)<Math.max(.2,3*span))){height=blend;kind="Hermite fallback";}else{field=positionField(C);if(!field)throw Error("Derived tangency incompatible with stable graph");height=field.height;kind="A2 position-only fallback";}}}z=M.p.map(p=>height(...p));
  if(z.some(x=>!Number.isFinite(x)))throw Error("Nonfinite surface evaluation");
  const v=M.p.map((p,i)=>C.frame.world(...p,z[i]));
  function normal(x,y){if(field)return C.frame.normal(...field.slope(x,y));if(fit){const h=height(x,y),g=fit.grad([x,y,h]);if(g.every(Number.isFinite)&&Math.abs(g[2])>1e-10)return C.frame.normal(-g[0]/g[2],-g[1]/g[2]);}
@@ -412,18 +412,20 @@ function run(c,method,res=16,cut=.5,edit=null,ref=null){
  ref=edit?.custom?null:(ref||reference(c,Math.max(26,res*2)));
  const m=build(loops,method,res),tests={},notes={};
  const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=method==="boundary"?null:input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
- let children=[],seam=null,extension=null,repeated=[],joined=null;
- if(method!=="boundary"){
- try{const split=splitLoops(m,cut);children=split.children.map(l=>build(sampleDerived(controlsFromSamples(l),Math.max(12,res)),method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
-  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(sampleDerived(controlsFromSamples(l),Math.max(12,res)),method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
+ let children=[],childControls=[],seam=null,extension=null,repeated=[],joined=null;
+ const samples=l=>method==="boundary"?sampleBoundary(l,Math.max(12,res)):sampleDerived(l,Math.max(12,res));
+ {
+ try{const split=splitLoops(m,cut);childControls=split.children.map(controlsFromSamples);children=childControls.map(l=>build(samples(l),method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
+  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(samples(controlsFromSamples(l)),method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
   tests.adjacent=null;tests.adjacentPos=null;notes.adjacent="Independent edited-neighbor continuity not yet tested in A2; see cut seam normal.";
  }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.near=tests.repeat=tests.adjacent=tests.adjacentPos=null;}
- try{extension=build(sampleDerived(controlsFromSamples(extendLoops(m)),Math.max(12,res)),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
+ if(method!=="boundary")try{extension=build(samples(controlsFromSamples(extendLoops(m))),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
   const C=extension.C;const coverage=m.v.filter(p=>{const q=C.frame.local(p).slice(0,2);return !!locate(extension,q);}).length/m.v.length;notes.extension="Exterior samples from parent evaluator; original vertex coverage "+Math.round(coverage*100)+"%";if(coverage<.995)notes.extension+="; enlarged domain does not fully contain original";
  }catch(e){notes.extension=e.message;tests.extension=null;}
- }else{for(const k of ["cut","normal","join","near","repeat","adjacent","adjacentPos","extension"])tests[k]=null;notes.cut=notes.extension="Not a requirement for boundary-only mode";}
+ }
+ if(method==="boundary"){notes.extension="Not a requirement for boundary-only mode";tests.extension=null;notes.cut=(notes.cut?notes.cut+"; ":"")+"Cut reconstruction is exploratory; preservation is not required in A."; }
  try{const s=build(segmented(loops),method,res);tests.segment=dev(m,[s]);}catch(e){notes.segment=e.message;tests.segment=null;}
- return {m,controls,children,seam,extension,repeated,joined,ref,tests,notes,kind:m.kind,degree:m.degree};
+ return {m,controls,children,childControls,seam,extension,repeated,joined,ref,tests,notes,kind:m.kind,degree:m.degree};
 }
 // Distances measured along triangulation edges (Dijkstra), not exact
 // continuous geodesics. Keep source and predecessor for local edge charts.
