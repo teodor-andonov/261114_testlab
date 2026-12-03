@@ -3,14 +3,14 @@
 <style>
 :root{color-scheme:dark;--bg:#151515;--panel:#202020;--ink:#e9e9e9;--muted:#9b9b9b;--border:#383838}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px system-ui,sans-serif}main{padding:14px;max-width:1500px;margin:auto}header{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}h1{font-size:19px;font-weight:550;margin:0}small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:end;margin-bottom:10px}label{display:grid;gap:4px;color:var(--muted);font-size:11px}select,button,input{font:inherit;color:var(--ink);accent-color:var(--muted)}select,button{border:1px solid var(--border);background:var(--panel);border-radius:7px;padding:7px 9px}button{cursor:pointer}input[type=range]{width:110px}input[type=checkbox]{margin:0}.check{display:flex;align-items:center;gap:5px;padding:7px 0}.panel{border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden}canvas{width:100%;height:clamp(400px,65vh,760px);display:block;touch-action:none;cursor:grab}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--border);border-top:1px solid var(--border)}.metric{background:var(--panel);padding:10px 12px;display:grid;gap:3px}.metric span{color:var(--muted);font-size:11px}.metric strong{font-weight:500;font-variant-numeric:tabular-nums}details{margin-top:10px;border:1px solid var(--border);border-radius:9px;padding:10px 12px}summary{cursor:pointer}p{line-height:1.5;margin:8px 0;color:var(--muted)}pre{white-space:pre-wrap;max-height:250px;overflow:auto;font-size:11px}footer{margin-top:9px;padding-bottom:28px;color:var(--muted)}@media(max-width:600px){main{padding:9px}canvas{height:66vh;min-height:410px}}
 </style></head><body><main><header><h1>Boundary Geometry</h1><small>Surface laboratory</small></header><div class="controls">
-<label>Algorithm<select id="method"><option value="quadric" selected>Quadric reconstruction</option><option value="quadric-global">Quadric · global correction</option><option value="quadric-local">Quadric · local MLS</option><option value="quadric-mvs">Quadric · guided MVS</option><option value="skeletal">Skeletal · chordal axis</option><option value="mvs">MVS · principal variation</option><option value="mvsfull">MVS · full curvature variation</option><option value="harmonic">Harmonic</option><option value="bending">Bending energy (proxy)</option></select></label>
+<label>Algorithm<select id="method"><option value="adaptive" selected>Adaptive implicit · Plateau fallback</option><option value="plateau">Plateau · minimal area</option><option value="quartic">Regularised quartic</option><option value="quadric">Quadric reconstruction</option><option value="quadric-global">Quadric · global correction</option><option value="quadric-local">Quadric · local MLS</option><option value="quadric-mvs">Quadric · guided MVS</option><option value="skeletal">Skeletal · chordal axis</option><option value="mvs">MVS · principal variation</option><option value="mvsfull">MVS · full curvature variation</option><option value="harmonic">Harmonic</option><option value="bending">Bending energy (proxy)</option></select></label>
 <label>Shape<select id="shape"><option>Sphere octant</option><option>Plane</option><option>Cylinder</option><option>Saddle</option><option>Concave</option><option>Four-edge twisted</option><option>Four-edge curved</option><option>Freeform</option></select></label>
 <label>Procedure<select id="operation"><option>Evaluate</option><option>Split</option><option>Segment edges</option></select></label>
 <label>Resolution<select id="resolution"><option value="24" selected>Draft</option><option value="48">Normal</option><option value="72">High</option></select></label>
 <label>Cut position<input id="cut" type="range" min="0" max=".49" step=".01" value=".125"></label>
 <label class="check"><input id="benchmark" type="checkbox">CAD reference</label><label class="check"><input id="skeleton" type="checkbox" checked>Skeleton</label><label class="check"><input id="wire" type="checkbox" checked>Wire</label><label class="check"><input id="points" type="checkbox" checked>Points</label><label>Zoom<input id="zoom" type="range" min="-1.4" max="2.1" step=".01" value="0"></label><button id="reset">Reset view</button></div>
-<section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error</span><strong id="reference"></strong></div><div class="metric"><span>BG vs CAD reference (sampled)</span><strong id="caderror">—</strong></div><div class="metric"><span>MVS energy (normalized)</span><strong id="energy">—</strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
-<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the evaluated disk mesh, not a general plane intersection. Its sampled path becomes a new point-only edge; the two child boundaries are independently rebuilt. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. All BG algorithms use the same boundary-only procedure for every preset. Shape names select input boundaries and independent reference geometry only. The CAD reference toggle shows the original reference, not a CAD split of the children: exact rational quadratic tensor-product sphere/cylinder, four-sided Coons (EdgeSrf-like), planar trimmed polygon or thin-plate patch interpolation (not Rhino Patch). Reference geometry never feeds BG. The three quadric extensions share exact implicit-quadric reconstruction when the fit is unique and compatible. Otherwise they infer a quadratic graph in a boundary-derived plane: global regularized least squares, local distance-weighted MLS, or full MVS initialized from the global guide. The guide displacement is cancelled on the sampled rim by a harmonic Fourier extension. Graph fitting may be unsuitable for strongly folded boundaries, and neither local nor global fits guarantee subdivision invariance. No coefficients are stored in BG data. The skeletal approach uses projected chordal-axis triangulation, local curvature-derived circular transverse chords and triangular transfinite interpolation; ambiguous projection falls back to the parameter disk. Preview and deviation use a quasi-uniform Delaunay triangulation of the parameter disk; the original radial solver grid is retained for harmonic/bending evaluation and for extracting the split path. Uniformity in 3D is not guaranteed. The two MVS options directly optimize curvature variation, not a graph-Laplacian proxy. They use a Fourier-interpolated sampled boundary, 15 interior polynomial displacement modes in a fixed boundary-normal direction, midpoint quadrature and finite-difference L-BFGS. The sampled boundary vertices are held fixed; between them the continuous boundary is approximated. This restricted numerical search is not the original spline-based implementation, does not guarantee global minima or exact primitive reproduction, and can struggle at corners or non-graph-like boundaries. Energy is dimensionless after boundary normalization; compare energies within the same boundary and resolution. See <a href="https://www2.eecs.berkeley.edu/Pubs/TechRpts/1993/5219.html" style="color:inherit">Moreton's thesis</a>.</p></details>
+<section class="panel"><canvas id="view" aria-label="Orbitable surface comparison"></canvas><div class="metrics"><div class="metric"><span>Geometry</span><strong id="counts"></strong></div><div class="metric"><span>Evaluation</span><strong id="timing"></strong></div><div class="metric"><span>Analytic vertex error (parent / children)</span><strong id="reference"></strong></div><div class="metric"><span>BG vs CAD reference (sampled)</span><strong id="caderror">—</strong></div><div class="metric"><span>Solver energy / area</span><strong id="energy">—</strong></div><div class="metric"><span>Cut curve interpolation error</span><strong id="cuterror">—</strong></div><div class="metric"><span>Sampled split / segment deviation</span><strong id="error"></strong></div></div></section>
+<details open><summary>Algorithm notes</summary><p id="info"></p><p>Point-only curves: two points form a line; longer lists interpolate through the points with blended local circular arcs. Three non-collinear points form an exact circular arc (sampled for display). Weights and degrees are not stored. All coordinates are in unitless model space.</p><p>Split follows a diameter of the surface parameter disk, not a general plane intersection. Continuous evaluators are sampled directly; discrete solvers use their piecewise-linear solver surface. Point-only cut curves refine to a sampled tolerance (up to 1025 points) or report the sampling cap; children are independently rebuilt. Implicit coefficients are temporary and are never copied to children. Original line and circular-arc fragments retain their geometry. Deviation is sampled, bidirectional point-to-triangle distance, including tessellation and curve-resampling error. Concave disks may fold. All BG algorithms use the same boundary-only procedure for every preset. Shape names select input boundaries and independent reference geometry only. The CAD reference toggle shows the original reference, not a CAD split of the children: exact rational quadratic tensor-product sphere/cylinder, four-sided Coons (EdgeSrf-like), planar trimmed polygon or thin-plate patch interpolation (not Rhino Patch). Reference geometry never feeds BG. The three quadric extensions share exact implicit-quadric reconstruction when the fit is unique and compatible. Otherwise they infer a quadratic graph in a boundary-derived plane: global regularized least squares, local distance-weighted MLS, or full MVS initialized from the global guide. The guide displacement is cancelled on the sampled rim by a harmonic Fourier extension. Graph fitting may be unsuitable for strongly folded boundaries, and neither local nor global fits guarantee subdivision invariance. No coefficients are stored in BG data. The skeletal approach uses projected chordal-axis triangulation, local curvature-derived circular transverse chords and triangular transfinite interpolation; ambiguous projection falls back to the parameter disk. Preview and deviation use a quasi-uniform Delaunay triangulation of the parameter disk; the original radial solver grid is retained for harmonic/bending evaluation and for extracting the split path. Uniformity in 3D is not guaranteed. Adaptive implicit fits degrees 1–4 from independent dense boundary sampling, with a residual and eigenvalue-gap gate; Plateau is the fallback. Regularised quartic uses a high-degree penalty and a harmonic boundary correction. Area minimisation is discrete and not guaranteed globally optimal. The two MVS options directly optimize curvature variation, not a graph-Laplacian proxy. They use a Fourier-interpolated sampled boundary, 15 interior polynomial displacement modes in a fixed boundary-normal direction, midpoint quadrature and finite-difference L-BFGS. The sampled boundary vertices are held fixed; between them the continuous boundary is approximated. This restricted numerical search is not the original spline-based implementation, does not guarantee global minima or exact primitive reproduction, and can struggle at corners or non-graph-like boundaries. Energy is dimensionless after boundary normalization; compare energies within the same boundary and resolution. See <a href="https://www2.eecs.berkeley.edu/Pubs/TechRpts/1993/5219.html" style="color:inherit">Moreton's thesis</a>.</p></details>
 <details><summary>Canonical boundary data</summary><pre id="data"></pre></details><footer>Drag to orbit · scroll, pinch or use Zoom · surface meshes are derived, not saved.</footer></main>
 <script>function mvsSolver(K,boundary,mode="mvs",quality=1,guide=null){
  // Smooth disk parameterization: Fourier interpolation of the fixed sampled boundary
@@ -329,6 +329,78 @@ function quadraticGuide(boundary){
  const residual=Math.max(...points.map(p=>Math.abs(dot(p,normal)-height(p))));
  return {point,jet,normal,residual};
 }
+// Continuous harmonic disk extension of the sampled rim.
+function fourierDisk(points){
+ const n=points.length,coeff=[];
+ for(let k=0;k<=n/2;k++){let a=[0,0,0],b=[0,0,0];for(let j=0;j<n;j++){const t=2*Math.PI*k*j/n;a=add(a,mul(points[j],Math.cos(t)));b=add(b,mul(points[j],Math.sin(t)));}const w=(k===0||2*k===n?1:2)/n;coeff.push([mul(a,w),mul(b,w)]);}
+ return (x,y)=>{let p=[0,0,0],re=1,im=0;for(const [a,b] of coeff){p=add(p,add(mul(a,re),mul(b,im)));[re,im]=[re*x-im*y,re*y+im*x];}return p;};
+}
+// Symmetric eigensolver. Scaled monomials give a rotation-invariant
+// coefficient norm within each homogeneous degree.
+function eigenSymmetric(A){
+ const n=A.length,V=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)));
+ for(let sweep=0;sweep<80;sweep++){
+  let max=0;
+  for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){
+   const b=A[p][q];max=Math.max(max,Math.abs(b));if(Math.abs(b)<1e-15)continue;
+   const theta=.5*Math.atan2(2*b,A[q][q]-A[p][p]),c=Math.cos(theta),s=Math.sin(theta),ap=A[p][p],aq=A[q][q];
+   for(let i=0;i<n;i++)if(i!==p&&i!==q){const x=A[i][p],y=A[i][q];A[i][p]=A[p][i]=c*x-s*y;A[i][q]=A[q][i]=s*x+c*y;}
+   A[p][p]=c*c*ap-2*s*c*b+s*s*aq;A[q][q]=s*s*ap+2*s*c*b+c*c*aq;A[p][q]=A[q][p]=0;
+   for(let i=0;i<n;i++){const x=V[i][p],y=V[i][q];V[i][p]=c*x-s*y;V[i][q]=s*x+c*y;}
+  }
+  if(max<1e-13)break;
+ }
+ const order=Array.from({length:n},(_,i)=>i).sort((i,j)=>A[i][i]-A[j][j]);
+ return {values:order.map(i=>A[i][i]),vector:V.map(r=>r[order[0]])};
+}
+function polynomialFit(points,degree,lambda=0,validation=points){
+ const origin=avg(points),scale=Math.max(...points.map(p=>dist(p,origin)))||1,ps=points.map(p=>mul(sub(p,origin),1/scale)),basis=[];
+ const fact=n=>n<2?1:n*fact(n-1);
+ for(let k=0;k<=degree;k++)for(let i=0;i<=k;i++)for(let j=0;j<=k-i;j++){const l=k-i-j;basis.push({exp:[i,j,l],weight:Math.sqrt(fact(k)/(fact(i)*fact(j)*fact(l))),degree:k});}
+ const n=basis.length,feature=(p,axis=-1)=>basis.map(({exp,weight})=>{if(axis>=0&&!exp[axis])return 0;let v=weight*(axis<0?1:exp[axis]);for(let i=0;i<3;i++)v*=p[i]**(exp[i]-(i===axis?1:0));return v;});
+ const A=Array.from({length:n},()=>Array(n).fill(0));
+ for(const p of ps){const row=feature(p);for(let i=0;i<n;i++)for(let j=0;j<n;j++)A[i][j]+=row[i]*row[j]/ps.length;}
+ // Penalize higher-degree terms, especially the cubic/quartic nullspace.
+ for(let i=0;i<n;i++)A[i][i]+=lambda*Math.max(0,basis[i].degree-2)**2;
+ const {values,vector:c}=eigenSymmetric(A),top=Math.max(1e-12,values.at(-1)),unique=values[1]>Math.max(1e-10,top*1e-8,Math.max(0,values[0])*20);
+ const evalF=p=>dot(feature(p),c),gradient=p=>[0,1,2].map(i=>dot(feature(p,i),c));
+ const error=Math.max(...validation.map(p=>mul(sub(p,origin),1/scale)).map(p=>Math.abs(evalF(p))/Math.max(1e-12,len(gradient(p)))));
+ function project(p){
+  let x=mul(sub(p,origin),1/scale);
+  for(let k=0;k<40;k++){const F=evalF(x),g=gradient(x),gg=dot(g,g);if(gg<1e-16)return null;if(Math.abs(F)/Math.sqrt(gg)<1e-11)return add(origin,mul(x,scale));
+   let step=mul(g,F/gg);if(len(step)>.35)step=mul(unit(step),.35);
+   let accepted=false;for(let j=0;j<12;j++){const q=sub(x,step);if(Math.abs(evalF(q))<Math.abs(F)){x=q;accepted=true;break;}step=mul(step,.5);}if(!accepted)return null;
+  }
+  return null;
+ }
+ return {degree,error,unique,project,accepted:unique&&error<1e-5};
+}
+function implicitEvaluator(fit,boundary,correct){
+ const seed=fourierDisk(boundary),rim=boundary.map(p=>fit.project(p));
+ if(rim.some(p=>!p))return null;
+ const shift=fourierDisk(boundary.map((p,i)=>sub(p,rim[i])));
+ return (x,y)=>{const p=fit.project(seed(x,y));if(!p)return null;return correct?add(p,shift(x,y)):p;};
+}
+// Minimize actual triangulated area with analytic gradients and a
+// backtracking line search. Boundary vertices never move.
+function plateauRelax(v,faces,free,iterations){
+ let x=v.map(p=>p.slice()),initial;
+ const characteristic=Math.max(...x.map(p=>dist(p,x[0])))||1;
+ function energy(p,gradient=false){
+  let total=0;const g=gradient?p.map(()=>[0,0,0]):null;
+  for(const [i,j,k] of faces){const a=p[i],b=p[j],c=p[k],N=cross(sub(b,a),sub(c,a)),l=len(N);total+=l*.5;if(g&&l>1e-14){const n=mul(N,.5/l);if(i<free)g[i]=add(g[i],cross(sub(b,c),n));if(j<free)g[j]=add(g[j],cross(sub(c,a),n));if(k<free)g[k]=add(g[k],cross(sub(a,b),n));}}
+  return {total,g};
+ }
+ initial=energy(x).total;let current=initial,it=0,status="iteration limit",step=.2;
+ for(;it<iterations;it++){
+  const {g}=energy(x,true),norm=g.slice(0,free).reduce((s,p)=>s+dot(p,p),0);if(norm<1e-16*characteristic**2){status="gradient tolerance";break;}
+  let candidate,value,alpha=Math.min(2,step*1.25),ok=false;
+  for(let j=0;j<25;j++){candidate=x.map((p,i)=>i<free?sub(p,mul(g[i],alpha)):p);value=energy(candidate).total;if(value<=current-1e-4*alpha*norm){ok=true;break;}alpha*=.5;}
+  if(!ok){status="line search stalled";break;}
+  const delta=current-value;x=candidate;current=value;step=alpha;if(delta<1e-10*Math.max(1,initial)){status="area tolerance";it++;break;}
+ }
+ return {v:x,areaStats:{initial,final:current,iterations:it,status}};
+}
 function mesh(edges,method,n=48,rings=9){
  const sampled=sample(edges,n),boundary=sampled.points,center=avg(boundary),vertices=[center],faces=[],idx=(r,i)=>1+(r-1)*n+(i+n)%n;
  for(let r=1;r<=rings;r++)for(let i=0;i<n;i++)vertices.push(mix(center,boundary[i],r/rings));
@@ -344,12 +416,41 @@ function mesh(edges,method,n=48,rings=9){
   // Gradient of sum of squared uniform graph Laplacians. Not exact MVS.
   for(let k=0;k<180;k++){const L=v.map((_,i)=>lap(v,i));v=v.map((p,i)=>{if(i>=free)return p;let g=mul(L[i],-1);for(const j of neighbors[i])g=add(g,mul(L[j],1/neighbors[j].length));return sub(p,mul(g,.16));});}
  }
- let stats=null,solver=null,skeleton=null,skeletonDescription=null,quadric=null;
+ let stats=null,solver=null,skeleton=null,skeletonDescription=null,quadric=null,algebraic=null,areaStats=null;
  const uniform=diskTriangulation(n);
+ const adaptive=method==="adaptive",regular=method==="quartic";
+ if(adaptive||regular){
+  // Independent fit sampling; display resolution must not determine model rank.
+  const dense=sample(edges,Math.max(128,n)).points,validation=[...sample(edges,257).points,...edges.flatMap(e=>[e[0],e.at(-1)])];
+  if(adaptive){
+   for(let degree=1;degree<=4;degree++){
+    const fit=polynomialFit(dense,degree,0,validation);
+    if(!fit.accepted)continue;
+    const point=implicitEvaluator(fit,boundary,false);
+    if(!point)continue;
+    const radial=v.map((p,i)=>{if(i>=free)return p;if(i===0)return point(0,0);const r=1+Math.floor((i-1)/n),t=2*Math.PI*((i-1)%n)/n;return point(r/rings*Math.cos(t),r/rings*Math.sin(t));}),display=uniform.p.map((p,i)=>i<n?boundary[i]:point(...p));
+    if([...radial,...display].some(p=>!p||p.some(x=>!Number.isFinite(x))))continue;
+    algebraic={degree,error:fit.error,mode:"exact implicit",unique:fit.unique};
+    return {v:display,faces:uniform.faces,radialV:radial,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric,algebraic,evaluate:point};
+   }
+   algebraic={mode:"Plateau fallback"};
+  }else{
+   const fit=polynomialFit(dense,4,1e-5,validation),point=implicitEvaluator(fit,boundary,true);
+   if(point){
+    const radial=v.map((p,i)=>{if(i>=free)return p;if(i===0)return point(0,0);const r=1+Math.floor((i-1)/n),t=2*Math.PI*((i-1)%n)/n;return point(r/rings*Math.cos(t),r/rings*Math.sin(t));}),display=uniform.p.map((p,i)=>i<n?boundary[i]:point(...p));
+    if([...radial,...display].every(p=>p&&p.every(Number.isFinite))){
+     algebraic={degree:4,error:fit.error,mode:"regularised implicit + rim correction"};
+     return {v:display,faces:uniform.faces,radialV:radial,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric,algebraic,evaluate:point};
+    }
+   }
+   algebraic={mode:"Plateau fallback (projection failed)"};
+  }
+ }
+ if(method==="plateau"||adaptive||regular){const r=plateauRelax(v,faces,free,n<=24?300:n>=72?1000:600);v=r.v;areaStats=r.areaStats;}
  const extended=['quadric-global','quadric-local','quadric-mvs'].includes(method);
  if(method==='quadric'||extended){
   const fit=quadricFit(boundary);quadric={accepted:fit.accepted,error:fit.error,reason:fit.reason||''};
-  if(fit.accepted){const radial=v.map((p,i)=>i<free?fit.project(p):p),display=uniform.p.map((p,i)=>i<n?boundary[i]:fit.project(radialPoint(p,v,n,rings,idx)));if([...radial,...display].some(p=>!p||p.some(x=>!Number.isFinite(x)))){quadric.accepted=false;quadric.reason='projection failed';}else return {v:display,faces:uniform.faces,radialV:radial,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric};}
+  if(fit.accepted){const radial=v.map((p,i)=>i<free?fit.project(p):p),display=uniform.p.map((p,i)=>i<n?boundary[i]:fit.project(radialPoint(p,v,n,rings,idx)));if([...radial,...display].some(p=>!p||p.some(x=>!Number.isFinite(x)))){quadric.accepted=false;quadric.reason='projection failed';}else return {v:display,faces:uniform.faces,radialV:radial,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric,evaluate:(x,y)=>fit.project(radialPoint([x,y],v,n,rings,idx))};}
  }
  if(extended){
   const guide=quadraticGuide(boundary);
@@ -365,7 +466,7 @@ function mesh(edges,method,n=48,rings=9){
  }
  const radialV=v;
  const display=uniform.p.map((p,i)=>i<n?boundary[i]:solver?solver.point(p[0],p[1]):radialPoint(p,radialV,n,rings,idx));
- return {v:display,faces:uniform.faces,radialV,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric};
+ return {v:display,faces:uniform.faces,radialV,boundary,n,rings,idx,edges,locations:sampled.locations,stats,skeleton,skeletonDescription,quadric,algebraic,areaStats,evaluate:solver?solver.point:(x,y)=>radialPoint([x,y],radialV,n,rings,idx)};
 }
 const arc3=(a,b)=>[a,unit(add(a,b)),b], line=(a,b)=>[a,b],loop=p=>p.map((a,i)=>line(a,p[(i+1)%p.length]));
 function shape(name){
@@ -380,7 +481,20 @@ function shape(name){
  return [[[-1,-.4,0],[-.9,-1,.25],[0,-.85,.45]],[[0,-.85,.45],[.9,-.75,0],[1,.1,.7]],[[1,.1,.7],[.55,.65,1],[0,.9,.25]],[[0,.9,.25],[-.8,.8,-.3],[-1,-.4,0]]];
 }
 function split(m,angle){const {n,rings,idx,radialV:v,edges,locations}=m;let a=Math.floor(angle*n)%n,b=(a+n/2)%n;
- const cut=[];for(let r=rings;r>=1;r--)cut.push(v[idx(r,a)]);cut.push(v[0]);for(let r=1;r<=rings;r++)cut.push(v[idx(r,b)]);
+ // Sample the evaluator rather than interpolating the display triangles.
+ const ca=2*Math.PI*a/n,axis=[Math.cos(ca),Math.sin(ca)],start=m.boundary[a],end=m.boundary[b],scale=Math.max(...m.boundary.map(p=>dist(p,avg(m.boundary))))||1;
+ const at=t=>{if(t===0)return start;if(t===1)return end;const r=1-2*t,p=m.evaluate(r*axis[0],r*axis[1]);if(!p||p.some(x=>!Number.isFinite(x)))throw Error("Cut evaluation failed");return p;};
+ // Use the same point-only curve evaluator for error control. If a line
+ // or three-point circular arc suffices it is preferred; otherwise refine.
+ let cut=[at(0),at(1)],residual=Infinity;
+ for(const count of [2,3,9,17,33,65,129,257,513,1025]){
+  cut=Array.from({length:count},(_,i)=>at(i/(count-1)));
+  residual=0;for(let i=0;i<count-1;i++)for(const q of [.25,.5,.75]){
+   const t=(i+q)/(count-1),p=at(t),c=curve(cut,t);
+   residual=Math.max(residual,dist(p,c));}
+  if(residual<=2e-6*scale)break;
+ }
+ m.cutInfo={points:cut.length,error:residual,tolerance:2e-6*scale,met:residual<=2e-6*scale};
  function fragment(e,lo,hi){if(hi-lo<1e-10)return null;if(lo<1e-10&&hi>1-1e-10)return e;if(e.length===2)return [curve(e,lo),curve(e,hi)];const count=e.length===3?3:Math.max(3,Math.ceil((hi-lo)*(e.length-1))*3+1);return Array.from({length:count},(_,k)=>curve(e,lo+(hi-lo)*k/(count-1)));}
  function side(from,to){let start=locations[from],end=locations[to],out=[],k=start.edge,lo=start.t;for(let i=0;i<=edges.length;i++){let last=k===end.edge&&(i>0||end.t>=lo),hi=last?end.t:1,p=fragment(edges[k],lo,hi);if(p)out.push(p);if(last)break;k=(k+1)%edges.length;lo=0;}return out;}
  return [[...side(a,b),[...cut].reverse()],[...side(b,a),cut]];
@@ -392,7 +506,7 @@ return {curve,shape,mesh,split,segment,deviation,dist,sub,add,mul,dot,cross,unit
 }
 (function ui(){
 const K=kernel(),$=id=>document.getElementById(id),canvas=$("view"),ctx=canvas.getContext("2d");let yaw=-.72,pitch=.45,zoom=1,original,benchmark,children=[],segmented,scale=1,center=[0,0,0],timer,frame=0;const pointers=new Map();
-const descriptions={"quadric-global":"Recover an exact implicit quadric where possible. Otherwise fit a regularized quadratic height field in a boundary-derived frame, and add its curvature to a smooth Fourier disk while cancelling the displacement along the boundary.","quadric-local":"Same exact-quadric stage, then use distance-weighted local quadratic height fits (moving least squares) with a global curvature prior and harmonic boundary correction.","quadric-mvs":"Same exact-quadric stage, then use the corrected global quadratic surface as the initial patch for full curvature-variation optimization. The search still uses 15 normal displacement modes.",quadric:"General implicit quadric reconstruction: infer a quadratic zero set from boundary samples and project a harmonic fill onto it. No shape recognition; ambiguous or incompatible boundaries fall back to harmonic interpolation.",skeletal:"Chordal-axis construction: triangulate a projected boundary, derive internal chords and their branching axis, lift chords using local boundary curvature, then evaluate triangular transfinite patches. No shape-specific branches. Continuity between internal patches is positional, not guaranteed tangent-continuous.",mvs:"Original Moreton–Séquin objective: integrated squared principal curvature derivatives along their respective principal directions. Nonlinear L-BFGS optimisation of a smooth disk patch with fixed sampled boundary.",mvsfull:"Cross-derivative-inclusive MVS variant: integrated squared norm of the covariant derivative of the second fundamental form. It also penalizes mixed curvature derivatives and is orientation-independent at umbilics.",harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy. Compare the two MVS algorithms for direct curvature-variation minimisation."};
+const descriptions={adaptive:"Lowest compatible and uniquely supported polynomial degree (1–4), otherwise discrete area minimisation. No preset-specific geometry.",plateau:"Minimises the actual area of the triangulated disk with fixed rim and backtracking gradient descent. A discrete Plateau approximation.",quartic:"Degree-four implicit fit with degree-dependent coefficient penalty and continuous harmonic rim correction. Approximate experimental evaluator, not an exact quartic boundary fit.","quadric-global":"Recover an exact implicit quadric where possible. Otherwise fit a regularized quadratic height field in a boundary-derived frame, and add its curvature to a smooth Fourier disk while cancelling the displacement along the boundary.","quadric-local":"Same exact-quadric stage, then use distance-weighted local quadratic height fits (moving least squares) with a global curvature prior and harmonic boundary correction.","quadric-mvs":"Same exact-quadric stage, then use the corrected global quadratic surface as the initial patch for full curvature-variation optimization. The search still uses 15 normal displacement modes.",quadric:"General implicit quadric reconstruction: infer a quadratic zero set from boundary samples and project a harmonic fill onto it. No shape recognition; ambiguous or incompatible boundaries fall back to harmonic interpolation.",skeletal:"Chordal-axis construction: triangulate a projected boundary, derive internal chords and their branching axis, lift chords using local boundary curvature, then evaluate triangular transfinite patches. No shape-specific branches. Continuity between internal patches is positional, not guaranteed tangent-continuous.",mvs:"Original Moreton–Séquin objective: integrated squared principal curvature derivatives along their respective principal directions. Nonlinear L-BFGS optimisation of a smooth disk patch with fixed sampled boundary.",mvsfull:"Cross-derivative-inclusive MVS variant: integrated squared norm of the covariant derivative of the second fundamental form. It also penalizes mixed curvature derivatives and is orientation-independent at umbilics.",harmonic:"Discrete Dirichlet energy: interior vertices relax to their neighbours. Boundary fixed; not an exact continuous surface.",bending:"Squared graph-Laplacian energy: a bending/fairness proxy. Compare the two MVS algorithms for direct curvature-variation minimisation."};
 let worker=null,workerUrl=null,requestId=0;
 function computeTask(){
  const K=kernel();
@@ -402,7 +516,7 @@ function computeTask(){
    const original=K.mesh(edges,method,n,ring);let children=[],segmented=null;
    if(op==="Split"){const loops=K.split(original,cut);children=loops.map((e,i)=>{self.postMessage({id,progress:"Optimising child "+(i+1)+" / 2…"});return K.mesh(e,method,n,ring);});}
    if(op==="Segment edges"){self.postMessage({id,progress:"Rebuilding segmented boundary…"});segmented=K.mesh(K.segment(edges),method,n,ring);}
-   const elapsed=performance.now()-start,benchmark=K.referenceMesh(name,edges,n), target=children.length?children:segmented?[segmented]:[],serial=m=>{const {idx,radialV,...rest}=m;return rest;};
+   const elapsed=performance.now()-start,benchmark=K.referenceMesh(name,edges,n), target=children.length?children:segmented?[segmented]:[],serial=m=>{const {idx,radialV,evaluate,...rest}=m;return rest;};
    self.postMessage({id,original:serial(original),children:children.map(serial),segmented:segmented?serial(segmented):null,benchmark,elapsed,edges});
    const ca=K.deviation([original],[benchmark]),cb=K.deviation([benchmark],[original]);self.postMessage({id,cadDeviation:{max:Math.max(ca.max,cb.max),rms:Math.sqrt((ca.rms*ca.rms+cb.rms*cb.rms)/2)}});
    if(target.length){const a=K.deviation([original],target),b=K.deviation(target,[original]);self.postMessage({id,deviation:{max:Math.max(a.max,b.max),rms:Math.sqrt((a.rms*a.rms+b.rms*b.rms)/2)}});}
@@ -411,7 +525,7 @@ function computeTask(){
 }
 function rebuild(){
  const name=$("shape").value,method=$("method").value,n=+$("resolution").value,op=$("operation").value,cut=+$("cut").value,id=++requestId;
- $("cut").disabled=op!=="Split";$("timing").textContent="Evaluating…";$("energy").textContent="—";$("caderror").textContent="—";$("error").textContent="—";$("reference").textContent="—";$("info").textContent=descriptions[method];$("counts").textContent="—";
+ $("cut").disabled=op!=="Split";$("timing").textContent="Evaluating…";$("energy").textContent="—";$("caderror").textContent="—";$("cuterror").textContent="—";$("error").textContent="—";$("reference").textContent="—";$("info").textContent=descriptions[method];$("counts").textContent="—";
  if(worker)worker.terminate();
  if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([mvsSolver.toString(),"\n",kernel.toString(),"\n(",computeTask.toString(),")();"],{type:"text/javascript"}));
  worker=new Worker(workerUrl);
@@ -424,12 +538,16 @@ function rebuild(){
   if(r.deviation){$("error").textContent=r.deviation.max.toExponential(3)+" max · "+r.deviation.rms.toExponential(3)+" RMS";return;}
   original=r.original;benchmark=r.benchmark;children=r.children;segmented=r.segmented;center=K.avg(original.boundary);scale=Math.max(...original.v.map(p=>K.dist(p,center)))||1;draw();
   $("info").textContent=descriptions[method];const stat=m=>m.stats?m.stats.initial.toExponential(2)+" → "+m.stats.final.toExponential(2)+" · "+m.stats.iterations+" iter":"—";
-  $("energy").textContent=stat(original);if(original.quadric){const q=original.quadric;$("info").textContent+=" "+(q.accepted?"Exact quadric accepted; normalized residual "+q.error.toExponential(2):q.extension?"Quadratic extension; global guide residual "+q.guideResidual.toExponential(2)+" ("+q.reason+")":"Harmonic fallback: "+q.reason)+".";const target=children.length?children:segmented?[segmented]:[];target.forEach((m,i)=>{$("info").textContent+=" Rebuild "+(i+1)+": "+(m.quadric?.accepted?"exact quadric accepted":m.quadric?.extension?"quadratic extension":"harmonic fallback")+".";});}$("caderror").textContent="Measuring…";if(original.skeletonDescription)$("info").textContent+=" "+original.skeletonDescription+".";
+  $("energy").textContent=original.areaStats?original.areaStats.initial.toExponential(3)+" → "+original.areaStats.final.toExponential(3)+" area · "+original.areaStats.iterations+" iter":stat(original);
+  const alg=m=>m.algebraic?(m.algebraic.mode+(m.algebraic.degree?" · degree "+m.algebraic.degree+" · residual "+m.algebraic.error.toExponential(2):"")):"";
+  if(original.algebraic){$("info").textContent+=" "+alg(original)+".";children.forEach((m,i)=>{$("info").textContent+=" Child "+(i+1)+": "+alg(m)+".";});}
+  if(original.cutInfo){const c=original.cutInfo;$("cuterror").textContent=c.error.toExponential(2)+" · "+c.points+" pts"+(c.met?"":" · cap");}
+  if(original.quadric){const q=original.quadric;$("info").textContent+=" "+(q.accepted?"Exact quadric accepted; normalized residual "+q.error.toExponential(2):q.extension?"Quadratic extension; global guide residual "+q.guideResidual.toExponential(2)+" ("+q.reason+")":"Harmonic fallback: "+q.reason)+".";const target=children.length?children:segmented?[segmented]:[];target.forEach((m,i)=>{$("info").textContent+=" Rebuild "+(i+1)+": "+(m.quadric?.accepted?"exact quadric accepted":m.quadric?.extension?"quadratic extension":"harmonic fallback")+".";});}$("caderror").textContent="Measuring…";if(original.skeletonDescription)$("info").textContent+=" "+original.skeletonDescription+".";
   if(original.stats){$("info").textContent+=" Solver: "+original.stats.status+"; "+original.stats.quadrature+" quadrature samples.";const target=children.length?children:segmented?[segmented]:[];target.forEach((m,i)=>{$("info").textContent+=" Rebuild "+(i+1)+": "+stat(m)+(m.stats?" ("+m.stats.status+")":" (exact quadric or no optimization)")+".";});}
   $("counts").textContent=r.edges.length+" edges · "+original.faces.length+" derived triangles";$("timing").textContent=r.elapsed.toFixed(1)+" ms evaluation";
   $("error").textContent=children.length||segmented?"Measuring…":"—";
-  if(["Sphere octant","Cylinder","Plane","Concave"].includes(name)){const err=p=>name==="Sphere octant"?Math.abs(K.len(p)-1):name==="Cylinder"?Math.abs(Math.hypot(p[0],p[1])-1):Math.abs(p[2]);$("reference").textContent=Math.max(...original.v.map(err)).toExponential(3);}
-  $("data").textContent=JSON.stringify({edges:r.edges,faces:[r.edges.map((_,i)=>i)]},null,2);
+  if(["Sphere octant","Cylinder","Plane","Concave"].includes(name)){const err=p=>name==="Sphere octant"?Math.abs(K.len(p)-1):name==="Cylinder"?Math.abs(Math.hypot(p[0],p[1])-1):Math.abs(p[2]);const parentError=Math.max(...original.v.map(err)),rebuilt=children.length?children:segmented?[segmented]:[];$("reference").textContent=parentError.toExponential(3)+(rebuilt.length?" / "+Math.max(...rebuilt.flatMap(m=>m.v.map(err))).toExponential(3):"");}
+  $("data").textContent=JSON.stringify({edges:r.edges,faces:[r.edges.map((_,i)=>i)],...(children.length?{children:children.map(m=>({edges:m.edges,faces:[m.edges.map((_,i)=>i)]}))}:{})},null,2);
  };
  worker.postMessage({id,name,method,n,op,cut});
 }
