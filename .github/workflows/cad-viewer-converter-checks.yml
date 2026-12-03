@@ -44,6 +44,34 @@ jobs:
           logger=ifcopenshell.validate.json_logger()
           ifcopenshell.validate.validate(f,logger)
           assert not logger.statements, logger.statements
+          for name, cls, faces in [('test-native.ifc','IfcFacetedBrep',6),('test-polygon.ifc','IfcPolygonalFaceSet',6)]:
+              model=ifcopenshell.open(name)
+              item=model.by_type(cls)[0]
+              assert len(item.Outer.CfsFaces if cls=='IfcFacetedBrep' else item.Faces)==faces
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, log.statements
+              import ifcopenshell.geom
+              shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(), model.by_type('IfcBuildingElementProxy')[0])
+              assert len(shape.geometry.verts)>0
+          for name, closed in [('test-curved.ifc',False),('test-cylinder.ifc',True)]:
+              model=ifcopenshell.open(name)
+              assert len(model.by_type('IfcAdvancedFace'))>0
+              assert bool(model.by_type('IfcAdvancedBrep'))==closed
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, log.statements
+              import ifcopenshell.geom
+              shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),model.by_type('IfcBuildingElementProxy')[0])
+              assert len(shape.geometry.verts)>0, name
+              import ifcopenshell.util.shape
+              if closed:
+                  volume=ifcopenshell.util.shape.get_volume(shape.geometry)
+                  assert abs(volume-0.7853981633974483)<0.02, (name,volume)
+              else:
+                  verts=shape.geometry.verts
+                  extents=[max(verts[i::3])-min(verts[i::3]) for i in range(3)]
+                  assert all(abs(a-b)<0.01 for a,b in zip(extents,[1.0,0.5,0.15])), (name,extents)
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {chromium} from "playwright";
 import initRhino from "rhino3dm";
+import initRhinoBeta from "rhino3dm-beta";
 import {makeRhinoDemo} from "../rhino.js";
 test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {timeout:180000}, async()=>{
  const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4181","--strictPort"],{stdio:"ignore"});
@@ -40,9 +41,16 @@ test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {ti
   await page.locator(".tree-row .name[title=\"triangle.usda\"]").click();await page.keyboard.press("Delete");assert.match(await page.locator("#stats").innerText(),/2 files · 2 meshes/);
   const rhino=await initRhino();await page.locator('#file').setInputFiles({name:"rhino-test.3dm",mimeType:"application/octet-stream",buffer:Buffer.from(makeRhinoDemo(rhino))});
   await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("1 file(s) loaded"));
-  await page.locator(".tree-row .name[title='rhino-test.3dm']").click();assert.match(await page.locator("#details").innerText(),/Export IFC 4.3/);
-  const downloaded=page.waitForEvent("download");await page.getByRole("button",{name:"Export IFC 4.3",exact:true}).click();assert.equal((await downloaded).suggestedFilename(),"rhino-test.ifc");
-  await page.locator(".tree-row .name[title='Mesh box']").click();assert.match(await page.locator("#details").innerText(),/P-001/);
+  await page.locator(".tree-row .name[title='rhino-test.3dm']").click();assert.match(await page.locator("#details").innerText(),/Export IFC · Native geometry/);
+  const downloaded=page.waitForEvent("download");await page.getByRole("button",{name:"Export IFC · Native geometry",exact:true}).click();const ifcFile=await downloaded;assert.equal(ifcFile.suggestedFilename(),"rhino-test.ifc");await page.locator("#file").setInputFiles({name:"roundtrip.ifc",mimeType:"application/step",buffer:await (await import("node:fs/promises")).readFile(await ifcFile.path())});await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("1 file(s) loaded"));await page.locator(".tree-row .name[title='roundtrip.ifc']").click();assert.match(await page.locator("#details").innerText(),/IFC4X3_ADD2/);
+  await page.locator(".tree-row .name[title='Mesh box']").last().click();await page.waitForFunction(()=>document.querySelector("#details").innerText.includes("P-001"));assert.match(await page.locator("#details").innerText(),/PolygonalFaceSet/i);await page.locator(".tree-row .name[title='Mesh box']").first().click();assert.match(await page.locator("#details").innerText(),/P-001/);
+  const beta=await initRhinoBeta(),curvedDoc=new beta.File3dm(),surface=beta.NurbsSurface.create(3,false,3,2,3,2);curvedDoc.settings.modelUnitSystem=beta.UnitSystem.Millimeters;
+  [0,0,1,1].forEach((v,i)=>surface.knotsU.set(i,v));[0,1].forEach((v,i)=>surface.knotsV.set(i,v));for(let u=0;u<3;u++)for(let v=0;v<2;v++)surface.points.setPoint(u,v,{X:u*500,Y:v*500,Z:u===1?300:0});
+  const curved=beta.Brep.createFromSurface(surface),attrs=new beta.ObjectAttributes();attrs.name="Curved patch";attrs.setUserString("panelId","C-001");curvedDoc.objects.addBrep(curved,attrs);const options=new beta.File3dmWriteOptions();options.version=8;const curvedBytes=curvedDoc.toByteArray(options);
+  await page.locator("#file").setInputFiles({name:"curved.3dm",mimeType:"application/octet-stream",buffer:Buffer.from(curvedBytes)});await page.locator(".tree-row .name[title='curved.3dm']").click();
+  const curvedDownload=page.waitForEvent("download",{timeout:65000});await page.getByRole("button",{name:"Export IFC · Native geometry",exact:true}).click();const curvedIFC=await curvedDownload,curvedData=await (await import("node:fs/promises")).readFile(await curvedIFC.path());assert.match(curvedData.toString(),/IFCBSPLINESURFACEWITHKNOTS/);assert.doesNotMatch(curvedData.toString(),/IFCTRIANGULATEDFACESET/);
+  await page.locator("#file").setInputFiles({name:"curved.ifc",mimeType:"application/step",buffer:curvedData});await page.locator(".tree-row .name[title='curved.ifc']").click();assert.match(await page.locator("#details").innerText(),/IFC4X3_ADD2/);
+  curvedDoc.delete();surface.delete();curved.delete();attrs.delete();options.delete();
   const maya=['upAxis -ax z;','createNode transform -n "square";','createNode mesh -n "squareShape" -p "square";','setAttr -s 4 ".vt[0:3]" -type "float3" 0 0 0 1 0 0 1 1 0 0 1 0;','setAttr -s 4 ".ed[0:3]" 0 1 1 1 2 1 2 3 1 3 0 1;','setAttr ".fc[0]" -type "polyFaces" f 4 0 1 2 3;'].join("\n");
   await page.locator('#file').setInputFiles({name:"square.ma",mimeType:"text/plain",buffer:Buffer.from(maya)});
   await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("1 file(s) loaded"));
