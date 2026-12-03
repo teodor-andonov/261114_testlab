@@ -90,10 +90,10 @@ function lines(m){const E=new Map();for(const f of m.faces)for(let i=0;i<f.lengt
 function evaluate(id,level=4,armA=1,armB=1,angle=90,stretch=1,custom=null){
  level=Math.max(0,Math.min(5,Math.round(level)));
  if(id==="corner"||id==="square"){
-  const rad=angle*Math.PI/180,p=id==="corner"?[[0,-armA,0],[0,0,0],[armB*Math.sin(rad),-armB*Math.cos(rad),0]]:[[-stretch,-1,0],[stretch,-1,0],[stretch,1,0],[-stretch,1,0]],closed=id==="square",r=polygonCurve(p,closed,level),size=scaleOf(p);
+  const rad=angle*Math.PI/180,p=custom?.curve?custom.p.map(p=>p.slice()):id==="corner"?[[0,-armA,0],[0,0,0],[armB*Math.sin(rad),-armB*Math.cos(rad),0]]:[[-stretch,-1,0],[stretch,-1,0],[stretch,1,0],[-stretch,1,0]],closed=custom?.curve?custom.closed:id==="square",r=polygonCurve(p,closed,level),size=scaleOf(p);
   let circle=null,err=null,facet=null;
   // Independent test of the symmetric circular case. Not used in construction.
-  if(!closed&&Math.abs(armA-armB)<1e-8){const a=p[0],b=p[1],c=p[2],bis=unit(add(unit(sub(a,b)),unit(sub(c,b)))),center=add(b,mul(bis,armA/Math.cos(rad/2))),radius=dist(center,a);circle={center,radius};err=100*Math.max(...r.curve.map(q=>Math.abs(dist(q,center)-radius)))/radius;facet=100*Math.max(...r.curve.slice(1).map((q,i)=>Math.abs(dist(mix(q,r.curve[i],.5),center)-radius)))/radius;}
+  if(!custom&&!closed&&Math.abs(armA-armB)<1e-8){const a=p[0],b=p[1],c=p[2],bis=unit(add(unit(sub(a,b)),unit(sub(c,b)))),center=add(b,mul(bis,armA/Math.cos(rad/2))),radius=dist(center,a);circle={center,radius};err=100*Math.max(...r.curve.map(q=>Math.abs(dist(q,center)-radius)))/radius;facet=100*Math.max(...r.curve.slice(1).map((q,i)=>Math.abs(dist(mix(q,r.curve[i],.5),center)-radius)))/radius;}
   const m={v:p.concat(r.curve),normals:p.concat(r.curve).map(()=>[0,0,1]),faces:[],loops:[]};
   return {id,curve:true,cage:p,closed,...r,model:m,vertexError:err,facetError:facet,vertices:r.curve.length,polygons:r.refined.length,weight:null,size};
  }
