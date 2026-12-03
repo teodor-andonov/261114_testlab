@@ -24,7 +24,7 @@ self.onmessage=({data:d})=>{
   const m=RS.retessellate(r.m,Math.max(30,Math.round(d.res*1.5)),r.controls),co=RS.coordinates(m),coord=RS.coordinateTests(custom?{}:c,m,co);
   models.set(key,{m,co,controls:r.controls,rays:new Map()});
   const display=x=>x?RS.displayMesh(x,d.res>=30?1:2):null;
-  const packed={m:RS.serial(m),controls:r.controls,children:r.children.map(display),extension:display(r.extension),repeated:r.repeated.map(display),joined:display(r.joined),ref:r.ref?{v:r.ref.v,faces:r.ref.faces,normals:r.ref.normals,loops:RS.sourceLoops(c,32)}:null,seam:r.seam,chart:{distances:co.distances,medial:co.medialXY.map(seg=>seg.map(p=>m.evaluate(...p))).filter(seg=>seg.every(Boolean))},tests:{...r.tests,...coord},notes:r.notes,kind:r.kind,degree:r.degree,elapsed:performance.now()-start};
+  const packed={m:RS.serial(m),controls:r.controls,childControls:r.childControls||[],children:r.children.map(display),extension:display(r.extension),repeated:r.repeated.map(display),joined:display(r.joined),ref:r.ref?{v:r.ref.v,faces:r.ref.faces,normals:r.ref.normals,loops:RS.sourceLoops(c,32)}:null,seam:r.seam,chart:{distances:co.distances,medial:co.medialXY.map(seg=>seg.map(p=>m.evaluate(...p))).filter(seg=>seg.every(Boolean))},tests:{...r.tests,...coord},notes:r.notes,kind:r.kind,degree:r.degree,elapsed:performance.now()-start};
   self.postMessage({type,id,generation,key,result:packed});
  }catch(e){self.postMessage({type,id,generation,key,error:e.message||String(e)});}
 };
