@@ -1,0 +1,281 @@
+"use strict";
+// Ribbon Surfaces v0.1.0. All geometry inputs are loops of sampled ribbons.
+// Benchmarks supply synthetic ground-truth boundary samples only; the
+// reconstruction API has no reference-surface argument.
+const RS=(()=>{
+const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),len=a=>Math.hypot(...a),dist=(a,b)=>len(sub(a,b)),unit=a=>mul(a,1/(len(a)||1)),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)),avg=a=>mul(a.reduce(add,a[0].map(()=>0)),1/a.length),clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]),key=(a,b)=>a<b?a+":"+b:b+":"+a,area=p=>p.reduce((s,a,i)=>s+a[0]*p[(i+1)%p.length][1]-a[1]*p[(i+1)%p.length][0],0)/2;
+function solve(A,b){A=A.map((r,i)=>[...r,b[i]]);const n=b.length;for(let i=0;i<n;i++){let j=i;for(let k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[j][i]))j=k;[A[i],A[j]]=[A[j],A[i]];if(Math.abs(A[i][i])<1e-10)return null;let v=A[i][i];for(let k=i;k<=n;k++)A[i][k]/=v;for(let j=0;j<n;j++)if(j!==i){v=A[j][i];for(let k=i;k<=n;k++)A[j][k]-=v*A[i][k];}}return A.map(r=>r[n]);}
+function triDist(p,a,b,c){const ab=sub(b,a),ac=sub(c,a),ap=sub(p,a),d1=dot(ab,ap),d2=dot(ac,ap);if(d1<=0&&d2<=0)return dist(p,a);const bp=sub(p,b),d3=dot(ab,bp),d4=dot(ac,bp);if(d3>=0&&d4<=d3)return dist(p,b);const vc=d1*d4-d3*d2;if(vc<=0&&d1>=0&&d3<=0)return dist(p,add(a,mul(ab,d1/(d1-d3))));const cp=sub(p,c),d5=dot(ab,cp),d6=dot(ac,cp);if(d6>=0&&d5<=d6)return dist(p,c);const vb=d5*d2-d1*d6;if(vb<=0&&d2>=0&&d6<=0)return dist(p,add(a,mul(ac,d2/(d2-d6))));const va=d3*d6-d5*d4;if(va<=0&&d4-d3>=0&&d5-d6>=0)return dist(p,mix(b,c,(d4-d3)/(d4-d3+d5-d6)));const norm=cross(ab,ac);return len(norm)<1e-12?Math.min(dist(p,a),dist(p,b),dist(p,c)):Math.abs(dot(ap,unit(norm)));}
+function distanceTree(models){
+ const triangles=[];for(const m of models)for(const f of m.faces){
+  const p=f.map(i=>m.v[i]);if(p.some(q=>!q||q.some(x=>!Number.isFinite(x))))continue;
+  const lo=[0,1,2].map(k=>Math.min(...p.map(q=>q[k]))),hi=[0,1,2].map(k=>Math.max(...p.map(q=>q[k])));
+  triangles.push({p,lo,hi,center:mul(add(lo,hi),.5)});
+ }
+ function build(t){
+  const lo=[0,1,2].map(k=>Math.min(...t.map(x=>x.lo[k]))),hi=[0,1,2].map(k=>Math.max(...t.map(x=>x.hi[k]))),span=sub(hi,lo);
+  if(t.length<=12)return {lo,hi,t};
+  const axis=span.indexOf(Math.max(...span));t.sort((a,b)=>a.center[axis]-b.center[axis]);const mid=Math.floor(t.length/2);return {lo,hi,children:[build(t.slice(0,mid)),build(t.slice(mid))]};
+ }
+ if(!triangles.length)throw Error("Empty surface mesh");
+ const root=build(triangles),lower=(p,b)=>p.reduce((s,x,i)=>s+Math.max(0,b.lo[i]-x,x-b.hi[i])**2,0);
+ const segmentDistance=(p,a,b)=>{const d=sub(b,a),l=dot(d,d),t=l?Math.max(0,Math.min(1,dot(sub(p,a),d)/l)):0;return dist(p,add(a,mul(d,t)));};
+ return p=>{let best=Infinity;function visit(node){if(lower(p,node)>=best*best)return;
+   if(node.t){for(const {p:[a,b,c]} of node.t){let d=triDist(p,a,b,c);if(!Number.isFinite(d)||len(cross(sub(b,a),sub(c,a)))<1e-14)d=Math.min(segmentDistance(p,a,b),segmentDistance(p,b,c),segmentDistance(p,c,a));best=Math.min(best,d);}return;}
+   const [a,b]=node.children;if(lower(p,a)<=lower(p,b)){visit(a);visit(b);}else{visit(b);visit(a);}
+  }visit(root);return best;};
+}
+
+function rms(a){return Math.sqrt(a.reduce((s,v)=>s+v*v,0)/Math.max(1,a.length));}
+function angle(a,b){return Math.acos(clamp(Math.abs(dot(unit(a),unit(b))),-1,1))*180/Math.PI;}
+function scaleOf(p){return Math.hypot(...p[0].map((_,i)=>Math.max(...p.map(q=>q[i]))-Math.min(...p.map(q=>q[i]))))||1;}
+function inside(p,loop){let yes=false;for(let i=0,j=loop.length-1;i<loop.length;j=i++){const a=loop[i],b=loop[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
+function segmentFoot(p,a,b){const v=sub(b,a),t=clamp(dot(sub(p,a),v)/(dot(v,v)||1)),q=mix(a,b,t);return {t,q,d:dist(p,q)};}
+function crossing(a,b,c,d){return orient(a,b,c)*orient(a,b,d)<-1e-18&&orient(c,d,a)*orient(c,d,b)<-1e-18;}
+function frameFor(loops){
+ const outer=loops[0].flatMap(e=>e.p.slice(0,-1)),origin=avg(outer),scale=scaleOf(outer),p=outer.map(q=>mul(sub(q,origin),1/scale));let n=[0,0,0];
+ for(let i=0;i<p.length;i++)n=add(n,cross(p[i],p[(i+1)%p.length]));n=unit(n);
+ if(len(n)<.5)throw Error("Boundary has no stable projected normal");
+ const normal=avg(loops[0].flatMap(e=>e.n));if(dot(n,normal)<0)n=mul(n,-1);
+ const ref=Math.abs(n[0])<.8?[1,0,0]:[0,1,0],u=unit(cross(ref,n)),v=cross(n,u);
+ return {origin,scale,u,v,n,local:p=>{const q=mul(sub(p,origin),1/scale);return [dot(q,u),dot(q,v),dot(q,n)];},world:(x,y,z)=>add(origin,mul(add(add(mul(u,x),mul(v,y)),mul(n,z)),scale)),normal:(x,y)=>unit(add(add(mul(u,-x),mul(v,-y)),n))};
+}
+function chart(loops){
+ const frame=frameFor(loops),P=[],Z=[],N=[],rings=[],E=[],membership=[];
+ for(const loop of loops){const ring=[];for(const e of loop){const ids=[],edge=E.length;for(let i=0;i<e.p.length-1;i++){const q=frame.local(e.p[i]);if(!q.every(Number.isFinite))throw Error("Nonfinite ribbon");ids.push(P.length);ring.push(P.length);P.push(q.slice(0,2));Z.push(q[2]);N.push(unit(e.n[i]));membership.push([{edge,s:i/(e.p.length-1)}]);}E.push({ids,loop:rings.length});}
+  let k=0;for(const e of loop){const id=E.length-loop.length+k,ed=E[id],next=E[E.length-loop.length+(k+1)%loop.length].ids[0];ed.ids.push(next);membership[next].push({edge:id,s:1});k++;}rings.push(ring);}
+ const paths=rings.map(r=>r.map(i=>P[i]));
+ // Graph-chart validation: distinct projected segments, nonoverlapping loops.
+ const segs=rings.flatMap((r,li)=>r.map((a,i)=>({a,b:r[(i+1)%r.length],li})));
+ for(let i=0;i<segs.length;i++){const a=segs[i];if(dist(P[a.a],P[a.b])<1e-8)throw Error("Projection collapses a boundary segment");for(let j=i+1;j<segs.length;j++){const b=segs[j];if([a.a,a.b].some(x=>x===b.a||x===b.b))continue;if(crossing(P[a.a],P[a.b],P[b.a],P[b.b]))throw Error("Projected loops intersect; a single graph chart is insufficient");}}
+ if(paths.slice(1).some(p=>!inside(p[0],paths[0])))throw Error("Hole lies outside projected outer loop");
+ if(N.some(n=>dot(n,frame.n)<.025))throw Error("Ribbon tangent plane becomes vertical in derived graph chart");
+ const slopes=N.map(n=>[-dot(n,frame.u)/dot(n,frame.n),-dot(n,frame.v)/dot(n,frame.n)]);
+ return {frame,P,Z,N,rings,E,membership,paths,slopes,segments:segs};
+}
+// Constrained Delaunay-like triangulation via incremental Delaunay and
+// recovering every boundary segment with legal edge flips. Exact polygon
+// coverage is checked, including holes; invalid domains are reported.
+function triangulate(paths,res=18){
+ const P=paths.flat().map(p=>p.slice()),nb=P.length,rings=[];let off=0;for(const p of paths){rings.push(p.map((_,i)=>off+i));off+=p.length;}
+ const segments=rings.flatMap(r=>r.map((a,i)=>[a,r[(i+1)%r.length]]));
+ const lo=[0,1].map(k=>Math.min(...P.map(p=>p[k]))),hi=[0,1].map(k=>Math.max(...P.map(p=>p[k]))),span=Math.max(...sub(hi,lo)),step=span/res;
+ const inDomain=p=>inside(p,paths[0])&&!paths.slice(1).some(r=>inside(p,r));
+ for(let j=0,y=lo[1]+step*.5;y<hi[1];y+=step*.866,j++)for(let x=lo[0]+step*(j%2?.75:.25);x<hi[0];x+=step){const p=[x,y];if(inDomain(p)&&segments.every(([a,b])=>segmentFoot(p,P[a],P[b]).d>step*.28))P.push(p);}
+ const count=P.length,c=mix(lo,hi,.5),R=span*16||16;
+ P.push(add(c,[-R,-R]),add(c,[R,-R]),add(c,[0,R]));
+ let T=[[count,count+1,count+2]];
+ function ccw(t){return orient(...t.map(i=>P[i]))>0?t:[t[0],t[2],t[1]];}
+ function inc(t,q){const [a,b,c]=t.map(i=>sub(P[i],q)),aa=dot(a,a),bb=dot(b,b),cc=dot(c,c);return aa*(b[0]*c[1]-b[1]*c[0])-bb*(a[0]*c[1]-a[1]*c[0])+cc*(a[0]*b[1]-a[1]*b[0])>1e-13*Math.max(1,span**4);}
+ for(let i=0;i<count;i++){const bad=new Set(),edges=new Map();for(let j=0;j<T.length;j++)if(inc(T[j],P[i])){bad.add(j);for(let k=0;k<3;k++){const a=T[j][k],b=T[j][(k+1)%3],s=key(a,b);if(edges.has(s))edges.delete(s);else edges.set(s,[a,b]);}}
+  if(!bad.size)throw Error("Delaunay point insertion failed");
+  T=T.filter((_,j)=>!bad.has(j));for(const [a,b] of edges.values())if(Math.abs(orient(P[a],P[b],P[i]))>1e-15)T.push(ccw([a,b,i]));
+ }
+ T=T.filter(t=>t.every(i=>i<count));P.length=count;
+ function edgeMap(){const m=new Map();T.forEach((t,j)=>{for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3],c=t[(k+2)%3],s=key(a,b);if(!m.has(s))m.set(s,[]);m.get(s).push({j,a,b,c});}});return m;}
+ const locked=new Set();
+ for(const [a,b] of segments){const target=key(a,b);let ok=false;
+  for(let k=0;k<Math.max(80,T.length);k++){const map=edgeMap();if(map.has(target)){ok=true;break;}
+   let flip=false;for(const [s,pair] of map){if(pair.length!==2||locked.has(s))continue;const [x,y]=pair;if(!crossing(P[a],P[b],P[x.a],P[x.b]))continue;const u=x.c,v=y.c;
+    if(map.has(key(u,v))||!crossing(P[x.a],P[x.b],P[u],P[v]))continue;
+    // Prefer flips that eliminate a crossing, not another crossed diagonal.
+    if(crossing(P[a],P[b],P[u],P[v]))continue;
+    T[x.j]=ccw([u,v,x.a]);T[y.j]=ccw([v,u,x.b]);flip=true;break;
+   }
+   if(!flip){for(const [s,pair] of map){if(pair.length!==2||locked.has(s))continue;const [x,y]=pair;if(!crossing(P[a],P[b],P[x.a],P[x.b]))continue;if(map.has(key(x.c,y.c))||!crossing(P[x.a],P[x.b],P[x.c],P[y.c]))continue;T[x.j]=ccw([x.c,y.c,x.a]);T[y.j]=ccw([y.c,x.c,x.b]);flip=true;break;}}
+   if(!flip)break;
+  }
+  if(!ok)throw Error("Boundary constraint recovery failed");locked.add(target);
+ }
+ T=T.filter(t=>inDomain(avg(t.map(i=>P[i]))));
+ const measured=T.reduce((s,t)=>s+Math.abs(orient(...t.map(i=>P[i])))/2,0),expected=Math.abs(area(paths[0]))-paths.slice(1).reduce((s,p)=>s+Math.abs(area(p)),0),map=edgeMap();
+ if(Math.abs(measured-expected)>Math.max(1e-8,expected*1e-6)||segments.some(([a,b])=>map.get(key(a,b))?.length!==1))throw Error("Triangulation coverage/boundary check failed");
+ const adj=P.map(()=>new Set());for(const t of T)for(let i=0;i<3;i++){const a=t[i],b=t[(i+1)%3];adj[a].add(b);adj[b].add(a);}
+ return {p:P,faces:T,nb,adj:adj.map(s=>[...s]),rings,coverage:measured/expected};
+}
+function edgeFoot(C,p,e){
+ const ids=C.E[e].ids;let best=null;
+ for(let i=0;i<ids.length-1;i++){const a=ids[i],b=ids[i+1],f=segmentFoot(p,C.P[a],C.P[b]);if(best&&f.d>=best.d)continue;
+  const t=f.t,d=sub(C.P[b],C.P[a]),za=C.Z[a],zb=C.Z[b],ma=dot(C.slopes[a],d),mb=dot(C.slopes[b],d),g=mix(C.slopes[a],C.slopes[b],t);
+  const z=(2*t**3-3*t*t+1)*za+(t**3-2*t*t+t)*ma+(-2*t**3+3*t*t)*zb+(t**3-t*t)*mb;
+  best={...f,edge:e,s:(i+t)/(ids.length-1),z,g,h:z+dot(g,sub(p,f.q))};
+ }
+ return best;
+}
+function edgeFields(C,p){return C.E.map((_,i)=>edgeFoot(C,p,i)).sort((a,b)=>a.d-b.d);}
+function ribbonBlend(C,p,local=false){
+ const f=edgeFields(C,p),d=f[0].d;if(d<1e-10)return f[0].z;
+ let z=0,w=0;for(const q of f){const ratio=d/Math.max(d,q.d),weight=local?(ratio<=.45?0:((ratio-.45)/.55)**3):ratio**4;z+=weight*q.h;w+=weight;}
+ return z/(w||1);
+}
+function eigen(A){const n=A.length,V=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)));
+ for(let sweep=0;sweep<70;sweep++){let max=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){const b=A[p][q];max=Math.max(max,Math.abs(b));if(Math.abs(b)<1e-15)continue;const t=.5*Math.atan2(2*b,A[q][q]-A[p][p]),c=Math.cos(t),s=Math.sin(t),a=A[p][p],d=A[q][q];for(let i=0;i<n;i++)if(i!==p&&i!==q){const x=A[i][p],y=A[i][q];A[i][p]=A[p][i]=c*x-s*y;A[i][q]=A[q][i]=s*x+c*y;}A[p][p]=c*c*a-2*s*c*b+s*s*d;A[q][q]=s*s*a+2*s*c*b+c*c*d;A[p][q]=A[q][p]=0;for(let i=0;i<n;i++){const x=V[i][p],y=V[i][q];V[i][p]=c*x-s*y;V[i][q]=s*x+c*y;}}if(max<1e-13)break;}
+ const ids=Array.from({length:n},(_,i)=>i).sort((a,b)=>A[a][a]-A[b][b]);return {c:V.map(r=>r[ids[0]]),values:ids.map(i=>A[i][i])};
+}
+function implicitFit(C,maxDegree=4){
+ const pts=C.P.map((p,i)=>[...p,C.Z[i]]),normals=C.N.map(n=>[dot(n,C.frame.u),dot(n,C.frame.v),dot(n,C.frame.n)]);
+ for(let degree=1;degree<=maxDegree;degree++){const exps=[];for(let d=0;d<=degree;d++)for(let i=0;i<=d;i++)for(let j=0;j<=d-i;j++)exps.push([i,j,d-i-j]);
+  const n=exps.length,feature=(p,a=-1)=>exps.map(e=>{if(a>=0&&!e[a])return 0;let v=a<0?1:e[a];for(let k=0;k<3;k++)v*=p[k]**(e[k]-(k===a?1:0));return v;}),A=Array.from({length:n},()=>Array(n).fill(0));
+  const row=(r,w)=>{for(let i=0;i<n;i++)for(let j=i;j<n;j++){A[i][j]+=w*r[i]*r[j];if(i!==j)A[j][i]=A[i][j];}};
+  for(let i=0;i<pts.length;i++){const p=pts[i],N=normals[i],D=[0,1,2].map(a=>feature(p,a));row(feature(p),1/pts.length);const a=unit(cross(Math.abs(N[0])<.8?[1,0,0]:[0,1,0],N)),b=cross(N,a);
+   for(const t of [a,b])row(D[0].map((_,k)=>t[0]*D[0][k]+t[1]*D[1][k]+t[2]*D[2][k]),.06/pts.length);}
+  const {c,values}=eigen(A),F=p=>dot(feature(p),c),grad=p=>[0,1,2].map(i=>dot(feature(p,i),c));
+  const error=Math.max(...pts.map(p=>Math.abs(F(p))/Math.max(1e-12,len(grad(p))))),normalError=Math.max(...pts.map((p,i)=>angle(grad(p),normals[i])));
+  const unique=values[1]>Math.max(1e-11,Math.max(1e-12,values.at(-1))*1e-8,Math.max(0,values[0])*8);
+  if(!unique||error>2e-5||normalError>0.5)continue;
+  function height(x,y){
+   let z=ribbonBlend(C,[x,y]);for(let k=0;k<45;k++){const p=[x,y,z],f=F(p),g=grad(p);if(Math.abs(f)/Math.max(len(g),1e-12)<1e-10&&Math.abs(g[2])>1e-8)return z;if(Math.abs(g[2])<1e-10)return NaN;let step=clamp(f/g[2],-.2,.2),ok=false;
+    for(let j=0;j<15;j++){if(Math.abs(F([x,y,z-step]))<Math.abs(f)){z-=step;ok=true;break;}step*=.5;}if(!ok)return NaN;}
+   return NaN;
+  }
+  return {height,degree,error,normalError,grad};
+ }
+ return null;
+}
+function bary(p,a,b,c){const d=orient(a,b,c);return [orient(p,b,c)/d,orient(a,p,c)/d,orient(a,b,p)/d];}
+function locate(M,p){let best=null,score=-Infinity;for(const f of M.faces){const w=bary(p,...f.map(i=>M.p[i])),s=Math.min(...w);if(s>=-1e-9)return {f,w};if(s>score){score=s;best={f,w};}}if(score>=-2e-6)return best;return null;}
+function interpolate(M,p,values){const q=locate(M,p);return q?q.f.reduce((s,i,k)=>s+q.w[k]*values[i],0):NaN;}
+function variational(C,M){
+ const free=M.p.length-M.nb,known=C.Z,rows=[];
+ const initial=M.p.slice(M.nb).map(p=>ribbonBlend(C,p));
+ function addRow(entries,target,w){let b=target;const q=[];for(const [i,a] of entries){if(i<M.nb)b-=a*known[i];else q.push([i-M.nb,a*w]);}if(q.length)rows.push({q,b:b*w});}
+ for(let i=M.nb;i<M.p.length;i++){const neighbors=M.adj[i];if(!neighbors.length)continue;const weights=neighbors.map(j=>1/Math.max(1e-8,dist(M.p[i],M.p[j]))),sum=weights.reduce((a,b)=>a+b,0);addRow([[i,1],...neighbors.map((j,k)=>[j,-weights[k]/sum])],0,1);
+  const boundary=neighbors.filter(j=>j<M.nb);for(const j of boundary){const z=known[j]+dot(C.slopes[j],sub(M.p[i],M.p[j]));addRow([[i,1]],z,1.6/Math.sqrt(boundary.length));}
+  addRow([[i,1]],initial[i-M.nb],.007);
+ }
+ if(!free)return known.slice();
+ const rhs=Array(free).fill(0),diag=Array(free).fill(1e-12);
+ for(const {q,b} of rows)for(const [i,a] of q){rhs[i]+=a*b;diag[i]+=a*a;}
+ const H=x=>{const y=Array(free).fill(0);for(const {q} of rows){let s=0;for(const [i,a] of q)s+=a*x[i];for(const [i,a] of q)y[i]+=a*s;}return y;};
+ let x=initial.slice(),r=sub(rhs,H(x)),z=r.map((v,i)=>v/diag[i]),p=z.slice(),rz=dot(r,z);
+ for(let k=0;k<Math.min(1600,free*5+50)&&rz>1e-22;k++){const hp=H(p),den=dot(p,hp);if(den<=1e-25)break;const a=rz/den;x=add(x,mul(p,a));r=sub(r,mul(hp,a));z=r.map((v,i)=>v/diag[i]);const n=dot(r,z);if(n<1e-20)break;p=add(z,mul(p,n/rz));rz=n;}
+ return known.concat(x);
+}
+const METHODS=[
+ {id:"implicit",name:"Ribbon implicit",description:"Fits a lowest-degree polynomial (1–4) using F=0 and gradient parallel to each input normal. Uses the derived graph chart to select a root. If no unique compatible field is found, uses the global Hermite ribbon blend. Exact only for identifiable compatible data."},
+ {id:"hermite",name:"Global Hermite ribbons",description:"Each boundary ribbon predicts a height using its interpolated boundary position and cross-derivative. Inverse fourth-power distance weights blend these predictions. It interpolates sampled rim data; tangent-plane matching is approximate near corners and between sampled segments. This is an experimental ribbon blend, not the published Generalized Bézier algorithm."},
+ {id:"medial",name:"Medial-axis ribbons",description:"Uses the projected closest-edge distance fields and compact, local weights. Nearby competing ribbons blend around the edge-Voronoi seams. This is a medial-axis-inspired Hermite construction, not an exact medial-axis-transform control-net implementation."},
+ {id:"variational",name:"Variational ribbons",description:"Minimises squared discrete graph Laplacians with fixed boundary heights and first-ring constraints derived from ribbon slopes. A regularised least-squares solve, not a certified continuous biharmonic or G1 interpolant."}
+];
+function build(loops,method,res=18){
+ const C=chart(loops),M=triangulate(C.paths,res);let fit=null,height,kind=method,z;
+ if(method==="implicit"){fit=implicitFit(C);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
+ if(method==="variational"){z=variational(C,M);height=(x,y)=>interpolate(M,[x,y],z);}
+ else{if(!fit)height=(x,y)=>ribbonBlend(C,[x,y],method==="medial");z=M.p.map((p,i)=>i<M.nb?C.Z[i]:height(...p));}
+ if(z.some(x=>!Number.isFinite(x)))throw Error("Nonfinite surface evaluation");
+ const v=M.p.map((p,i)=>C.frame.world(...p,z[i]));
+ function normal(x,y){if(method==="variational"){const t=locate(M,[x,y]);if(!t)return null;const [a,b,c]=t.f.map(i=>v[i]);return unit(cross(sub(b,a),sub(c,a)));}if(fit){const h=height(x,y),g=fit.grad([x,y,h]);if(g.every(Number.isFinite)&&Math.abs(g[2])>1e-10)return C.frame.normal(-g[0]/g[2],-g[1]/g[2]);}
+  const d=1e-5,hx=(height(x+d,y)-height(x-d,y))/(2*d),hy=(height(x,y+d)-height(x,y-d))/(2*d);return Number.isFinite(hx+hy)?C.frame.normal(hx,hy):null;}
+ function evaluate(x,y){const h=height(x,y);return Number.isFinite(h)?C.frame.world(x,y,h):null;}
+ function atWorld(p){const q=C.frame.local(p);return {p:evaluate(q[0],q[1]),n:normal(q[0],q[1])};}
+ const normals=M.p.map(([x,y])=>normal(x,y)||C.frame.n);
+ return {...M,v,normals,C,loops,method,kind,degree:fit?.degree??null,fitError:fit?.error??null,height,evaluate,normal,atWorld};
+}
+// Synthetic benchmark domains. Interior source equations never enter build().
+const polygon=(p)=>p.map((a,i)=>t=>mix(a,p[(i+1)%p.length],t));
+const quad=(x0=-1,y0=-1,x1=1,y1=1)=>polygon([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);
+const radial=(n,r=1,reverse=false)=>Array.from({length:n},(_,i)=>t=>{const a=(reverse?-1:1)*2*Math.PI*(i+t)/n;return [r*Math.cos(a),r*Math.sin(a)];});
+const flat=(x,y)=>0,saddle=(x,y)=>.44*x*y,free=(x,y)=>.22*Math.sin(2.2*x+.5)*Math.cos(2.1*y)+.15*x*x-.18*y+.09*x*y*y;
+const curved=[t=>[-1+2*t,-1-.28*Math.sin(Math.PI*t)],t=>[1+.18*Math.sin(Math.PI*t),-1+2*t],t=>[1-2*t,1+.22*Math.sin(Math.PI*t)],t=>[-1-.18*Math.sin(Math.PI*t),1-2*t]];
+const cases=[
+ {id:"triangle",name:"Triangle",type:"Flat · triangle",curves:[polygon([[-1,-.7],[1,-.7],[.2,1]])],h:flat,convex:true},
+ {id:"rectangle",name:"Rectangle",type:"Flat · quadrilateral",curves:[quad(-1,-.7,1,.7)],h:flat,convex:true},
+ {id:"convex",name:"Convex pentagon",type:"Flat · 5 edges",curves:[polygon(Array.from({length:5},(_,i)=>[Math.cos(2*Math.PI*i/5),Math.sin(2*Math.PI*i/5)]))],h:flat,convex:true},
+ {id:"concave",name:"Concave",type:"Flat · reentrant corner",curves:[polygon([[-1,-1],[1,-1],[1,-.25],[-.2,-.25],[-.2,1],[-1,1]])],h:flat},
+ {id:"curved",name:"Curved boundary",type:"Flat · curved edges",curves:[curved],h:flat},
+ {id:"hole",name:"Annulus",type:"Flat · hole",curves:[radial(5,1),radial(4,.38,true)],h:flat,cut:.13},
+ {id:"sphere",name:"Sphere octant",type:"Curved · 3 circular edges",curves:[polygon([[0,0],[1,0],[0,1]])],map:(x,y)=>unit([1-x-y,x,y]),sphere:true,convex:true},
+ {id:"cylinder",name:"Cylinder",type:"Curved · developable",curves:[quad(0,-.65,Math.PI/2,.65)],map:(x,y)=>[Math.cos(x),Math.sin(x),y],cylinder:true,convex:true},
+ {id:"saddle",name:"Saddle",type:"Curved · bilinear NURBS",curves:[quad()],h:saddle,convex:true},
+ {id:"four",name:"Four-edge curved",type:"Curved · curved boundaries",curves:[curved],h:(x,y)=>.30*x*y+.18*x*x-.23*y*y+.1*x},
+ {id:"free",name:"Freeform",type:"Curved · 5 edges",curves:[polygon([[-1,-.55],[-.25,-1],[.85,-.65],[1,.4],[-.35,1]])],h:free},
+ {id:"curvedhole",name:"Curved with hole",type:"Curved · multiply connected",curves:[radial(5,1),radial(4,.35,true)],h:free,cut:.13}
+];
+function source(c,x,y){return c.map?c.map(x,y):[x,y,c.h(x,y)];}
+function sourceNormal(c,x,y){if(c.sphere)return source(c,x,y);if(c.cylinder)return [Math.cos(x),Math.sin(x),0];const d=1e-6;return unit(cross(sub(source(c,x+d,y),source(c,x-d,y)),sub(source(c,x,y+d),source(c,x,y-d))));}
+function sourceLoops(c,samples=10){return c.curves.map(loop=>loop.map(fn=>{const p=[],n=[];for(let i=0;i<=samples;i++){const q=fn(i/samples);p.push(source(c,...q));n.push(sourceNormal(c,...q));}return {p,n};}));}
+function reference(c,res=36){const paths=c.curves.map(l=>l.flatMap(fn=>Array.from({length:18},(_,i)=>fn(i/18)))),M=triangulate(paths,res);return {...M,v:M.p.map(p=>source(c,...p)),normals:M.p.map(p=>sourceNormal(c,...p))};}
+function referenceScore(c,m,ref){const distance=c.sphere?p=>Math.abs(len(p)-1):c.cylinder?p=>Math.abs(Math.hypot(p[0],p[1])-1):distanceTree([ref]);return 100*rms(m.v.map(distance))/m.C.frame.scale;}
+function dev(m,children){const a=distanceTree(children),b=distanceTree([m]);return 100*Math.sqrt((rms(m.v.map(a))**2+rms(children.flatMap(c=>c.v.map(b)))**2)/2)/m.C.frame.scale;}
+function sampleRibbon(m,points){const p=[],n=[];for(const q of points){const v=m.evaluate(...q),N=m.normal(...q);if(!v||!N||!v.every(Number.isFinite)||!N.every(Number.isFinite))throw Error("Ribbon extraction outside evaluator domain");p.push(v);n.push(N);}return {p,n};}
+function splitLoops(m,fraction=.5){
+ const C=m.C,outer=C.paths[0],min=Math.min(...outer.map(p=>p[0])),max=Math.max(...outer.map(p=>p[0])),x=min+(max-min)*fraction+1e-9;
+ const intersections=[];
+ for(let i=0;i<outer.length;i++){const a=outer[i],b=outer[(i+1)%outer.length];if((a[0]<x)!==(b[0]<x))intersections.push(mix(a,b,(x-a[0])/(b[0]-a[0])));}
+ if(intersections.length!==2)throw Error("This cut has multiple components or touches a corner; move cut position");
+ if(C.paths.slice(1).some(p=>p.some(q=>q[0]<x)&&p.some(q=>q[0]>x)))throw Error("Cut intersects a hole; use a cut outside the hole");
+ const seam=Array.from({length:25},(_,i)=>mix(intersections[0],intersections[1],i/24)),seamRibbon=sampleRibbon(m,seam);
+ function side(sign){
+  // Clip original directed segments, retaining source edge IDs.
+  const pieces=[];
+  for(const [e,edge] of C.E.entries()){if(edge.loop!==0)continue;for(let i=0;i<edge.ids.length-1;i++){let a=C.P[edge.ids[i]],b=C.P[edge.ids[i+1]],ia=sign*(a[0]-x)<=0,ib=sign*(b[0]-x)<=0;if(!ia&&!ib)continue;if(ia!==ib){const q=mix(a,b,(x-a[0])/(b[0]-a[0]));if(ia)b=q;else a=q;}if(dist(a,b)>1e-9)pieces.push({e,a,b});}}
+  if(!pieces.length)throw Error("Empty cut side");
+  const ordered=[];for(let i=0;i<pieces.length;i++){const a=pieces[i],b=pieces[(i+1)%pieces.length];ordered.push(a);if(dist(a.b,b.a)>1e-7){const seq=dist(a.b,seam[0])<dist(a.b,seam.at(-1))?seam:[...seam].reverse();for(let j=0;j<seq.length-1;j++)ordered.push({e:-1,a:seq[j],b:seq[j+1]});}}
+  const start=ordered.findIndex((p,i)=>p.e!==ordered[(i+ordered.length-1)%ordered.length].e),arr=start>=0?ordered.slice(start).concat(ordered.slice(0,start)):ordered,groups=[];
+  for(const p of arr){if(!groups.length||groups.at(-1).e!==p.e)groups.push({e:p.e,points:[p.a,p.b]});else groups.at(-1).points.push(p.b);}
+  const loop=groups.map(g=>sampleRibbon(m,g.points)),holes=[];
+  for(let i=1;i<C.paths.length;i++)if(sign*(C.paths[i][0][0]-x)<0)holes.push(C.E.filter(e=>e.loop===i).map(e=>sampleRibbon(m,e.ids.map(j=>C.P[j]))));
+  return [loop,...holes];
+ }
+ return {children:[side(1),side(-1)],seam:seamRibbon,chartSeam:seam};
+}
+function segmented(loops){return loops.map(loop=>loop.flatMap(e=>{const i=Math.floor((e.p.length-1)/2);return i<1?[e]:[{p:e.p.slice(0,i+1),n:e.n.slice(0,i+1)},{p:e.p.slice(i),n:e.n.slice(i)}];}));}
+function extendLoops(m,factor=1.15){if(m.method==="variational")throw Error("Discrete variational evaluator has no exterior continuation");const C=m.C,c=avg(C.paths[0]);return C.rings.map((_,li)=>C.E.filter(e=>e.loop===li).map(e=>sampleRibbon(m,e.ids.map(i=>li?C.P[i]:add(c,mul(sub(C.P[i],c),factor))))));}
+function boundaryError(m){const positions=[],normals=[];for(const l of m.loops)for(const e of l)for(let i=0;i<e.p.length;i++){const r=m.atWorld(e.p[i]);if(r.p)positions.push(dist(r.p,e.p[i]));if(r.n)normals.push(angle(r.n,e.n[i]));}return {pos:100*rms(positions)/m.C.frame.scale,normal:rms(normals)};}
+function seamScore(children,seam,scale){const d=[],a=[];for(let i=1;i<seam.p.length-1;i++){const p=seam.p[i],q=children.map(c=>c.atWorld(p));if(q.every(x=>x.p&&x.n)){d.push(dist(q[0].p,q[1].p));a.push(angle(q[0].n,q[1].n));}}return d.length?{pos:100*rms(d)/scale,normal:rms(a),coverage:d.length/(seam.p.length-2)}:null;}
+function run(c,method,res=16,cut=.5){
+ const loops=sourceLoops(c,Math.max(8,Math.round(res*.6))),ref=reference(c,Math.max(30,res*2)),m=build(loops,method,res),tests={},notes={};
+ const input=boundaryError(m);tests.reference=referenceScore(c,m,ref);tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
+ let children=[],seam=null,extension=null,repeated=[];
+ try{const split=splitLoops(m,cut);children=split.children.map(l=>build(l,method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale);tests.join=join?.pos??null;tests.normal=join?.normal??null;notes.join=join?"Measured "+Math.round(join.coverage*100)+"% of interior seam samples":"No valid seam samples";
+  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(l,method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
+ }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.repeat=null;}
+ try{extension=build(extendLoops(m),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;}catch(e){notes.extension=e.message;tests.extension=null;}
+ try{const s=build(segmented(loops),method,res);tests.segment=dev(m,[s]);}catch(e){notes.segment=e.message;tests.segment=null;}
+ return {m,children,seam,extension,repeated,ref,tests,notes,kind:m.kind,degree:m.degree};
+}
+// Distances measured along triangulation edges (Dijkstra), not exact
+// continuous geodesics. Keep source and predecessor for local edge charts.
+function dijkstra(m,seeds){
+ const n=m.v.length,d=Array(n).fill(Infinity),source=Array(n).fill(-1),prev=Array(n).fill(-1),heap=[];
+ function push(a){let i=heap.length;heap.push(a);while(i){const j=(i-1)>>1;if(heap[j][0]<=a[0])break;heap[i]=heap[j];i=j;heap[i]=a;}}
+ function pop(){const a=heap[0],b=heap.pop();if(heap.length){heap[0]=b;let i=0;while(1){let j=i*2+1;if(j>=heap.length)break;if(j+1<heap.length&&heap[j+1][0]<heap[j][0])j++;if(heap[i][0]<=heap[j][0])break;[heap[i],heap[j]]=[heap[j],heap[i]];i=j;}}return a;}
+ for(const i of seeds){d[i]=0;source[i]=i;push([0,i]);}
+ while(heap.length){const [D,i]=pop();if(D!==d[i])continue;for(const j of m.adj[i]){const q=D+dist(m.v[i],m.v[j]);if(q+1e-12<d[j]){d[j]=q;source[j]=source[i];prev[j]=i;push([q,j]);}}}
+ return {d,source,prev};
+}
+function coordinates(m){
+ const C=m.C,fields=C.E.map(e=>dijkstra(m,e.ids)),n=m.v.length,nearest=[],distances=[],medial=[],maxDepth=fields.map(f=>new Map());
+ for(let i=0;i<n;i++){let k=0;for(let j=1;j<fields.length;j++)if(fields[j].d[i]<fields[k].d[i])k=j;nearest[i]=k;distances[i]=fields[k].d[i];const f=fields[k],a=f.source[i];maxDepth[k].set(a,Math.max(maxDepth[k].get(a)||0,f.d[i]));}
+ for(const t of m.faces){const hit=[];for(let k=0;k<3;k++){const a=t[k],b=t[(k+1)%3];if(nearest[a]!==nearest[b]&&distances[a]+distances[b]>m.C.frame.scale*.015)hit.push(mix(m.v[a],m.v[b],.5));}if(hit.length===2)medial.push(hit);else if(hit.length===3){const p=avg(hit);hit.forEach(q=>medial.push([p,q]));}}
+ const vertices=C.E.map(e=>e.ids[0]),weights=vertices.map((id,k)=>{let w=Array(n).fill(0);
+  C.E.forEach((e,j)=>{const next=vertices.indexOf(e.ids.at(-1));e.ids.forEach((i,a)=>{const t=a/(e.ids.length-1);w[i]=(j===k?1-t:0)+(next===k?t:0);});});
+  for(let it=0;it<180;it++){const z=w.slice();for(let i=m.nb;i<n;i++){const a=m.adj[i];if(a.length)z[i]=a.reduce((s,j)=>s+w[j],0)/a.length;}w=z;}return w;});
+ const chartValues=(edge,mode)=>{
+  const f=fields[edge],ids=C.E[edge].ids,next=vertices.indexOf(ids.at(-1)),max=Math.max(...f.d.filter(Number.isFinite),1e-10),S=[],T=[],allowed=[];
+  for(let i=0;i<n;i++){const a=ids.indexOf(f.source[i]);let s=a/(ids.length-1),t=f.d[i]/max,ok=true;
+   if(mode==="medial"){const depth=maxDepth[edge].get(f.source[i])||0;t=depth?f.d[i]/depth:0;ok=nearest[i]===edge||ids.includes(i);}
+   if(mode==="barycentric"){const w=weights[edge][i],q=weights[next]?.[i]||0;s=w+q>1e-8?q/(w+q):.5;t=1-w-q;ok=w+q>1e-5;}
+   if(mode==="ribbon"){const q=edgeFoot(C,m.p[i],edge),d=Math.max(...C.P.map(p=>edgeFoot(C,p,edge).d),1e-8);s=q.s;t=q.d/d;}
+   S.push(clamp(s));T.push(clamp(t));allowed.push(ok&&Number.isFinite(s+t));}
+  return {S,T,allowed};
+ };
+ function point(edge,mode,s,t){const V=chartValues(edge,mode);let i=-1,best=Infinity;for(let k=0;k<n;k++)if(V.allowed[k]){const q=(V.S[k]-s)**2+(V.T[k]-t)**2;if(q<best){best=q;i=k;}}if(i<0)return null;const f=fields[edge],path=[];let j=i;for(let k=0;j>=0&&k<=n;k++){path.push(m.v[j]);j=f.prev[j];}path.reverse();return {i,p:m.v[i],n:m.normals[i],s:V.S[i],t:V.T[i],distance:f.d[i],path,error:Math.sqrt(best)};}
+ return {fields,nearest,distances,medial,weights,chartValues,point};
+}
+function isolines(m,field,levels){const out=[];for(const f of m.faces)for(const level of levels){const hit=[];for(let k=0;k<3;k++){const a=f[k],b=f[(k+1)%3],x=field[a],y=field[b];if((x<level)!==(y<level))hit.push(mix(m.v[a],m.v[b],(level-x)/(y-x)));}if(hit.length===2)out.push(hit);}return out;}
+function coordinateTests(c,m,co){
+ const errors=[],walk=[],insets=[];const stride=Math.max(1,Math.floor(m.v.length/36));
+ for(let i=0;i<m.v.length;i+=stride){const e=co.nearest[i],V=co.chartValues(e,"medial"),r=co.point(e,"medial",V.S[i],V.T[i]);if(r)errors.push(dist(r.p,m.v[i]));
+  const f=co.fields[e],j=f.source[i];if(j<0)continue;const p=m.v[i],q=m.v[j];let exact=null;
+  if(c.sphere)exact=Math.acos(clamp(dot(unit(p),unit(q)),-1,1));else if(c.cylinder)exact=Math.hypot(Math.acos(clamp((p[0]*q[0]+p[1]*q[1])/Math.max(1e-12,Math.hypot(p[0],p[1])*Math.hypot(q[0],q[1])),-1,1)),p[2]-q[2]);else if(c.h===flat&&c.convex)exact=dist(p,q);
+  if(exact!==null)walk.push(f.d[i]-exact);
+ }
+ // On flat convex domains compare every sampled distance-field value
+ // to the exact Euclidean point-to-boundary-polyline distance.
+ if(c.h===flat&&c.convex)for(let i=0;i<m.v.length;i+=stride){const d=Math.min(...m.C.segments.map(s=>segmentFoot(m.p[i],m.C.P[s.a],m.C.P[s.b]).d))*m.C.frame.scale;insets.push(co.distances[i]-d);}
+ return {coord:errors.length?100*rms(errors)/m.C.frame.scale:null,walk:walk.length?100*rms(walk)/m.C.frame.scale:null,inset:insets.length?100*rms(insets)/m.C.frame.scale:null};
+}
+function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore};
+})();
