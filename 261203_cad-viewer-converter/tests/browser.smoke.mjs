@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {chromium} from "playwright";
+import initRhino from "rhino3dm";
+import {makeRhinoDemo} from "../rhino.js";
 test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {timeout:180000}, async()=>{
  const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4181","--strictPort"],{stdio:"ignore"});
  let browser,page;const capture=[];
@@ -36,5 +38,17 @@ test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {ti
   assert.match(await page.locator("#stats").innerText(),/3 files · 3 meshes/);
   assert.equal(await page.locator(".tree-row .name[title=\"triangle.usda\"]").count(),1);
   await page.locator(".tree-row .name[title=\"triangle.usda\"]").click();await page.keyboard.press("Delete");assert.match(await page.locator("#stats").innerText(),/2 files · 2 meshes/);
+  const rhino=await initRhino();await page.locator('#file').setInputFiles({name:"rhino-test.3dm",mimeType:"application/octet-stream",buffer:Buffer.from(makeRhinoDemo(rhino))});
+  await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("1 file(s) loaded"));
+  await page.locator(".tree-row .name[title='rhino-test.3dm']").click();assert.match(await page.locator("#details").innerText(),/Export IFC 4.3/);
+  const downloaded=page.waitForEvent("download");await page.getByRole("button",{name:"Export IFC 4.3",exact:true}).click();assert.equal((await downloaded).suggestedFilename(),"rhino-test.ifc");
+  await page.locator(".tree-row .name[title='Mesh box']").click();assert.match(await page.locator("#details").innerText(),/P-001/);
+  const maya=['upAxis -ax z;','createNode transform -n "square";','createNode mesh -n "squareShape" -p "square";','setAttr -s 4 ".vt[0:3]" -type "float3" 0 0 0 1 0 0 1 1 0 0 1 0;','setAttr -s 4 ".ed[0:3]" 0 1 1 1 2 1 2 3 1 3 0 1;','setAttr ".fc[0]" -type "polyFaces" f 4 0 1 2 3;'].join("\n");
+  await page.locator('#file').setInputFiles({name:"square.ma",mimeType:"text/plain",buffer:Buffer.from(maya)});
+  await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("1 file(s) loaded"));
+  await page.locator(".tree-row .name[title='square.ma']").click();assert.match(await page.locator("#details").innerText(),/Maya conversion/);
+  await page.getByLabel("Subdivision",{exact:true}).selectOption("1");
+  await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Maya preview updated"));
+  const mayaDownload=page.waitForEvent("download");await page.getByRole("button",{name:"Export 3DM",exact:true}).click();assert.equal((await mayaDownload).suggestedFilename(),"square.3dm");
  }catch(e){console.error(capture.join("\n"));if(page)console.error("STATUS:",await page.locator("#status").textContent().catch(()=>""),"STATS:",await page.locator("#stats").textContent().catch(()=>""));throw e;}finally{await browser?.close();server.kill();}
 });

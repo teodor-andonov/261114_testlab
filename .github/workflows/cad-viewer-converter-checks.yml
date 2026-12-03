@@ -1,0 +1,50 @@
+name: CAD Viewer & Converter checks
+on:
+  push:
+    branches: [dev/cad-viewer-converter]
+    paths:
+      - '261203_cad-viewer-converter/**'
+      - '.github/workflows/cad-viewer-converter-checks.yml'
+  pull_request:
+    paths:
+      - '261203_cad-viewer-converter/**'
+      - '.github/workflows/cad-viewer-converter-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 261203_cad-viewer-converter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install ifcopenshell
+      - run: |
+          python - <<'PY'
+          import ifcopenshell, ifcopenshell.util.element
+          f=ifcopenshell.open("test-export.ifc")
+          assert f.schema_identifier=="IFC4X3_ADD2", f.schema_identifier
+          obj=f.by_type("IfcBuildingElementProxy")[0]
+          p=ifcopenshell.util.element.get_psets(obj)
+          assert p["Rhino_UserText"]["panelId"]=="P-001", p
+          assert len(f.by_type("IfcTriangulatedFaceSet")[0].CoordIndex)==12
+          assert len(f.by_type("IfcBuildingElementProxy"))==1
+          assert f.by_type("IfcMaterial")[0].Name=="Aluminium"
+          import ifcopenshell.validate
+          logger=ifcopenshell.validate.json_logger()
+          ifcopenshell.validate.validate(f,logger)
+          assert not logger.statements, logger.statements
+          PY
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
