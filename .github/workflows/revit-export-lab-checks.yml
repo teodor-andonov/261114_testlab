@@ -1,0 +1,27 @@
+name: Revit Export Lab checks
+on:
+  push:
+    branches: [dev/revit-export-lab]
+    paths:
+      - '261203_revit-export-lab/**'
+      - '.github/workflows/revit-export-lab-checks.yml'
+  pull_request:
+    paths:
+      - '261203_revit-export-lab/**'
+      - '.github/workflows/revit-export-lab-checks.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 261203_revit-export-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
