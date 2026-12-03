@@ -136,9 +136,9 @@ function bary(p,a,b,c){const d=orient(a,b,c);return [orient(p,b,c)/d,orient(a,p,
 function locate(M,p){let best=null,score=-Infinity;for(const f of M.faces){const w=bary(p,...f.map(i=>M.p[i])),s=Math.min(...w);if(s>=-1e-9)return {f,w};if(s>score){score=s;best={f,w};}}if(score>=-2e-6)return best;return null;}
 function interpolate(M,p,values){const q=locate(M,p);return q?q.f.reduce((s,i,k)=>s+q.w[k]*values[i],0):NaN;}
 const METHODS=[
-{id:"boundary",name:"A · Boundary only",description:"Only edge positions enter the reconstruction. A compatible implicit polynomial is tried first; otherwise a position-only thin-plate field interpolates the sampled rim. No cut, extension or ribbon continuity requirement."},
-{id:"implicit",name:"B · Ribbon implicit",description:"Boundary positions and interior paired ribbon handles constrain the implicit equation or regularised Hermite field. Corner normals are derived from the tangents of the incident edges. Two-point edges need no manually editable ribbon handles. Split and extension are tested, not guaranteed."},
-{id:"subdivision",name:"C · Analytic subdivision",description:"Experimental nonlinear polygon refinement. The curve test uses rational quadratic corner subdivision; surface tests use point-normal averaging with normals derived from the polygon cage. No shape recognition or inserted CAD fillets. The 3D rule is experimental, not a certified smooth limit surface."}];
+{id:"boundary",name:"A · Boundary only",description:"Recover a unique compatible polynomial from control-point boundary curves; otherwise use a position-only thin-plate height field. Constrained projected triangulation covers convex, concave and multiply connected domains. Cut consistency is not required."},
+{id:"derived",name:"A2 · Derived tangency",description:"Infer endpoint transverse directions from adjacent curve tangents, orient them consistently as tangent planes, then interpolate across each edge. Fit the same implicit and Hermite fields using these automatic constraints. No manual ribbon handles or supplied reference normals."},
+{id:"subdivision",name:"C · Analytic subdivision",description:"Nonlinear point-normal averaging on control polygons and polygon cages. Both curve and mesh refinement use a shared averaging operation with different connectivity stencils. Experimental; smoothness and exact reproduction are not guaranteed."}];
 function hermiteField(C){
  // Subsample only if necessary to bound solve cost. Input is still the
  // derived boundary/ribbon samples, never the reference interior.
@@ -195,7 +195,7 @@ function deriveSampleCorners(loops){
 function boundaryControls(controls){return controls.map(l=>l.map(e=>({p:e.p.map(p=>p.slice())})));}
 function sampleBoundary(controls,samples=16){return positionLoops(controls.map(l=>l.map(e=>({p:Array.from({length:samples+1},(_,i)=>edgePosition(e,i/samples))}))));}
 function editBoundary(controls,edge,index,P){const out=boundaryControls(controls),e=out.flat()[edge],old=e.p[index].slice(),corner=index===0||index===e.p.length-1,scale=scaleOf(out[0].flatMap(e=>e.p));for(const l of out)for(const r of l)for(let i=0;i<r.p.length;i++)if((r===e&&i===index)||(corner&&(i===0||i===r.p.length-1)&&dist(r.p[i],old)<1e-8*scale))r.p[i]=P.slice();return out;}
-function resizeBoundary(controls,edge,count){const out=boundaryControls(controls),e=out.flat()[edge];e.p=Array.from({length:Math.max(2,Math.min(17,count))},(_,i)=>edgePosition(e,i/(Math.max(2,Math.min(17,count))-1)));return out;}
+function resizeBoundary(controls,edge,count){const out=boundaryControls(controls),e=out.flat()[edge];count=Math.max(2,Math.min(17,count));const p=e.p;if(count===p.length+1){const n=p.length,q=[p[0]];for(let i=1;i<n;i++)q.push(mix(p[i],p[i-1],i/n));q.push(p.at(-1));e.p=q;}else if(count===2)e.p=[p[0],p.at(-1)];else if(count===3)e.p=[p[0],mix(p[0],p.at(-1),.5),p.at(-1)];else e.p=fitBezier(t=>edgePosition(e,t),count);return out;}
 function positionField(C){
  const ids=Array.from({length:C.P.length},(_,i)=>i),step=Math.max(1,Math.ceil(ids.length/160)),I=ids.filter(i=>i%step===0),P=I.map(i=>C.P[i]),n=P.length;
  const kernel=(x,y)=>{const r=x*x+y*y;return r>1e-24?.5*r*Math.log(r):0;};
@@ -210,7 +210,7 @@ function positionField(C){
 function build(loops,method,res=18){
  const boundary=method==="boundary";if(boundary)loops=positionLoops(loops);
  const C=chart(loops),M=triangulate(C.paths,res);let fit=null,field=null,height,kind=method,z;
- if(!boundary&&method!=="implicit")throw Error("Unsupported boundary construction");
+ if(!boundary&&method!=="derived")throw Error("Unsupported boundary construction");
  {fit=implicitFit(C,4,boundary);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
  if(!fit&&boundary){field=positionField(C);if(!field)throw Error("Position-only interpolation failed");height=field.height;kind="Boundary thin-plate field";}
  if(!fit&&!boundary){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map(p=>height(...p));
@@ -238,6 +238,8 @@ const cases=[
  {id:"hole",name:"Annulus",type:"Flat · hole",curves:[radial(5,1),radial(4,.38,true)],h:flat,cut:.13},
  {id:"sphere",name:"Sphere octant",type:"Curved · 3 circular edges",curves:[polygon([[0,0],[1,0],[0,1]])],map:(x,y)=>unit([1-x-y,x,y]),sphere:true,convex:true},
  {id:"cylinder",name:"Cylinder",type:"Curved · developable",curves:[quad(0,-.65,Math.PI/2,.65)],map:(x,y)=>[Math.cos(x),Math.sin(x),y],cylinder:true,convex:true},
+ {id:"convex-cylinder",name:"Convex curved domain",type:"Cylinder · convex patch",curves:[quad(.1,-.55,1.2,.65)],map:(x,y)=>[Math.cos(x),Math.sin(x),y],cylinder:true,convex:true},
+ {id:"concave-cylinder",name:"Concave curved domain",type:"Cylinder · reentrant boundary",curves:[polygon([[0,-.65],[1.5,-.65],[1.5,-.05],[.65,-.05],[.65,.65],[0,.65]])],map:(x,y)=>[Math.cos(x),Math.sin(x),y],cylinder:true},
  {id:"saddle",name:"Saddle",type:"Curved · bilinear NURBS",curves:[quad()],h:saddle,convex:true},
  {id:"four",name:"Four-edge curved",type:"Curved · curved boundaries",curves:[curved],h:(x,y)=>.30*x*y+.18*x*x-.23*y*y+.1*x},
  {id:"free",name:"Freeform",type:"Curved · trimmed bicubic NURBS",curves:[polygon([[-1,-.55],[-.25,-1],[.85,-.65],[1,.4],[-.35,1]])],h:free},
@@ -297,32 +299,39 @@ function cubic(points,t){
  const va=i===0?sub(b,a):mul(sub(b,points[i-1]),.5),vb=i===n-2?sub(b,a):mul(sub(points[i+2],a),.5);
  return add(add(mul(a,2*s**3-3*s*s+1),mul(va,s**3-2*s*s+s)),add(mul(b,-2*s**3+3*s*s),mul(vb,s**3-s*s)));
 }
-function edgePosition(e,t){
- if(e.p.length===2)return mix(e.p[0],e.p[1],clamp(t));
- const a=arcData(e.p);if(a){const theta=t<=.5?a.mid*2*t:a.mid+(a.end-a.mid)*(2*t-1);return add(a.o,mul(add(mul(a.X,Math.cos(theta)),mul(a.Y,Math.sin(theta))),a.r));}
- return cubic(e.p,t);
+// True control polygons. A three-point cage is a rational quadratic
+// with angle-derived weight; all other counts are polynomial Bezier.
+function controlWeight(p){if(p.length!==3)return 1;return clamp(Math.sqrt(Math.max(0,(1-dot(unit(sub(p[0],p[1])),unit(sub(p[2],p[1]))))/2)),.02,1);}
+function bezier(p,t){let q=p.map(x=>x.slice());for(let n=q.length-1;n>0;n--)for(let i=0;i<n;i++)q[i]=mix(q[i],q[i+1],t);return q[0];}
+function edgePosition(e,t){t=clamp(t);const p=e.p;if(p.length===3){const w=controlWeight(p),v=bezier([[...p[0],1],[...mul(p[1],w),w],[...p[2],1]],t);return mul(v.slice(0,3),1/v[3]);}return bezier(p,t);}
+function edgeTangent(e,t){if(t<=1e-10)return unit(sub(e.p[1],e.p[0]));if(t>=1-1e-10)return unit(sub(e.p.at(-1),e.p.at(-2)));return unit(sub(edgePosition(e,Math.min(1,t+1e-5)),edgePosition(e,Math.max(0,t-1e-5))));}
+function edgeDirection(e,t){return bezier(e.q.map((q,i)=>sub(q,e.p[i])),clamp(t));}
+function fitBezier(fn,count){
+ const a=fn(0),b=fn(1),n=count-1,m=count-2,bin=(n,i)=>{let r=1;for(let j=1;j<=i;j++)r=r*(n-j+1)/j;return r;},A=Array.from({length:m},()=>Array(m).fill(0)),B=Array.from({length:3},()=>Array(m).fill(0));
+ for(let k=1;k<64;k++){const t=k/64,w=Array.from({length:count},(_,i)=>bin(n,i)*t**i*(1-t)**(n-i)),q=sub(sub(fn(t),mul(a,w[0])),mul(b,w[n]));for(let i=0;i<m;i++){for(let j=0;j<m;j++)A[i][j]+=w[i+1]*w[j+1];for(let d=0;d<3;d++)B[d][i]+=w[i+1]*q[d];}}
+ for(let i=0;i<m;i++)A[i][i]+=1e-10;const x=B.map(v=>solve(A,v));if(x.some(v=>!v))throw Error("Control polygon fit failed");return [a,...Array.from({length:m},(_,i)=>x.map(v=>v[i])),b];
 }
-function edgeTangent(e,t){
- const a=arcData(e.p);if(a){const theta=t<=.5?a.mid*2*t:a.mid+(a.end-a.mid)*(2*t-1);return mul(add(mul(a.X,-Math.sin(theta)),mul(a.Y,Math.cos(theta))),Math.sign(a.end));}
- return unit(sub(edgePosition(e,Math.min(1,t+1e-5)),edgePosition(e,Math.max(0,t-1e-5))));
-}
-function edgeDirection(e,t){
- const D=e.q.map((q,i)=>sub(q,e.p[i]));if(D.length===2)return mix(D[0],D[1],t);
- const a=arcData(e.p);if(a){
-  const A=[[1,1,0],[1,Math.cos(a.mid),Math.sin(a.mid)],[1,Math.cos(a.end),Math.sin(a.end)]],theta=t<=.5?a.mid*2*t:a.mid+(a.end-a.mid)*(2*t-1),row=[1,Math.cos(theta),Math.sin(theta)];
-  const out=[0,1,2].map(k=>{const c=solve(A,D.map(d=>d[k]));return c?dot(c,row):cubic(D,t)[k];});return out;
- }return cubic(D,t);
+function fitControls(p,fn,tol){
+ const a=p[0],b=p.at(-1),d=sub(b,a),size=Math.max(len(d),1e-9);
+ if(p.every(q=>len(cross(sub(q,a),d))/size<tol))return {p:[a,b]};
+ const arc=arcData([a,p[Math.floor((p.length-1)/2)],b]);
+ if(arc&&Math.abs(arc.end)<Math.PI-1e-5&&p.every(q=>Math.abs(dist(q,arc.o)-arc.r)<tol&&Math.abs(dot(sub(q,arc.o),cross(arc.X,arc.Y)))<tol)){
+  return {p:[a,add(arc.o,mul(unit(add(unit(sub(a,arc.o)),unit(sub(b,arc.o)))),arc.r/Math.cos(arc.end/2))),b]};
+ }
+ let q;for(const count of [4,5,7,9]){q=fitBezier(fn,count);if(Math.max(...p.map((v,i)=>dist(v,edgePosition({p:q},i/(p.length-1)))))<.001*size)break;}return {p:q};
 }
 function sourceControls(c){
- const dense=sourceLoops(c,32),size=scaleOf(dense[0].flatMap(e=>e.p)),L=size*.12;
- return c.curves.map((loop,j)=>loop.map((fn,k)=>{
-  const pts=dense[j][k].p,a=pts[0],b=pts.at(-1),d=sub(b,a),line=pts.every(p=>len(cross(sub(p,a),d))/Math.max(len(d),1e-12)<1e-9*size);
-  const middle=pts[16],arc=arcData([a,middle,b]),circular=arc&&pts.every(p=>Math.abs(dist(p,arc.o)-arc.r)<1e-8*size&&Math.abs(dot(sub(p,arc.o),cross(arc.X,arc.Y)))<1e-8*size);
-  let count=line?2:circular?3:5,e;
-  for(;;){const t=Array.from({length:count},(_,i)=>i/(count-1)),p=t.map(t=>source(c,...fn(t))),n=t.map(t=>sourceNormal(c,...fn(t)));e={p,n,q:p.map((p,i)=>add(p,mul(unit(cross(n[i],edgeTangent({p:t.map(t=>source(c,...fn(t)))},t[i]))),L)))};
-   if(line||circular||count>=9)break;
-   const error=Math.max(...pts.map((p,i)=>dist(p,edgePosition(e,i/32))));if(error<=.002*size)break;count=2*count-1;
-  }return e;
+ return c.curves.map(loop=>loop.map(fn=>{const f=t=>source(c,...fn(t)),p=Array.from({length:33},(_,i)=>f(i/32));return fitControls(p,f,1e-8*scaleOf(p));}));
+}
+function controlsFromSamples(loops){return loops.map(l=>l.map(e=>{const p=e.p,fn=t=>{const x=clamp(t)*(p.length-1),i=Math.min(p.length-2,Math.floor(x));return mix(p[i],p[i+1],x-i);};return fitControls(p,fn,1e-6*scaleOf(p));}));}
+function sampleDerived(controls,samples=16){
+ const base=sampleBoundary(controls,samples),frame=frameFor(base);
+ return controls.map((loop,j)=>loop.map((e,k)=>{
+  const prev=loop[(k+loop.length-1)%loop.length],next=loop[(k+1)%loop.length],T0=edgeTangent(e,0),T1=edgeTangent(e,1);
+  const crossDir=(T,D)=>{let v=sub(D,mul(T,dot(T,D)));if(len(v)<1e-7)v=cross(frame.n,T);v=unit(v);if(dot(cross(T,v),frame.n)<0)v=mul(v,-1);return v;};
+  const D0=crossDir(T0,mul(edgeTangent(prev,1),-1)),D1=crossDir(T1,edgeTangent(next,0));
+  const p=base[j][k].p,n=p.map((_,i)=>{const t=i/samples,T=edgeTangent(e,t),v=cross(T,mix(D0,D1,t));let N=len(v)>1e-7?unit(v):unit(sub(frame.n,mul(T,dot(frame.n,T))));if(dot(N,frame.n)<0)N=mul(N,-1);return N;});
+  return {p,n};
  }));
 }
 function sampleControls(controls,samples=16){
@@ -399,23 +408,17 @@ function seamScore(children,seam,scale,parent=null,chartSeam=null){
  return d.length?{pos:100*rms(d)/scale,normal:rms(a),near:near.length?rms(near):null,coverage:d.length/expected}:null;
 }
 function run(c,method,res=16,cut=.5,edit=null,ref=null){
- const raw=edit?.controls||sourceControls(c),controls=method==="implicit"?deriveCorners(raw):boundaryControls(raw);let loops=method==="boundary"?sampleBoundary(controls,Math.max(12,Math.round(res*.8))):sampleControls(controls,Math.max(12,Math.round(res*.8)));
+ const controls=boundaryControls(edit?.controls||sourceControls(c));let loops=method==="boundary"?sampleBoundary(controls,Math.max(12,Math.round(res*.8))):sampleDerived(controls,Math.max(12,Math.round(res*.8)));
  ref=edit?.custom?null:(ref||reference(c,Math.max(26,res*2)));
  const m=build(loops,method,res),tests={},notes={};
  const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=method==="boundary"?null:input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
  let children=[],seam=null,extension=null,repeated=[],joined=null;
  if(method!=="boundary"){
- try{const split=splitLoops(m,cut);children=split.children.map(l=>build(deriveSampleCorners(l),method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
-  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(deriveSampleCorners(l),method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
-  // Independent neighboring patch: change a non-seam ribbon of the right
-  // child while preserving the shared ribbon and all corner normals.
-  try{const l=split.children[1],seamEnds=[seam.p[0],seam.p.at(-1)],isSeam=e=>seamEnds.every(p=>Math.min(dist(p,e.p[0]),dist(p,e.p.at(-1)))<1e-7*m.C.frame.scale),edge=l[0].findIndex(e=>!isSeam(e)&&e.p.length>=3);
-   if(edge<0)throw Error("No editable non-seam ribbon");
-   joined=build(deriveSampleCorners(tiltRibbon(l,edge,18)),method,res);
-   const s=seamScore([children[0],joined],seam,m.C.frame.scale,m,split.chartSeam);tests.adjacent=s?.normal??null;tests.adjacentPos=s?.pos??null;notes.adjacent=s?"Non-seam ribbon tilted 18°; "+Math.round(s.coverage*100)+"% of between-knot samples evaluated":"No valid adjacent seam samples";
-  }catch(e){notes.adjacent=e.message;tests.adjacent=tests.adjacentPos=null;}
+ try{const split=splitLoops(m,cut);children=split.children.map(l=>build(sampleDerived(controlsFromSamples(l),Math.max(12,res)),method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
+  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(sampleDerived(controlsFromSamples(l),Math.max(12,res)),method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
+  tests.adjacent=null;tests.adjacentPos=null;notes.adjacent="Independent edited-neighbor continuity not yet tested in A2; see cut seam normal.";
  }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.near=tests.repeat=tests.adjacent=tests.adjacentPos=null;}
- try{extension=build(deriveSampleCorners(extendLoops(m)),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
+ try{extension=build(sampleDerived(controlsFromSamples(extendLoops(m)),Math.max(12,res)),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
   const C=extension.C;const coverage=m.v.filter(p=>{const q=C.frame.local(p).slice(0,2);return !!locate(extension,q);}).length/m.v.length;notes.extension="Exterior samples from parent evaluator; original vertex coverage "+Math.round(coverage*100)+"%";if(coverage<.995)notes.extension+="; enlarged domain does not fully contain original";
  }catch(e){notes.extension=e.message;tests.extension=null;}
  }else{for(const k of ["cut","normal","join","near","repeat","adjacent","adjacentPos","extension"])tests[k]=null;notes.cut=notes.extension="Not a requirement for boundary-only mode";}
@@ -509,7 +512,7 @@ function coordinateTests(c,m,co){
 }
 // Derived discretizations share the continuous evaluator; no refitting.
 function retessellate(m,res,controls=null){
- let C=m.C,loops=m.loops;if(controls){try{loops=m.method==="boundary"?sampleBoundary(controls,Math.max(24,Math.min(48,res))):sampleControls(controls,Math.max(24,Math.min(48,res)));C=chart(loops,m.C.frame);}catch(e){C=m.C;loops=m.loops;}}
+ let C=m.C,loops=m.loops;if(controls){try{loops=m.method==="boundary"?sampleBoundary(controls,Math.max(24,Math.min(48,res))):sampleDerived(controls,Math.max(24,Math.min(48,res)));C=chart(loops,m.C.frame);}catch(e){C=m.C;loops=m.loops;}}
  try{const T=triangulate(C.paths,res),v=T.p.map(p=>m.evaluate(...p)),normals=T.p.map(p=>m.normal(...p));if(v.some(p=>!p)||normals.some(n=>!n))return m;return {...m,...T,C,loops,v,normals};}catch(e){return m;}
 }
 function displayMesh(m,level=2){
@@ -552,5 +555,5 @@ function traceMedial(m,co,controls,edge,s,t,absolute=null){
  return {...diff,xy:target.xy,s,t:target.d/L,distance:target.d,reach:L,path:path.map(p=>p.p),chartPath,pathLength:length,reason,clamped:wanted>L,ray:samples.map(p=>p.p),rayXY:samples.map(p=>p.xy),levels:[.2,.4,.6,.8,1].map(t=>at(t*L))};
 }
 function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
-return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,deriveCorners,positionLoops,boundaryControls,sampleBoundary,editBoundary,resizeBoundary,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,sampleDerived,controlsFromSamples,deriveCorners,positionLoops,boundaryControls,sampleBoundary,editBoundary,resizeBoundary,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
 })();
