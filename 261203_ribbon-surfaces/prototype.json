@@ -1,7 +1,7 @@
 {
   "title": "Ribbon Surfaces",
-  "description": "Boundary ribbons, four construction experiments, intrinsic coordinates and reconstruction benchmarks.",
-  "version": "0.1.0",
+  "description": "Implicit boundary ribbons, editable paired control curves, intrinsic medial charts and reconstruction benchmarks.",
+  "version": "0.2.0",
   "icon": "box",
   "category": "Geometry",
   "tags": [

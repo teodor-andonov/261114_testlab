@@ -6,7 +6,7 @@ self.onmessage=({data:d})=>{
  try{
   if(type==="probe"){
    const m=models.get(d.key);if(!m)throw Error("Evaluator not cached");
-   self.postMessage({type,id,generation,key:d.key,result:RS.differential(m,...d.xy)});return;
+   const r=RS.differential(m,...d.xy);if(r&&Array.isArray(d.chartPath)){r.path=d.chartPath.map(p=>m.evaluate(...p)).filter(Boolean);r.pathLength=r.path.reduce((s,p,i)=>i?s+RS.dist(p,r.path[i-1]):0,0);}self.postMessage({type,id,generation,key:d.key,result:r});return;
   }
   if(type!=="run")return;
   const c=RS.cases.find(c=>c.id===d.domain);if(!c)throw Error("Unknown domain");
