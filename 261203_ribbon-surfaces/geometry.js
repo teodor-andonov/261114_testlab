@@ -192,6 +192,10 @@ function deriveSampleCorners(loops){
  }return out;
 }
 // Standard thin-plate radial basis interpolation: position constraints only.
+function boundaryControls(controls){return controls.map(l=>l.map(e=>({p:e.p.map(p=>p.slice())})));}
+function sampleBoundary(controls,samples=16){return positionLoops(controls.map(l=>l.map(e=>({p:Array.from({length:samples+1},(_,i)=>edgePosition(e,i/samples))}))));}
+function editBoundary(controls,edge,index,P){const out=boundaryControls(controls),e=out.flat()[edge],old=e.p[index].slice(),corner=index===0||index===e.p.length-1,scale=scaleOf(out[0].flatMap(e=>e.p));for(const l of out)for(const r of l)for(let i=0;i<r.p.length;i++)if((r===e&&i===index)||(corner&&(i===0||i===r.p.length-1)&&dist(r.p[i],old)<1e-8*scale))r.p[i]=P.slice();return out;}
+function resizeBoundary(controls,edge,count){const out=boundaryControls(controls),e=out.flat()[edge];e.p=Array.from({length:Math.max(2,Math.min(17,count))},(_,i)=>edgePosition(e,i/(Math.max(2,Math.min(17,count))-1)));return out;}
 function positionField(C){
  const ids=Array.from({length:C.P.length},(_,i)=>i),step=Math.max(1,Math.ceil(ids.length/160)),I=ids.filter(i=>i%step===0),P=I.map(i=>C.P[i]),n=P.length;
  const kernel=(x,y)=>{const r=x*x+y*y;return r>1e-24?.5*r*Math.log(r):0;};
@@ -395,7 +399,7 @@ function seamScore(children,seam,scale,parent=null,chartSeam=null){
  return d.length?{pos:100*rms(d)/scale,normal:rms(a),near:near.length?rms(near):null,coverage:d.length/expected}:null;
 }
 function run(c,method,res=16,cut=.5,edit=null,ref=null){
- const raw=edit?.controls?controlLoops(edit.controls):sourceControls(c),controls=method==="implicit"?deriveCorners(raw):raw;let loops=sampleControls(controls,Math.max(12,Math.round(res*.8)));if(method==="boundary")loops=positionLoops(loops);
+ const raw=edit?.controls||sourceControls(c),controls=method==="implicit"?deriveCorners(raw):boundaryControls(raw);let loops=method==="boundary"?sampleBoundary(controls,Math.max(12,Math.round(res*.8))):sampleControls(controls,Math.max(12,Math.round(res*.8)));
  ref=edit?.custom?null:(ref||reference(c,Math.max(26,res*2)));
  const m=build(loops,method,res),tests={},notes={};
  const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=method==="boundary"?null:input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
@@ -505,7 +509,7 @@ function coordinateTests(c,m,co){
 }
 // Derived discretizations share the continuous evaluator; no refitting.
 function retessellate(m,res,controls=null){
- let C=m.C,loops=m.loops;if(controls){try{loops=sampleControls(controls,Math.max(24,Math.min(48,res)));C=chart(loops,m.C.frame);}catch(e){C=m.C;loops=m.loops;}}
+ let C=m.C,loops=m.loops;if(controls){try{loops=m.method==="boundary"?sampleBoundary(controls,Math.max(24,Math.min(48,res))):sampleControls(controls,Math.max(24,Math.min(48,res)));C=chart(loops,m.C.frame);}catch(e){C=m.C;loops=m.loops;}}
  try{const T=triangulate(C.paths,res),v=T.p.map(p=>m.evaluate(...p)),normals=T.p.map(p=>m.normal(...p));if(v.some(p=>!p)||normals.some(n=>!n))return m;return {...m,...T,C,loops,v,normals};}catch(e){return m;}
 }
 function displayMesh(m,level=2){
@@ -548,5 +552,5 @@ function traceMedial(m,co,controls,edge,s,t,absolute=null){
  return {...diff,xy:target.xy,s,t:target.d/L,distance:target.d,reach:L,path:path.map(p=>p.p),chartPath,pathLength:length,reason,clamped:wanted>L,ray:samples.map(p=>p.p),rayXY:samples.map(p=>p.xy),levels:[.2,.4,.6,.8,1].map(t=>at(t*L))};
 }
 function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
-return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,deriveCorners,positionLoops,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,deriveCorners,positionLoops,boundaryControls,sampleBoundary,editBoundary,resizeBoundary,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
 })();
