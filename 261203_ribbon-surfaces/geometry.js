@@ -112,17 +112,17 @@ function eigen(A){const n=A.length,V=Array.from({length:n},(_,i)=>Array.from({le
  for(let sweep=0;sweep<70;sweep++){let max=0;for(let p=0;p<n;p++)for(let q=p+1;q<n;q++){const b=A[p][q];max=Math.max(max,Math.abs(b));if(Math.abs(b)<1e-15)continue;const t=.5*Math.atan2(2*b,A[q][q]-A[p][p]),c=Math.cos(t),s=Math.sin(t),a=A[p][p],d=A[q][q];for(let i=0;i<n;i++)if(i!==p&&i!==q){const x=A[i][p],y=A[i][q];A[i][p]=A[p][i]=c*x-s*y;A[i][q]=A[q][i]=s*x+c*y;}A[p][p]=c*c*a-2*s*c*b+s*s*d;A[q][q]=s*s*a+2*s*c*b+c*c*d;A[p][q]=A[q][p]=0;for(let i=0;i<n;i++){const x=V[i][p],y=V[i][q];V[i][p]=c*x-s*y;V[i][q]=s*x+c*y;}}if(max<1e-13)break;}
  const ids=Array.from({length:n},(_,i)=>i).sort((a,b)=>A[a][a]-A[b][b]);return {c:V.map(r=>r[ids[0]]),values:ids.map(i=>A[i][i])};
 }
-function implicitFit(C,maxDegree=4){
+function implicitFit(C,maxDegree=4,positionsOnly=false){
  const pts=C.P.map((p,i)=>[...p,C.Z[i]]),normals=C.N.map(n=>[dot(n,C.frame.u),dot(n,C.frame.v),dot(n,C.frame.n)]);
  for(let degree=1;degree<=maxDegree;degree++){const exps=[];for(let d=0;d<=degree;d++)for(let i=0;i<=d;i++)for(let j=0;j<=d-i;j++)exps.push([i,j,d-i-j]);
   const n=exps.length,feature=(p,a=-1)=>exps.map(e=>{if(a>=0&&!e[a])return 0;let v=a<0?1:e[a];for(let k=0;k<3;k++)v*=p[k]**(e[k]-(k===a?1:0));return v;}),A=Array.from({length:n},()=>Array(n).fill(0));
   const row=(r,w)=>{for(let i=0;i<n;i++)for(let j=i;j<n;j++){A[i][j]+=w*r[i]*r[j];if(i!==j)A[j][i]=A[i][j];}};
   for(let i=0;i<pts.length;i++){const p=pts[i],N=normals[i],D=[0,1,2].map(a=>feature(p,a));row(feature(p),1/pts.length);const a=unit(cross(Math.abs(N[0])<.8?[1,0,0]:[0,1,0],N)),b=cross(N,a);
-   for(const t of [a,b])row(D[0].map((_,k)=>t[0]*D[0][k]+t[1]*D[1][k]+t[2]*D[2][k]),.06/pts.length);}
+   if(!positionsOnly)for(const t of [a,b])row(D[0].map((_,k)=>t[0]*D[0][k]+t[1]*D[1][k]+t[2]*D[2][k]),.06/pts.length);}
   const {c,values}=eigen(A),F=p=>dot(feature(p),c),grad=p=>[0,1,2].map(i=>dot(feature(p,i),c));
   const error=Math.max(...pts.map(p=>Math.abs(F(p))/Math.max(1e-12,len(grad(p))))),normalError=Math.max(...pts.map((p,i)=>angle(grad(p),normals[i])));
   const unique=values[1]>Math.max(1e-11,Math.max(1e-12,values.at(-1))*1e-8,Math.max(0,values[0])*8);
-  if(!unique||error>2e-5||normalError>0.5)continue;
+  if(!unique||error>2e-5||(!positionsOnly&&normalError>0.5))continue;
   function height(x,y){
    let z=ribbonBlend(C,[x,y]);for(let k=0;k<45;k++){const p=[x,y,z],f=F(p),g=grad(p);if(Math.abs(f)/Math.max(len(g),1e-12)<1e-10&&Math.abs(g[2])>1e-8)return z;if(Math.abs(g[2])<1e-10)return NaN;let step=clamp(f/g[2],-.2,.2),ok=false;
     for(let j=0;j<15;j++){if(Math.abs(F([x,y,z-step]))<Math.abs(f)){z-=step;ok=true;break;}step*=.5;}if(!ok)return NaN;}
@@ -135,7 +135,10 @@ function implicitFit(C,maxDegree=4){
 function bary(p,a,b,c){const d=orient(a,b,c);return [orient(p,b,c)/d,orient(a,p,c)/d,orient(a,b,p)/d];}
 function locate(M,p){let best=null,score=-Infinity;for(const f of M.faces){const w=bary(p,...f.map(i=>M.p[i])),s=Math.min(...w);if(s>=-1e-9)return {f,w};if(s>score){score=s;best={f,w};}}if(score>=-2e-6)return best;return null;}
 function interpolate(M,p,values){const q=locate(M,p);return q?q.f.reduce((s,i,k)=>s+q.w[k]*values[i],0):NaN;}
-const METHODS=[{id:"implicit",name:"Ribbon implicit",description:"Recover a lowest-degree implicit polynomial from boundary positions and normal directions. Where no unique compatible polynomial exists, try a smooth derivative-constrained Hermite RBF height field, then the explicitly labeled original Hermite blend if the fit is rejected. The two paths are explicitly identified. Tangent planes are first-order constraints, not prescribed curvature."}];
+const METHODS=[
+{id:"boundary",name:"A · Boundary only",description:"Only edge positions enter the reconstruction. A compatible implicit polynomial is tried first; otherwise a position-only thin-plate field interpolates the sampled rim. No cut, extension or ribbon continuity requirement."},
+{id:"implicit",name:"B · Ribbon implicit",description:"Boundary positions and interior paired ribbon handles constrain the implicit equation or regularised Hermite field. Corner normals are derived from the tangents of the incident edges. Two-point edges need no manually editable ribbon handles. Split and extension are tested, not guaranteed."},
+{id:"subdivision",name:"C · Analytic subdivision",description:"Experimental nonlinear polygon refinement. The curve test uses rational quadratic corner subdivision; surface tests use point-normal averaging with normals derived from the polygon cage. No shape recognition or inserted CAD fillets. The 3D rule is experimental, not a certified smooth limit surface."}];
 function hermiteField(C){
  // Subsample only if necessary to bound solve cost. Input is still the
  // derived boundary/ribbon samples, never the reference interior.
@@ -158,11 +161,55 @@ function hermiteField(C){
  if(error>.003||normalError>12)return null;
  return {height,slope,error,normalError};
 }
+// The plane orientation for A is derived only from boundary positions.
+// Dummy normal values are a chart implementation detail, not constraints.
+function positionLoops(loops){
+ const outer=loops[0].flatMap(e=>e.p.slice(0,-1)),origin=avg(outer);let n=[0,0,0];
+ for(let i=0;i<outer.length;i++)n=add(n,cross(sub(outer[i],origin),sub(outer[(i+1)%outer.length],origin)));n=unit(n);
+ if(len(n)<.5)throw Error("No stable boundary plane");
+ return loops.map(l=>l.map(e=>({p:e.p.map(p=>p.slice()),n:e.p.map(()=>n.slice())})));
+}
+// Two incident edge tangents uniquely determine the tangent plane at a
+// regular corner. At a straight join use the nearest available direction.
+function deriveCorners(controls){
+ const out=controlLoops(controls),frame=frameFor(positionLoops(out));
+ for(const l of out)for(let i=0;i<l.length;i++){
+  const a=l[(i+l.length-1)%l.length],b=l[i],T=edgeTangent(a,1),U=edgeTangent(b,0),v=cross(T,U);
+  let n=len(v)>1e-5?unit(v):unit(sub(frame.n,mul(U,dot(frame.n,U))));
+  if(len(n)<.5)n=frame.n.slice();if(dot(n,frame.n)<0)n=mul(n,-1);
+  for(const [e,j,t] of [[a,a.p.length-1,T],[b,0,U]]){const L=len(sub(e.q[j],e.p[j]))||frame.scale*.12;e.n[j]=n.slice();e.q[j]=add(e.p[j],mul(unit(cross(n,t)),L));}
+ }return out;
+}
+// Derive corner normals of extracted dense ribbons independently.
+// One-sided quadratic finite differences reduce sampling-dependent error.
+function deriveSampleCorners(loops){
+ const base=positionLoops(loops),frame=frameFor(base),out=loops.map(l=>l.map(e=>({p:e.p.map(p=>p.slice()),n:e.n.map(n=>n.slice())})));
+ const tangent=(e,end)=>{const p=end?[...e.p].reverse():e.p,a=p[0],b=p[1],c=p[2];let v=sub(b,a);
+  if(c){const h=dist(a,b),k=dist(b,c);if(h>1e-10&&k>1e-10)v=add(mul(sub(b,a),(2*h+k)/(h*(h+k))),mul(sub(c,b),-h/(k*(h+k))));}return unit(end?mul(v,-1):v);};
+ for(const l of out)for(let i=0;i<l.length;i++){
+  const a=l[(i+l.length-1)%l.length],b=l[i],T=tangent(a,true),U=tangent(b,false),v=cross(T,U);let n=len(v)>1e-5?unit(v):unit(sub(frame.n,mul(U,dot(frame.n,U))));
+  if(len(n)<.5)n=frame.n.slice();if(dot(n,frame.n)<0)n=mul(n,-1);a.n[a.n.length-1]=n.slice();b.n[0]=n.slice();
+ }return out;
+}
+// Standard thin-plate radial basis interpolation: position constraints only.
+function positionField(C){
+ const ids=Array.from({length:C.P.length},(_,i)=>i),step=Math.max(1,Math.ceil(ids.length/160)),I=ids.filter(i=>i%step===0),P=I.map(i=>C.P[i]),n=P.length;
+ const kernel=(x,y)=>{const r=x*x+y*y;return r>1e-24?.5*r*Math.log(r):0;};
+ const A=Array.from({length:n+3},()=>Array(n+3).fill(0)),b=Array(n+3).fill(0);
+ for(let i=0;i<n;i++){b[i]=C.Z[I[i]];for(let j=0;j<n;j++)A[i][j]=kernel(P[i][0]-P[j][0],P[i][1]-P[j][1]);A[i][i]+=1e-10;
+  for(const [j,x] of [1,...P[i]].entries())A[i][n+j]=A[n+j][i]=x;}
+ const c=solve(A,b);if(!c||c.some(x=>!Number.isFinite(x)))return null;
+ const height=(x,y)=>P.reduce((z,p,i)=>z+c[i]*kernel(x-p[0],y-p[1]),c[n]+c[n+1]*x+c[n+2]*y);
+ const slope=(x,y)=>{let u=c[n+1],v=c[n+2];for(let i=0;i<n;i++){const dx=x-P[i][0],dy=y-P[i][1],r=dx*dx+dy*dy;if(r>1e-24){const a=c[i]*(Math.log(r)+1);u+=a*dx;v+=a*dy;}}return [u,v];};
+ return {height,slope,error:Math.max(...C.P.map((p,i)=>Math.abs(height(...p)-C.Z[i])))};
+}
 function build(loops,method,res=18){
+ const boundary=method==="boundary";if(boundary)loops=positionLoops(loops);
  const C=chart(loops),M=triangulate(C.paths,res);let fit=null,field=null,height,kind=method,z;
- if(method!=="implicit")throw Error("Only Ribbon Implicit is supported");
- {fit=implicitFit(C);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
- if(!fit){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map(p=>height(...p));
+ if(!boundary&&method!=="implicit")throw Error("Unsupported boundary construction");
+ {fit=implicitFit(C,4,boundary);if(fit){height=fit.height;const test=M.p.map(p=>height(...p));if(test.some(x=>!Number.isFinite(x))||test.slice(0,M.nb).some((x,i)=>Math.abs(x-C.Z[i])>2e-4)){fit=null;kind="Hermite fallback";}}else kind="Hermite fallback";}
+ if(!fit&&boundary){field=positionField(C);if(!field)throw Error("Position-only interpolation failed");height=field.height;kind="Boundary thin-plate field";}
+ if(!fit&&!boundary){field=hermiteField(C);if(field){const values=M.p.map(p=>field.height(...p)),span=Math.max(...C.Z)-Math.min(...C.Z);if(values.every(z=>Number.isFinite(z)&&Math.abs(z)<Math.max(1,4*span))){height=field.height;kind="Hermite RBF field";}else field=null;}if(!field){height=(x,y)=>ribbonBlend(C,[x,y]);kind="Hermite fallback";}}z=M.p.map(p=>height(...p));
  if(z.some(x=>!Number.isFinite(x)))throw Error("Nonfinite surface evaluation");
  const v=M.p.map((p,i)=>C.frame.world(...p,z[i]));
  function normal(x,y){if(field)return C.frame.normal(...field.slope(x,y));if(fit){const h=height(x,y),g=fit.grad([x,y,h]);if(g.every(Number.isFinite)&&Math.abs(g[2])>1e-10)return C.frame.normal(-g[0]/g[2],-g[1]/g[2]);}
@@ -348,24 +395,26 @@ function seamScore(children,seam,scale,parent=null,chartSeam=null){
  return d.length?{pos:100*rms(d)/scale,normal:rms(a),near:near.length?rms(near):null,coverage:d.length/expected}:null;
 }
 function run(c,method,res=16,cut=.5,edit=null,ref=null){
- const controls=edit?.controls?controlLoops(edit.controls):sourceControls(c);let loops=sampleControls(controls,Math.max(12,Math.round(res*.8)));
+ const raw=edit?.controls?controlLoops(edit.controls):sourceControls(c),controls=method==="implicit"?deriveCorners(raw):raw;let loops=sampleControls(controls,Math.max(12,Math.round(res*.8)));if(method==="boundary")loops=positionLoops(loops);
  ref=edit?.custom?null:(ref||reference(c,Math.max(26,res*2)));
  const m=build(loops,method,res),tests={},notes={};
- const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
+ const input=boundaryError(m);tests.reference=ref?referenceScore(c,m,ref):null;tests.boundary=input.pos;tests.ribbon=method==="boundary"?null:input.normal;tests.valid=m.v.every(p=>p.every(Number.isFinite))&&m.faces.every(f=>len(cross(sub(m.v[f[1]],m.v[f[0]]),sub(m.v[f[2]],m.v[f[0]])))>1e-12)?1:0;
  let children=[],seam=null,extension=null,repeated=[],joined=null;
- try{const split=splitLoops(m,cut);children=split.children.map(l=>build(l,method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
-  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(l,method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
+ if(method!=="boundary"){
+ try{const split=splitLoops(m,cut);children=split.children.map(l=>build(deriveSampleCorners(l),method,res));seam=split.seam;tests.cut=dev(m,children);const join=seamScore(children,seam,m.C.frame.scale,m,split.chartSeam);tests.join=join?.pos??null;tests.normal=join?.normal??null;tests.near=join?.near??null;notes.join=join?"Between-knot samples: "+Math.round(join.coverage*100)+"% evaluated":"No valid between-knot seam samples";
+  try{const s=splitLoops(children[0],.48),g=s.children.map(l=>build(deriveSampleCorners(l),method,res));repeated=[...g,children[1]];tests.repeat=dev(m,repeated);}catch(e){notes.repeat=e.message;tests.repeat=null;}
   // Independent neighboring patch: change a non-seam ribbon of the right
   // child while preserving the shared ribbon and all corner normals.
   try{const l=split.children[1],seamEnds=[seam.p[0],seam.p.at(-1)],isSeam=e=>seamEnds.every(p=>Math.min(dist(p,e.p[0]),dist(p,e.p.at(-1)))<1e-7*m.C.frame.scale),edge=l[0].findIndex(e=>!isSeam(e)&&e.p.length>=3);
    if(edge<0)throw Error("No editable non-seam ribbon");
-   joined=build(tiltRibbon(l,edge,18),method,res);
+   joined=build(deriveSampleCorners(tiltRibbon(l,edge,18)),method,res);
    const s=seamScore([children[0],joined],seam,m.C.frame.scale,m,split.chartSeam);tests.adjacent=s?.normal??null;tests.adjacentPos=s?.pos??null;notes.adjacent=s?"Non-seam ribbon tilted 18°; "+Math.round(s.coverage*100)+"% of between-knot samples evaluated":"No valid adjacent seam samples";
   }catch(e){notes.adjacent=e.message;tests.adjacent=tests.adjacentPos=null;}
  }catch(e){notes.cut=e.message;tests.cut=tests.normal=tests.join=tests.near=tests.repeat=tests.adjacent=tests.adjacentPos=null;}
- try{extension=build(extendLoops(m),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
+ try{extension=build(deriveSampleCorners(extendLoops(m)),method,res);tests.extension=100*rms(m.v.map(distanceTree([extension])))/m.C.frame.scale;
   const C=extension.C;const coverage=m.v.filter(p=>{const q=C.frame.local(p).slice(0,2);return !!locate(extension,q);}).length/m.v.length;notes.extension="Exterior samples from parent evaluator; original vertex coverage "+Math.round(coverage*100)+"%";if(coverage<.995)notes.extension+="; enlarged domain does not fully contain original";
  }catch(e){notes.extension=e.message;tests.extension=null;}
+ }else{for(const k of ["cut","normal","join","near","repeat","adjacent","adjacentPos","extension"])tests[k]=null;notes.cut=notes.extension="Not a requirement for boundary-only mode";}
  try{const s=build(segmented(loops),method,res);tests.segment=dev(m,[s]);}catch(e){notes.segment=e.message;tests.segment=null;}
  return {m,controls,children,seam,extension,repeated,joined,ref,tests,notes,kind:m.kind,degree:m.degree};
 }
@@ -499,5 +548,5 @@ function traceMedial(m,co,controls,edge,s,t,absolute=null){
  return {...diff,xy:target.xy,s,t:target.d/L,distance:target.d,reach:L,path:path.map(p=>p.p),chartPath,pathLength:length,reason,clamped:wanted>L,ray:samples.map(p=>p.p),rayXY:samples.map(p=>p.xy),levels:[.2,.4,.6,.8,1].map(t=>at(t*L))};
 }
 function serial(m){if(!m)return null;return {v:m.v,faces:m.faces,p:m.p,normals:m.normals,nb:m.nb,adj:m.adj,rings:m.rings,loops:m.loops,kind:m.kind,degree:m.degree,C:{P:m.C.P,E:m.C.E,segments:m.C.segments,frame:{scale:m.C.frame.scale},Z:m.C.Z,slopes:m.C.slopes}};}
-return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
+return {METHODS,cases,sourceLoops,source,sourceNormal,reference,build,run,tiltRibbon,controlLoops,editPair,sourceControls,sampleControls,deriveCorners,positionLoops,edgePosition,edgeTangent,editControls,resizeControls,differential,coordinates,coordinateTests,isolines,serial,dist,sub,add,mul,dot,cross,unit,len,avg,angle,scaleOf,dev,splitLoops,extendLoops,segmented,triangulate,boundaryError,seamScore,referenceScore,retessellate,displayMesh,traceMedial};
 })();
