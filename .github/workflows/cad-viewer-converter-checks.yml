@@ -101,6 +101,22 @@ jobs:
               else:
                   assert len(model.by_type('IfcWall'))==2
                   assert len(model.by_type('IfcWallType'))==1
+          model=ifcopenshell.open('test-demo.ifc')
+          log=ifcopenshell.validate.json_logger()
+          ifcopenshell.validate.validate(model,log)
+          assert not log.statements, log.statements
+          assert len(model.by_type('IfcElement'))==26
+          assert len(model.by_type('IfcWall'))==3
+          assert len(model.by_type('IfcWallType'))==2
+          assert len(model.by_type('IfcPlate'))==3
+          assert len(model.by_type('IfcPlateType'))==2
+          panel=model.by_type('IfcPlate')[0]
+          props=ifcopenshell.util.element.get_psets(panel)
+          assert abs(props['Rhino_Dimensions']['Width']-0.12)<1e-9
+          assert isinstance(props['Rhino_Coordination']['Revision'],int)
+          assert isinstance(props['Rhino_Coordination']['Checked'],bool)
+          assert props['Rhino_UserText']['category']=='Panel'
+          assert ifcopenshell.util.element.get_type(panel).Name=='Facade Panel: A'
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium
