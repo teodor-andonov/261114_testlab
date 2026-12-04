@@ -5,11 +5,11 @@ const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
 const keys=Object.keys(formats),editors={},toggles={};
 const defaultSettings={
-  json:{style:'pretty'},jsonc:{style:'pretty',trailing:false},json5:{compact:false,doubleQuotes:false},
+  json:{style:'pretty'},jsonids:{style:'adaptive',allNames:false},jsontable:{style:'adaptive',minimum:'3'},
   hjson:{rootBraces:true,condense:true,quoteAll:false},yaml:{mode:'tabular',refs:false},toon:{delimiter:','}
 };
 const settings=structuredClone(defaultSettings);
-const visible=new Set(['json','yaml']);
+const visible=new Set(['json','jsonids','jsontable']);
 let data,active='note',fileName='note',custom=false,metricsTimer,baseline;
 function status(s){$('status').textContent=s}
 function btn(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
@@ -39,16 +39,33 @@ function checkSetting(k,name,label){
 }
 function buildSettings(k,bar){
   const layout=[['pretty','Pretty'],['adaptive','Adaptive'],['compact','Compact']];
-  if(k==='json'||k==='jsonc')bar.append(selectSetting(k,'style','Layout',layout));
-  if(k==='jsonc')bar.append(checkSetting(k,'trailing','Trailing commas'));
-  if(k==='json5')bar.append(checkSetting(k,'compact','Compact'),checkSetting(k,'doubleQuotes','Double quotes'));
+  if(['json','jsonids','jsontable'].includes(k))bar.append(selectSetting(k,'style','Layout',layout));
+  if(k==='jsonids')bar.append(checkSetting(k,'allNames','All property names'));
+  if(k==='jsontable')bar.append(selectSetting(k,'minimum','Min rows',[['2','2'],['3','3'],['5','5'],['10','10']]));
   if(k==='hjson')bar.append(checkSetting(k,'rootBraces','Root braces'),checkSetting(k,'condense','Inline short values'),checkSetting(k,'quoteAll','Quote all'));
   if(k==='yaml')bar.append(selectSetting(k,'mode','Style',[['block','Block'],['compact','Compact'],['tabular','Tabular !table']]),checkSetting(k,'refs','Reuse objects'));
   if(k==='toon')bar.append(selectSetting(k,'delimiter','Delimiter',[[',','Comma'],['\t','Tab'],['|','Pipe']]));
 }
+const formatInfo={
+  json:{summary:'Standard JSON (RFC 8259). Native browser parser and serializer; widest interoperability.',example:'{\n  "panels": [\n    {"material": "glass", "area": 24},\n    {"material": "glass", "area": 28}\n  ]\n}',pros:'Simple, explicit, widely supported, no format dependency. Adaptive layout changes whitespace only.',cons:'Repeated keys, escaped multiline strings, no comments or built-in reference semantics.',link:'https://www.json.org/'},
+  jsonids:{summary:'Format Lab experiment: ordinary JSON with a property dictionary and short # IDs. Not a standard JSON schema.',example:'{\n  "format": "format-lab/property-ids/v1",\n  "properties": {"#1": "material", "#2": "area"},\n  "data": [\n    {"#1": "glass", "#2": 24},\n    {"#1": "glass", "#2": 28}\n  ]\n}',pros:'Avoids repeating long property names, handles heterogeneous objects, keeps normal nested structure.',cons:'Requires dictionary lookup and a codec. IDs are regenerated on conversion and are not persistent entity identities. Short property names may not save tokens.',link:null},
+  jsontable:{summary:'Format Lab experiment: uniform object arrays are represented by named columns and ordered rows, then expanded back to ordinary objects.',example:'{\n  "format": "format-lab/json-tables/v1",\n  "data": {"$table": {\n    "columns": ["material", "area"],\n    "rows": [["glass", 24], ["glass", 28]]\n  }}\n}',pros:'Eliminates repeated keys, supports nested JSON values, and leaves irregular collections intact.',cons:'Requires a codec; values depend on column order. Not CSV, and not a standardized JSON schema.',link:null},
+  hjson:{summary:'Human JSON: relaxed quoting and commas, comments and multiline strings.',example:'{\n  name: Facade study\n  area: 24\n}',pros:'Readable for configuration and prose; maps to JSON-compatible objects.',cons:'Smaller ecosystem; formatting may be more ambiguous. The encoder may fall back to explicit quoting to avoid data loss.',link:'https://hjson.github.io/'},
+  yaml:{summary:'YAML 1.2: indentation, flow collections, literal strings and anchors/aliases.',example:'panels:\n  - {material: glass, area: 24}\n  - {material: glass, area: 28}',pros:'Excellent multiline text and compact flexible syntax. Native references.',cons:'More complex grammar, indentation sensitivity and alias rules. Tabular !table is a custom extension, not standard YAML object-array semantics.',link:'https://yaml.org/'},
+  toon:{summary:'Token-Oriented Object Notation: JSON-compatible data encoded with indentation and compact tabular arrays.',example:'panels[2]{material,area}:\n  glass,24\n  glass,28',pros:'Avoids repeated keys in regular arrays; designed for token efficiency.',cons:'Less suitable for multiline authoring, smaller ecosystem, explicit array counts, additional codec.',link:'https://github.com/toon-format/toon'}
+};
+function showInfo(k){
+  const f=formatInfo[k],dialog=$('format-info'),body=$('format-info-body');
+  $('format-info-title').textContent=formats[k].label;
+  body.replaceChildren(node('p',f.summary),node('pre',f.example),node('h3','Advantages'),node('p',f.pros),node('h3','Disadvantages'),node('p',f.cons));
+  if(f.link){const a=node('a','Specification / project');a.href=f.link;a.target='_blank';a.rel='noopener noreferrer';body.append(a)}
+  dialog.showModal();
+}
+$('close-format-info').onclick=()=>$('format-info').close();
+$('format-info').addEventListener('click',e=>{if(e.target===$('format-info'))$('format-info').close()});
 function createPanel(k){
   const wrap=node('article',undefined,'editor'),head=node('div',undefined,'editor-head'),title=node('div',undefined,'panel-title'),actions=node('div',undefined,'actions'),controls=node('div',undefined,'format-settings'),host=node('div',undefined,'source-host'),info=node('div',undefined,'editor-info'),stat=node('div',undefined,'stat');
-  const name=node('b',formats[k].label);name.title=formats[k].description;title.append(name,stat);
+  const name=node('b',formats[k].label);name.title=formats[k].description;const heading=node('div',undefined,'format-heading'),infoButton=btn('i',()=>showInfo(k));infoButton.className='format-info-button';infoButton.title='About '+formats[k].label;infoButton.setAttribute('aria-label','About '+formats[k].label);heading.append(name,infoButton);title.append(heading,stat);
   const area=sourceEditor(k,host,()=>{const e=editors[k];e.dirty=true;wrap.classList.add('dirty');wrap.classList.remove('error');info.textContent='Unapplied source · Apply to synchronize';clearTimeout(metricsTimer);metricsTimer=setTimeout(updateSummary,180)},()=>apply(k));
   actions.append(btn('Apply',()=>apply(k)),btn('Copy',async()=>{try{await navigator.clipboard.writeText(area.value);status(formats[k].label+' copied')}catch{status('Clipboard unavailable')}}),btn('Save',()=>save(k)));
   buildSettings(k,controls);head.append(title,controls,actions);wrap.append(head,host,info);
@@ -115,7 +132,7 @@ function loadDemo(){active=$('demo').value;custom=false;fileName=active;data=dem
 $('demo').onchange=()=>{if(confirmDiscard())loadDemo();else $('demo').value=active};
 $('reset').onclick=()=>{if(confirmDiscard())loadDemo()};
 $('count').oninput=()=>{$('count-label').value=$('count').value};$('count').onchange=()=>{if(confirmDiscard())loadDemo()};
-$('open').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(!confirmDiscard())return;if(f.size>2e6)throw Error('Maximum source size is 2 MB');const ext=f.name.split('.').pop().toLowerCase(),key=ext==='yml'?'yaml':ext;if(!Object.hasOwn(formats,key))throw Error('Unknown format');data=read(key,await f.text());custom=true;fileName=f.name.replace(/\.[^.]+$/,'');$('quantity').hidden=true;refresh();status('Opened '+f.name)}catch(e){status(e.message)}finally{$('file').value=''}};
+$('open').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(!confirmDiscard())return;if(f.size>2e6)throw Error('Maximum source size is 2 MB');const name=f.name.toLowerCase(),ext=name.split('.').pop(),key=name.endsWith('.ids.json')?'jsonids':name.endsWith('.table.json')?'jsontable':ext==='yml'?'yaml':ext;if(!Object.hasOwn(formats,key))throw Error('Unknown format');data=read(key,await f.text());custom=true;fileName=f.name.replace(/(?:\.ids|\.table)?\.[^.]+$/,'');$('quantity').hidden=true;refresh();status('Opened '+f.name)}catch(e){status(e.message)}finally{$('file').value=''}};
 $('benchmark').onclick=()=>{if(keys.some(k=>visible.has(k)&&editors[k]?.dirty)){status('Apply edits before benchmarking');return}for(const k of keys.filter(x=>visible.has(x))){try{const m=measure(k,data,...args(k));editors[k].info.textContent=(m.equal?'Round trip ✓':'Round trip differs')+' · encode '+m.encode.toFixed(2)+' ms · parse '+m.decode.toFixed(2)+' ms'}catch(e){setError(k,e.message)}}status('Median of 7 runs; regenerated source; local device')};
 for(const k of keys.filter(k=>visible.has(k)))createPanel(k);
 const svgNS='http://www.w3.org/2000/svg';

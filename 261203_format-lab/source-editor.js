@@ -22,7 +22,7 @@ const theme = EditorView.theme({
   '.cm-cursor, .cm-dropCursor': {borderLeftColor:'var(--ink)'},
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {backgroundColor:'var(--code-selection)'}
 });
-// JSONC/JSON5/Hjson/TOON do not use the strict JSON grammar. This lightweight
+// Hjson and TOON do not use the strict JSON grammar. This lightweight
 // display lexer highlights common constructs without claiming syntax validation.
 function relaxedLanguage(key){
   return StreamLanguage.define({
@@ -44,7 +44,7 @@ function relaxedLanguage(key){
     }
   })
 }
-function language(key){return key==='json'?json():key==='yaml'?yaml():relaxedLanguage(key)}
+function language(key){return ['json','jsonids','jsontable'].includes(key)?json():key==='yaml'?yaml():relaxedLanguage(key)}
 export function sourceEditor(key, host, onInput, onApply) {
   let changing = false;
   const view = new EditorView({parent:host, doc:'', extensions:[
