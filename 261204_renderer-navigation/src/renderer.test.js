@@ -1,41 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Color,Mesh,MeshStandardMaterial,PerspectiveCamera,Vector3,WebGPUCoordinateSystem,WebGLCoordinateSystem} from 'three';
-import {backendOrder,geometry} from './engines.js';
-import {makeSoftware,clipNear,drawTriangle} from './software.js';
+import {Vector3} from 'three';
+import {backendOrder} from './engines.js';
 import {boxPart} from './model.js';
 import {createCollision,flyStep,firstPersonDirection,lookAngles,walkerFromEye,walkStep} from './navigation.js';
 
-test('the requested GPU backend is tried first and CPU is always the last resort',()=>{
-  assert.deepEqual(backendOrder('webgl'),['webgl','webgpu','cpu']);
-  assert.deepEqual(backendOrder('webgpu'),['webgpu','webgl','cpu']);
-  assert.deepEqual(backendOrder('cpu'),['cpu']);
-});
-test('software depth buffer preserves the nearer surface regardless of draw order',()=>{
-  const pixels=new Uint8ClampedArray(64*4), depth=new Float32Array(64).fill(Infinity);
-  for(const [z,rgb] of [[-.4,[201,0,0]],[.4,[0,100,0]]])
-    drawTriangle(pixels,depth,8,8,[1,1,z],[7,1,z],[1,7,z],rgb);
-  assert.deepEqual([...pixels.slice((2*8+2)*4,(2*8+2)*4+3)],[201,0,0]);
-  const clipped=clipNear([[0,1,-2,1],[1,0,0,1],[-1,0,0,1]]);
-  assert.equal(clipped.length,4);assert.ok(clipped.every(q=>q[2]+q[3]>=0));
-});
-test('CPU preview draws scene material and resets the camera after WebGPU',()=>{
-  let output;
-  const canvas={getContext:()=>({
-    createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
-    putImageData:image=>{output=image.data;}
-  })};
-  const renderer=makeSoftware(canvas);
-  const part=boxPart(1,'Box','Layer',[0,0,0],[1,1,1],[1,0,0,1]);
-  renderer.setObjects([new Mesh(geometry(part),new MeshStandardMaterial({color:new Color('#ff0000')}))]);
-  renderer.resize(64,64);
-  const cam=new PerspectiveCamera(48,1,.01,100);
-  cam.coordinateSystem=WebGPUCoordinateSystem;
-  cam.position.set(1,1,3);cam.lookAt(0,0,0);cam.updateProjectionMatrix();
-  assert.equal(renderer.draw(null,cam,null,'#ffffff'),1);
-  assert.equal(cam.coordinateSystem,WebGLCoordinateSystem);
-  assert.ok(output.some((v,i)=>i%4===0&&v>80&&output[i+1]===0&&output[i+2]===0));
-  assert.equal(renderer.draw(null,cam,null,'#ffffff'),null);
+test('WebGPU prefers WebGPU then WebGL; the explicit WebGL switch only tries WebGL',()=>{
+  assert.deepEqual(backendOrder('webgpu'),['webgpu','webgl']);
+  assert.deepEqual(backendOrder('webgl'),['webgl']);
 });
 test('rightward look and rightward strafe agree at neutral heading',()=>{
   assert.ok(firstPersonDirection(lookAngles(0,0,20,0).yaw,0).x>0);

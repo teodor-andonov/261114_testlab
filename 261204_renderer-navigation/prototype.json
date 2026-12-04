@@ -1,6 +1,6 @@
 {
   "title": "Three.js Navigation Lab",
-  "description": "A Three.js WebGL/WebGPU viewer with a CPU fallback, CAD orbit, walk and fly.",
+  "description": "A Three.js WebGPU viewer with WebGL 2 fallback, CAD orbit, walk and fly.",
   "category": "CAD",
   "status": "Prototype",
   "icon": "drafting-compass",
