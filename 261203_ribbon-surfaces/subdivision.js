@@ -1,8 +1,8 @@
 "use strict";
-// Experimental analytic subdivision. No model-type detection in refiners.
+// Experimental approximating point-normal subdivision. Input geometry is a control cage, never a set of fixed surface samples.
 const AS=(()=>{
 const {add,sub,mul,dot,cross,unit,len,dist,avg,scaleOf}=RS,clamp=(x,a=-1,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)),edgeKey=(a,b)=>a<b?a+":"+b:b+":"+a;
-const cases=[...RS.cases.map(c=>({id:c.id,name:c.name})),
+const cases=[...RS.cases.map(c=>({id:c.id,name:c.id==="sphere"?"Sphere (full cage)":c.id==="cylinder"?"Cylinder (full cage)":c.name})),
  {id:"corner",name:"Two-arm corner",curve:true},
  {id:"square",name:"Closed quadrilateral",curve:true},
  {id:"octahedron",name:"Octahedron"},
@@ -11,21 +11,6 @@ const cases=[...RS.cases.map(c=>({id:c.id,name:c.name})),
  {id:"cube",name:"Cube"},
  {id:"twisted-grid",name:"Twisted quad grid"}
 ];
-function rationalCorner(a,b,c){
- const u=unit(sub(a,b)),v=unit(sub(c,b)),w=Math.sqrt(Math.max(1e-8,(1-dot(u,v))/2));
- // All corners use the same angle-dependent rational weight.
- // The symmetric tangent polygon is an exact circular arc; unequal
- // arms produce a different conic without any circle/fillet classifier.
- const H=[ [...a,1],[...mul(b,w),w],[...c,1] ];
- return {H,w};
-}
-function dehom(q){return q.slice(0,3).map(x=>x/q[3]);}
-function subdivideBezier(H,level){
- let pieces=[H];
- for(let i=0;i<level;i++){const out=[];for(const [a,b,c] of pieces){const x=mix(a,b,.5),y=mix(b,c,.5),z=mix(x,y,.5);out.push([a,x,z],[z,y,c]);}pieces=out;}
- return pieces;
-}
-function curvePoint(H,t){const [a,b,c]=H;return dehom(add(add(mul(a,(1-t)**2),mul(b,2*t*(1-t))),mul(c,t*t)));}
 function polygonCurve(p,closed,level){
  const n=p.length,segments=[];
  for(let i=0;i<(closed?n:n-1);i++){const j=(i+1)%n,t=unit(sub(p[j],p[i]));segments.push({p:mix(p[i],p[j],.5),n:unit([-t[1],t[0],0])});}
@@ -60,6 +45,38 @@ function normalAverage(points,normals,weights=null){
  const radius=den>1e-10?num/den:0,delta=mul(sub(N,n),radius),span=Math.max(...points.map(q=>dist(q,p)),1e-12),correction=len(delta)>span*.8?mul(unit(delta),span*.8):delta;
  return {p:add(p,correction),n:N};
 }
+
+// Cell-center dualization: 1D cells are segments; 2D cells are polygon
+// faces. It is a uniform topology rule, independent of target geometry.
+// Face centers replace the original cage vertices. For open cages,
+// boundary edge midpoints close the dual cells without anchoring corners.
+function dualCage(cage){
+ const {v,faces}=cage,incident=v.map(()=>[]),edges=new Map(),V=[],N=[],F=[];
+ for(let fi=0;fi<faces.length;fi++){
+  const f=faces[fi],p=f.map(i=>v[i]);let n=[0,0,0];for(let k=0;k<p.length;k++)n=add(n,cross(p[k],p[(k+1)%p.length]));
+  if(len(n)<1e-12)throw Error("Degenerate control face");
+  V.push(avg(p));N.push(unit(n));
+  for(let k=0;k<f.length;k++){const i=f[k],next=f[(k+1)%f.length],prev=f[(k+f.length-1)%f.length];incident[i].push({fi,next,prev});const key=edgeKey(i,next);if(!edges.has(key))edges.set(key,[]);edges.get(key).push(fi);}
+ }
+ for(const e of edges.values())if(e.length>2)throw Error("Nonmanifold cage edge");
+ const mids=new Map();
+ function midpoint(i,j){const k=edgeKey(i,j);if(mids.has(k))return mids.get(k);const e=edges.get(k);if(e.length!==1)throw Error("Expected open cage boundary");
+  const idx=V.length;V.push(mix(v[i],v[j],.5));N.push(N[e[0]].slice());mids.set(k,idx);return idx;}
+ for(let i=0;i<v.length;i++){
+  const list=incident[i];if(!list.length)continue;
+  const start=list.find(x=>edges.get(edgeKey(i,x.next)).length===1)||list[0],open=edges.get(edgeKey(i,start.next)).length===1,ids=[],seen=new Set();let x=start;
+  if(open)ids.push(midpoint(i,start.next));
+  while(x&&!seen.has(x.fi)){
+   ids.push(x.fi);seen.add(x.fi);const e=edges.get(edgeKey(i,x.prev));
+   if(e.length===1){if(!open)throw Error("Invalid boundary fan");ids.push(midpoint(i,x.prev));break;}
+   const next=e.find(j=>j!==x.fi);x=list.find(y=>y.fi===next);
+  }
+  if(seen.size!==list.length||ids.length<3)throw Error("Unsupported nonmanifold or low-valence control vertex");
+  F.push(ids);
+ }
+ return {v:V,normals:N,faces:F};
+}
+
 function refine(m){
  const v=m.v.map(p=>p.slice()),normals=m.normals.map(n=>n.slice()),edges=new Map(),faces=[],neighbors=m.v.map(()=>new Set()),boundary=m.v.map(()=>[]),counts=new Map();
  for(const f of m.faces)for(let i=0;i<f.length;i++){const a=f[i],b=f[(i+1)%f.length],k=edgeKey(a,b);neighbors[a].add(b);neighbors[b].add(a);counts.set(k,(counts.get(k)||0)+1);}
@@ -75,8 +92,8 @@ function refine(m){
 function initial(id,stretch=1){
  if(id==="sphere")id="octahedron";if(id==="cylinder")id="cylinder-cage";
  let v,faces;
- if(id==="octahedron"){v=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];faces=[];for(const a of [0,1])for(const b of [2,3])for(const c of [4,5])faces.push([a,b,c]);}
- else if(id==="cylinder-cage"){const n=8;v=[];faces=[];for(const z of [-.75,.75])for(let i=0;i<n;i++){const t=2*Math.PI*i/n;v.push([Math.cos(t),Math.sin(t),z]);}for(let i=0;i<n;i++)faces.push([i,(i+1)%n,(i+1)%n+n,i+n]);}
+ if(id==="octahedron"){const r=Math.sqrt(3);v=[[r,0,0],[-r,0,0],[0,r,0],[0,-r,0],[0,0,r],[0,0,-r]];faces=[];for(const a of [0,1])for(const b of [2,3])for(const c of [4,5])faces.push([a,b,c]);}
+ else if(id==="cylinder-cage"){const n=8;v=[];faces=[];for(const z of [-.75,.75])for(let i=0;i<n;i++){const t=2*Math.PI*i/n;v.push([Math.cos(t)/Math.cos(Math.PI/n),Math.sin(t)/Math.cos(Math.PI/n),z]);}for(let i=0;i<n;i++)faces.push([i,(i+1)%n,(i+1)%n+n,i+n]);}
  else if(id==="two-quads"){v=[[-1,0,0],[0,0,0],[0,1,0],[-1,1,0],[0,0,1],[0,1,1]];faces=[[0,1,2,3],[1,4,5,2]];}
  else if(id==="cube"){v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];}
  else if(id==="twisted-grid"){v=[];faces=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=i-1,y=j-1;v.push([x,y,.6*x*y+.2*Math.sin(3*x+y)]);}for(let j=0;j<2;j++)for(let i=0;i<2;i++){const k=j*3+i;faces.push([k,k+1,k+4,k+3]);}}
@@ -95,11 +112,11 @@ function evaluate(id,level=4,armA=1,armB=1,angle=90,stretch=1,custom=null){
   // Independent test of the symmetric circular case. Not used in construction.
   if(!custom&&!closed&&Math.abs(armA-armB)<1e-8){const a=p[0],b=p[1],c=p[2],bis=unit(add(unit(sub(a,b)),unit(sub(c,b)))),center=add(b,mul(bis,armA/Math.cos(rad/2))),radius=dist(center,a);circle={center,radius};err=100*Math.max(...r.curve.map(q=>Math.abs(dist(q,center)-radius)))/radius;facet=100*Math.max(...r.curve.slice(1).map((q,i)=>Math.abs(dist(mix(q,r.curve[i],.5),center)-radius)))/radius;}
   const m={v:p.concat(r.curve),normals:p.concat(r.curve).map(()=>[0,0,1]),faces:[],loops:[]};
-  return {id,curve:true,cage:p,closed,...r,model:m,vertexError:err,facetError:facet,vertices:r.curve.length,polygons:r.refined.length,weight:null,size};
+  return {id,curve:true,cage:p,closed,...r,model:m,construction:'Cell-center point-normal subdivision',inputCondition:closed?'Closed planar control polygon. All vertices are controls.':'Open planar control polygon. Endpoints are anchored; intermediate points are controls.',vertexError:err,facetError:facet,vertices:r.curve.length,polygons:r.refined.length,weight:null,size};
  }
- const cage=custom?{v:custom.v.map(p=>p.slice()),faces:custom.faces.map(f=>f.slice()),normals:cageNormals(custom.v,custom.faces)}:initial(id,stretch);let m=cage;for(let i=0;i<level;i++)m=refine(m);const model=display(m),reference=!custom&&Math.abs(stretch-1)<1e-8?(["octahedron","sphere"].includes(id)?p=>Math.abs(len(p)-1):["cylinder-cage","cylinder","convex-cylinder","concave-cylinder"].includes(id)?p=>Math.abs(Math.hypot(p[0],p[1])-1):null):null;
+ const cage=custom?{v:custom.v.map(p=>p.slice()),faces:custom.faces.map(f=>f.slice()),normals:cageNormals(custom.v,custom.faces)}:initial(id,stretch);let m=dualCage(cage);for(let i=0;i<level;i++)m=refine(m);const model=display(m),reference=!custom&&Math.abs(stretch-1)<1e-8?(["octahedron","sphere"].includes(id)?p=>Math.abs(len(p)-1):["cylinder-cage","cylinder","convex-cylinder","concave-cylinder"].includes(id)?p=>Math.abs(Math.hypot(p[0],p[1])-1):null):null;
  let vertexError=null,facetError=null;if(reference){vertexError=100*Math.max(...m.v.map(reference));facetError=100*Math.max(...model.faces.map(f=>reference(avg(f.map(i=>m.v[i])))));}
- let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);referenceError=RS.referenceScore(c,{...model,C:{frame:{scale:scaleOf(cage.v)}}},ref);}return {id,curve:false,cage,model,refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
+ let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);const scored={...model,C:{frame:{scale:scaleOf(cage.v)}}};referenceError=["sphere","cylinder"].includes(id)?RS.referenceScore(c,scored,ref):RS.dev(scored,[ref]);}return {id,curve:false,cage,model,construction:'Cell-center point-normal subdivision',inputCondition:custom?'User-edited cage; no analytic reference.':(['sphere','octahedron'].includes(id)?'A full regular octahedral cage tangent to a unit sphere, not a spherical octant.':(['cylinder','cylinder-cage'].includes(id)?'A full regular eight-sided cage tangent to a unit cylinder, not a quarter-cylinder patch.':id==='cube'?'A regular cube with face centers at unit distance from its center.':RS.cases.some(c=>c.id===id)?'A coarse polygon cage sampled from the reference domain; it is not an exact boundary.':'An explicitly defined polygon cage.')),refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
 }
-return {cases,evaluate,refine,initial,normalAverage,polygonCurve};
+return {cases,evaluate,refine,initial,dualCage,normalAverage,polygonCurve};
 })();
