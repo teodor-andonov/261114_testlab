@@ -59,5 +59,12 @@ test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {ti
   await page.getByLabel("Subdivision",{exact:true}).selectOption("1");
   await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Maya preview updated"));
   const mayaDownload=page.waitForEvent("download");await page.getByRole("button",{name:"Export 3DM",exact:true}).click();assert.equal((await mayaDownload).suggestedFilename(),"square.3dm");
+  await page.keyboard.press("Control+k");await page.locator("#commandSearch").fill("Load Rhino IFC geometry & BIM demo");await page.keyboard.press("Enter");await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Demo loaded"),{},{timeout:65000});
+  await page.getByRole("button",{name:"Map parameters",exact:true}).first().click();await page.waitForFunction(()=>document.querySelector("#mapping-status").textContent.includes("Mapping valid"));assert.match(await page.locator("#mapping-file").innerText(),/cad-ifc-demo.3dm/);
+  await page.getByLabel("Filter source properties").fill("revision");await page.getByLabel("Property name revision").fill("RevisionIndex");await page.getByLabel("Property name revision").press("Tab");
+  assert.match(await page.locator("#mapping-panel tbody").innerText(),/Rhino_Coordination.RevisionIndex/);
+  const presetDownload=page.waitForEvent("download");await page.getByRole("button",{name:"Save preset",exact:true}).click();const preset=await presetDownload;assert.equal(preset.suggestedFilename(),"cad-ifc-demo.mapping.json");const presetBytes=await (await import("node:fs/promises")).readFile(await preset.path());assert.ok(JSON.parse(presetBytes.toString()).rules.some(r=>r.key==="revision"&&r.property==="RevisionIndex"));
+  const demoDownload=page.waitForEvent("download",{timeout:65000});await page.getByRole("button",{name:"Export native IFC",exact:true}).click();const demoFile=await demoDownload;const demoText=await (await import("node:fs/promises")).readFile(await demoFile.path(),"utf8");assert.match(demoText,/RevisionIndex/);assert.match(demoText,/Facade Panel: A/);assert.equal(demoFile.suggestedFilename(),"cad-ifc-demo.ifc");
+
  }catch(e){console.error(capture.join("\n"));if(page)console.error("STATUS:",await page.locator("#status").textContent().catch(()=>""),"STATS:",await page.locator("#stats").textContent().catch(()=>""));throw e;}finally{await browser?.close();server.kill();}
 });
