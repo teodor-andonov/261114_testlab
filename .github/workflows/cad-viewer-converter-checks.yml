@@ -72,6 +72,35 @@ jobs:
                   verts=shape.geometry.verts
                   extents=[max(verts[i::3])-min(verts[i::3]) for i in range(3)]
                   assert all(abs(a-b)<0.01 for a,b in zip(extents,[1.0,0.5,0.15])), (name,extents)
+          for name in ['test-bim.ifc','test-classes.ifc','test-curves.ifc']:
+              model=ifcopenshell.open(name)
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, (name,log.statements)
+              if name=='test-bim.ifc':
+                  walls=model.by_type('IfcWall')
+                  assert len(walls)==2
+                  assert len(model.by_type('IfcWallType'))==1
+                  assert len(model.by_type('IfcExtrudedAreaSolid'))==2
+                  assert len(model.by_type('IfcMaterialLayerSetUsage'))==2
+                  assert len(model.by_type('IfcBuildingStorey'))==2
+                  assert ifcopenshell.util.element.get_psets(walls[0])['Pset_WallCommon']['IsExternal'] is True
+                  assert ifcopenshell.util.element.get_psets(walls[0])['Pset_WallCommon']['FireRating']=='REI 60'
+                  for wall in walls:
+                      shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),wall)
+                      assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-3.0)<1e-6
+          for name in ['test-sphere.ifc','test-blocks.ifc']:
+              model=ifcopenshell.open(name)
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, (name,log.statements)
+              if name=='test-sphere.ifc':
+                  assert len(model.by_type('IfcSphere'))==1
+                  shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),model.by_type('IfcBuildingElementProxy')[0])
+                  assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-0.5235987756)<0.02
+              else:
+                  assert len(model.by_type('IfcWall'))==2
+                  assert len(model.by_type('IfcWallType'))==1
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium

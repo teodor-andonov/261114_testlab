@@ -17,6 +17,7 @@ test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {ti
   page.on("requestfailed",r=>capture.push("REQUEST FAILED: "+r.url()+" "+r.failure()?.errorText));
   page.on("response",r=>{if(r.status()>=400)capture.push(r.status()+" "+r.url());});
   await page.goto("http://127.0.0.1:4181/");
+  await page.getByRole("button",{name:"IFC mapping",exact:true}).click();await page.getByLabel("IFC class preset").selectOption("IfcWall");assert.match(await page.locator("#bim-guide pre").innerText(),/IfcExportAs = IfcWall/);await page.getByLabel("Filter mapping keys").fill("LoadBearing");assert.match(await page.locator("#bim-guide tbody").innerText(),/Pset_WallCommon.LoadBearing/);await page.getByRole("button",{name:"Close",exact:true}).click();
   await page.keyboard.press("Control+k");
   await page.locator("#commandSearch").fill("Load mesh-free BRep demo");
   await page.keyboard.press("Enter");

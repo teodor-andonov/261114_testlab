@@ -5,3 +5,11 @@ test-polygon.ifc
 
 test-curved.ifc
 test-cylinder.ifc
+
+test-bim.ifc
+test-classes.ifc
+test-points.ifc
+test-curves.ifc
+
+test-sphere.ifc
+test-blocks.ifc
