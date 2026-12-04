@@ -39,8 +39,8 @@ export const FIELDS=[
  ["IfcGeometry","Body.RepresentationType","No direct Revit parameter","Auto / Brep / SweptSolid. Controls representation, not classification or family behaviour."],
  ["Type.MySet.PanelCode","IfcTypeObject.HasPropertySets → Rhino_MySet.PanelCode","Rhino_MySet.PanelCode [type suffix]","Custom type-level text property. Requires IfcTypeName; shared by all instances."],
  ["MySet.PanelId","Rhino_MySet.PanelId","Rhino_MySet.PanelId","Custom instance text, e.g. P-001. Custom set names receive Rhino_ prefix."],
- ["PanelId (any plain key)","Rhino_UserText.PanelId","Rhino_UserText.PanelId","Unmapped user text is retained as an instance text property."],
- ["Rhino object GUID (automatic)","IfcRoot.GlobalId; Rhino_Source.ObjectId","IFC GUID; Rhino_Source.ObjectId","Stable object identity for coordination. No extra user text required."],
+ ["PanelId (any plain key)","Not exported unless mapped","—","Explicitly map custom properties in the conversion panel."],
+ ["Rhino object GUID (automatic)","IfcRoot.GlobalId","IFC GUID","Stable object identity for coordination. No extra user text required."],
  ["Wall dimensions (automatic)","Qto_WallBaseQuantities.Length / Width / Height / GrossVolume / NetVolume","Qto_WallBaseQuantities.*; not necessarily native dimensions","Derived from exact rectangular swept wall geometry, not typed in Rhino."]
 ];
 export function mappingRows(){

@@ -1,12 +1,14 @@
 // Two specimen rows in metres (Rhino file units are millimetres).
 // Generated locally with rhino3dm; no Revit, network or licensed sample assets.
 const p=(X,Y,Z)=>({X,Y,Z});
+const classes={Wall:"IfcWall",Slab:"IfcSlab",Beam:"IfcBeam",Column:"IfcColumn",Door:"IfcDoor",Window:"IfcWindow",Roof:"IfcRoof",Railing:"IfcRailing",Footing:"IfcFooting",Panel:"IfcPlate",Module:"IfcBuildingElementProxy",Geometry:"IfcBuildingElementProxy"};
+const keys={category:"ifc_class",subclass:"ifc_predefinedType",system:"ifc_family",configuration:"ifc_type",identifier:"ifc_tag",label:"ifc_name",finish:"ifc_material",storey:"ifc_storey",elevation_m:"ifc_storeyElevation",external:"ifc_Pset_WallCommon.IsExternal",host:"ifc_host",representation:"ifc_geometry"};
 const del=x=>x?.delete?.();
 export function makeIFCDemo(r){
  const doc=new r.File3dm();doc.settings.modelUnitSystem=r.UnitSystem.Millimeters;
  const layers=doc.layers,geometryLayer=layers.addLayer("01 Geometry specimens",{r:100,g:110,b:125,a:255}),bimLayer=layers.addLayer("02 BIM specimens",{r:170,g:145,b:115,a:255});
  let index=0;
- function add(name,geometry,attrs={},row=0){const a=new r.ObjectAttributes();a.name=name;a.layerIndex=row?bimLayer:geometryLayer;for(const [k,v] of Object.entries({label:name,identifier:(row?"B":"G")+"-"+String(++index).padStart(3,"0"),category:"Geometry",revision:"1",checked:"true",demo_label:name,...attrs}))a.setUserString(k,String(v));try{const id=doc.objects.add(geometry,a);if(!id||/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(id))throw Error("Could not add "+name);return id;}finally{del(a);del(geometry);}}
+ function add(name,geometry,attrs={},row=0){const a=new r.ObjectAttributes();a.name=name;a.layerIndex=row?bimLayer:geometryLayer;for(const [k,v] of Object.entries({label:name,identifier:(row?"B":"G")+"-"+String(++index).padStart(3,"0"),category:"Geometry",revision:"1",checked:"true",demo_label:name,...attrs}))a.setUserString(keys[k]||k,String(k==="category"?classes[v]:v));try{const id=doc.objects.add(geometry,a);if(!id||/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(id))throw Error("Could not add "+name);return id;}finally{del(a);del(geometry);}}
  function box(x,y,z,w,d,h){const bounds=new r.BoundingBox(p(x,y,z),p(x+w,y+d,z+h));try{return r.Brep.createFromBox(bounds);}finally{del(bounds);}}
  function patch(x,y,curved){const s=r.NurbsSurface.create(3,false,3,2,3,2);try{[0,0,1,1].forEach((v,i)=>s.knotsU.set(i,v));[0,1].forEach((v,i)=>s.knotsV.set(i,v));for(let u=0;u<3;u++)for(let v=0;v<2;v++)s.points.setPoint(u,v,p(x+u*600,y+v*1000,curved&&u===1?500:0));return r.Brep.createFromSurface(s);}finally{del(s);}}
  function quadMesh(x,y){const m=new r.Mesh(),vs=m.vertices,fs=m.faces;try{for(const q of [[0,0,0],[1000,0,0],[1000,800,0],[0,800,0],[0,0,600],[1000,0,600],[1000,800,600],[0,800,600]])vs.add(x+q[0],y+q[1],q[2]);for(const q of [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]])fs.addFace(...q);return m;}finally{del(vs);del(fs);}}
