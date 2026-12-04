@@ -89,6 +89,18 @@ jobs:
                   for wall in walls:
                       shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),wall)
                       assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-3.0)<1e-6
+          for name in ['test-sphere.ifc','test-blocks.ifc']:
+              model=ifcopenshell.open(name)
+              log=ifcopenshell.validate.json_logger()
+              ifcopenshell.validate.validate(model,log)
+              assert not log.statements, (name,log.statements)
+              if name=='test-sphere.ifc':
+                  assert len(model.by_type('IfcSphere'))==1
+                  shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),model.by_type('IfcBuildingElementProxy')[0])
+                  assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-0.5235987756)<0.02
+              else:
+                  assert len(model.by_type('IfcWall'))==2
+                  assert len(model.by_type('IfcWallType'))==1
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium

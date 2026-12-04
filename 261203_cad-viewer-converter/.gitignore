@@ -10,3 +10,6 @@ test-bim.ifc
 test-classes.ifc
 test-points.ifc
 test-curves.ifc
+
+test-sphere.ifc
+test-blocks.ifc
