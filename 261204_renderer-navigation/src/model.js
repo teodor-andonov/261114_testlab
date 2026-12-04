@@ -33,45 +33,22 @@ export function demo(kind='pavilion'){
   for(let i=0;i<4;i++){
     add(`Partition ${i+1}`,'Interior',[1+i*1.15,1.15,-1],[1.15,2.3,.23],walls,true);
   }
-  return {name:'Pavilion',parts,walk:true};
-}
-
-export function rhinoScene(imported, filename){
-  const parts=imported.meshes.filter(m=>!m.hidden).map(m=>{
-    const entity=imported.entities[m.entity];
-    const positions=m.positions.slice(), normals=m.normals.slice();
-    // Rhino/IFC Z-up to lab Y-up: a proper rotation, so triangle winding survives.
-    for(let i=0;i<positions.length;i+=3){
-      const y=positions[i+1]+m.origin[1], z=positions[i+2]+m.origin[2];
-      positions[i]+=m.origin[0]; positions[i+1]=z; positions[i+2]=-y;
-      const ny=normals[i+1]; normals[i+1]=normals[i+2]; normals[i+2]=-ny;
-    }
-    return {id:m.entity+1,name:entity.name,group:imported.layers[entity.layer]?.fullPath??'Objects',
-      type:entity.ifcClass,properties:entity.propertySets,positions,normals,indices:m.indices,color:m.color};
-  });
-  const omitted=Object.values(imported.skipped??{}).reduce((a,b)=>a+b,0)
-    +(imported.curves?.length??0)+(imported.pointClouds?.length??0)+(imported.textDots?.length??0)
-    +(imported.meshes.length-parts.length);
-  return {name:filename,parts,walk:false,omitted};
+  for(let i=0;i<4;i++)add(`Step ${i+1}`,'Interior',[-4,.08*(i+1),-2-i*.42],[1.5,.16*(i+1),.44],slab,true);
+  return {name:'Pavilion',parts,walkStart:[-2,0,6.8]};
 }
 
 export function prepare(model){
-  const bounds=new Box3(), point=new Vector3(), entities=new Map(), blockers=[];
+  const bounds=new Box3(), point=new Vector3(), entities=new Map();
   let triangles=0;
   for(const p of model.parts){
     const partBox=new Box3();
     for(let i=0;i<p.positions.length;i+=3) partBox.expandByPoint(point.fromArray(p.positions,i));
     bounds.union(partBox);
-    if(p.solid) blockers.push(partBox);
     const e=entities.get(p.id);
     if(e) e.bounds.union(partBox);
     else entities.set(p.id,{...p,bounds:partBox.clone()});
     triangles+=p.indices.length/3;
   }
   if(bounds.isEmpty()) throw new Error('No visible triangle meshes in this file.');
-  return {...model,bounds,entities,blockers,triangles};
-}
-
-export function rendererMeshes(parts){
-  return parts.map(p=>({expressId:p.id,positions:p.positions,normals:p.normals,indices:p.indices,color:p.color}));
+  return {...model,bounds,entities,triangles};
 }

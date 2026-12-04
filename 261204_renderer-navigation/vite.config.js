@@ -23,4 +23,4 @@ self.addEventListener('fetch',event=>{
 });`});
   }};
 }
-export default defineConfig({base:'./',plugins:[offlineAssets()],build:{outDir:'build',target:'esnext',license:{fileName:'THIRD-PARTY-LICENSES.md'}},optimizeDeps:{exclude:['@ifc-lite/rhino3dm','rhino3dm']}});
+export default defineConfig({base:'./',plugins:[offlineAssets()],build:{outDir:'build',target:'esnext',license:{fileName:'THIRD-PARTY-LICENSES.md'}},optimizeDeps:{exclude:['rhino3dm']}});

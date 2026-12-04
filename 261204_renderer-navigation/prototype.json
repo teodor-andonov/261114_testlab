@@ -1,8 +1,8 @@
 {
-  "title": "Renderer & Navigation Lab",
-  "description": "Compare Three.js and IFClite on the same CAD meshes, with cursor zoom, orbit pivots, and walk/fly navigation.",
+  "title": "Three.js Navigation Lab",
+  "description": "A standalone WebGL viewer with CAD orbit, cursor zoom, picked pivots, walk and fly.",
   "category": "CAD",
   "status": "Prototype",
   "icon": "drafting-compass",
-  "tags": ["Three.js", "IFClite", "WebGPU", "Navigation"]
+  "tags": ["Three.js", "WebGL", "Rhino", "Navigation"]
 }

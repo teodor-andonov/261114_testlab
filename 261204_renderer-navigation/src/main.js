@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {demo,prepare,rhinoScene} from './model.js';
+import {demo,prepare} from './model.js';
+import {readRhino} from './rhino.js';
 import {geometry,makeEngine} from './engines.js';
-import {eyeHeight,firstPersonDirection,stepFirstPerson} from './navigation.js';
+import {firstPersonDirection,createCollision,createWalker,walkStep,flyStep,maxCollisionTriangles} from './navigation.js';
 import themeCss from '../testlab-theme.css?inline';
 import './style.css';
 const themeStyle=document.createElement('style'); themeStyle.textContent=themeCss; document.head.append(themeStyle);
@@ -15,11 +16,14 @@ const orbit=new OrbitControls(perspective,viewport);
 orbit.enableDamping=true; orbit.dampingFactor=.14; orbit.zoomToCursor=true;
 orbit.minDistance=.06; orbit.maxDistance=1e5; orbit.maxPolarAngle=Math.PI-.02;
 let camera=perspective, target=orbit.target;
-let model, objects=[], engine, engineAttempt=0, loadAttempt=0, selected=null, yaw=0,pitch=0;
+let model, objects=[], engine, loadAttempt=0, selected=null, yaw=0,pitch=0, walker=null, jump=false;
+let frameMotion=null,pivotPoint=null,pivotUntil=0;
 let installMs=0, last=performance.now(), metricsAt=last, intervals=[], cpu=[], draws=null, background='#e8e8e6';
 const keys=new Set(), ray=new T.Raycaster(), ndc=new T.Vector2();
 const canvas=()=>surface.querySelector('canvas');
-const mode=()=>$('navigation').value;
+let navMode='orbit';
+const mode=()=>navMode;
+const walkAvailable=()=>model.triangles<=maxCollisionTriangles;
 let pointer=null;
 
 function theme(){background=getComputedStyle(document.documentElement).getPropertyValue('--view').trim()||'#e8e8e6';}
@@ -51,50 +55,80 @@ function setProjection(kind){
   }
 }
 
-function fit(bounds=model.bounds){
+function fit(bounds=model.bounds,{direction=[1,.65,1.15],smooth=false}={}){
   const center=bounds.getCenter(new T.Vector3()), span=bounds.getSize(new T.Vector3());
   const radius=Math.max(.04,span.length()/2);
   const vertical=T.MathUtils.degToRad(perspective.fov/2), horizontal=Math.atan(Math.tan(vertical)*perspective.aspect);
   const distance=1.16*radius/Math.sin(Math.min(vertical,horizontal));
-  target.copy(center);
-  camera.position.copy(center).addScaledVector(new T.Vector3(1,.65,1.15).normalize(),distance);
+  const destination=center.clone().addScaledVector(new T.Vector3(...direction).normalize(),distance);
   perspective.near=Math.max(.001,radius/10000); perspective.far=Math.max(1e3,distance*30);
   const half=1.14*radius/Math.min(1,perspective.aspect);
-  ortho.top=half;ortho.bottom=-half;ortho.zoom=1;
-  ortho.near=perspective.near;ortho.far=perspective.far;size();
-  camera.lookAt(target);orbit.update();
+  ortho.near=perspective.near;ortho.far=perspective.far;
+  if(smooth){
+    frameMotion={at:performance.now(),from:camera.position.clone(),to:destination,start:target.clone(),end:center,zoom:ortho.zoom,half0:ortho.top,half1:half};
+  }else{
+    frameMotion=null;target.copy(center);camera.position.copy(destination);
+    ortho.top=half;ortho.bottom=-half;ortho.zoom=1;size();camera.lookAt(target);orbit.update();
+  }
 }
 
 function updateHints(){
   const m=mode();
-  $('preset').disabled=m!=='orbit';$('projection').disabled=m!=='orbit';
-  $('reticle').hidden=m==='orbit';$('motion').hidden=m==='orbit';
-  for(const b of $('motion').querySelectorAll('button')) b.hidden=m==='walk'&&['KeyQ','KeyE'].includes(b.dataset.key);
+  $('preset').disabled=m!=='orbit';$('projection').disabled=m!=='orbit';$('view').disabled=m!=='orbit';
+  $('reticle').hidden=m==='orbit';$('motion').hidden=m==='orbit';$('speedControl').hidden=m==='orbit';
+  for(const b of $('motion').querySelectorAll('button'))
+    b.hidden=m==='walk'?['KeyQ','KeyE'].includes(b.dataset.key):['Space','KeyC'].includes(b.dataset.key);
   $('hints').textContent=m==='orbit'
-    ? ($('preset').value==='cad'?'Drag to orbit · right-drag to pan · scroll/pinch to zoom · double-click an object to set its pivot.':'Drag to orbit · right-drag to pan · scroll/pinch to zoom around the centre.')
-    : m==='walk'?'Drag to look · WASD / arrows to walk · Shift to move faster. Pavilion uses simple walls and columns as colliders.'
-    :'Drag to look · WASD / arrows to move · Q/E down/up · Shift to move faster.';
+    ? ($('preset').value==='rhino'?'Right-drag to orbit · Shift + right-drag to pan.':'Left-drag to orbit · right-drag to pan.')
+      +' Scroll or pinch to zoom · double-click a surface for its orbit pivot.'
+    : m==='walk'?'Drag or lock pointer to look · WASD / arrows to walk · Shift to sprint · Space to jump · hold C to crouch.'
+    :'Drag or lock pointer to look · WASD / arrows to move · Q/E down/up · Shift to boost.';
 }
 
 function navigation(next){
-  const old=orbit.enabled;
-  if(next==='walk'&&!model?.walk){next='fly';notice.textContent='Walk collision is only available in the pavilion. Using Fly.';}
-  $('navigation').value=next;
+  const old=mode(), wasOrbit=orbit.enabled;
+  if(next==='walk'&&!walkAvailable()){$('navigation').value=old;return;}
+  if(next==='orbit'&&document.pointerLockElement===viewport)document.exitPointerLock();
+  frameMotion=null;
+  $('navigation').value=next;navMode=next;
   orbit.enabled=next==='orbit';
   setProjection($('projection').value);
-  if(next==='walk'){
-    camera.position.set(-2,eyeHeight,6.8);yaw=0;pitch=0;
-  }else if(next==='fly'){
+  if(next==='walk'&&(!walker||old!=='walk')){
+    if(model.walkTree===undefined)model.walkTree=createCollision(model.parts);
+    const {min,max}=model.bounds;
+    const spawn=model.walkStart??[(min.x+max.x)/2,min.y, max.z+Math.max(.8,Math.min(3,(max.z-min.z)*.12))];
+    walker=createWalker(new T.Vector3(...spawn),model.walkTree,min.y);
+    camera.position.copy(walker.feet).add(new T.Vector3(0,walker.eye,0));yaw=0;pitch=0;
+  }else if(next==='fly'&&old!=='fly'){
     const d=target.clone().sub(camera.position).normalize();
     yaw=Math.atan2(d.x,-d.z);
     pitch=Math.max(-1.52,Math.min(1.52,Math.asin(d.y)));
-  }else if(!old){
+  }else if(next==='orbit'&&!wasOrbit){
     target.copy(camera.position).addScaledVector(firstPersonDirection(yaw,pitch),6);
     camera.lookAt(target);orbit.update();
   }
-  keys.clear();pointer=null;updateHints();
+  keys.clear();pointer=null;jump=false;updateHints();
 }
 
+function look(dx,dy){
+  yaw-=dx*.0038; pitch=T.MathUtils.clamp(pitch-dy*.0038,-1.52,1.52);
+}
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===viewport&&mode()!=='orbit')look(e.movementX,e.movementY);});
+document.addEventListener('pointerlockchange',()=>{keys.clear();pointer=null;});
+function lockPointer(){
+  if(!viewport.requestPointerLock){setNotice('Pointer lock is unavailable. Drag to look instead.');return;}
+  if(mode()==='orbit')navigation('fly');
+  try{
+    const pending=viewport.requestPointerLock?.();
+    if(pending?.catch)pending.catch(()=>{notice.textContent='Pointer lock is unavailable. Drag to look instead.';});
+  }catch{notice.textContent='Pointer lock is unavailable. Drag to look instead.';}
+}
+function setControlPreset(){
+  orbit.mouseButtons.LEFT=$('preset').value==='rhino'?null:T.MOUSE.ROTATE;
+  orbit.mouseButtons.MIDDLE=T.MOUSE.PAN;
+  orbit.mouseButtons.RIGHT=$('preset').value==='rhino'?T.MOUSE.ROTATE:T.MOUSE.PAN;
+  updateHints();
+}
 function hit(event){
   if(!engine)return;
   const r=viewport.getBoundingClientRect();
@@ -108,7 +142,8 @@ function pick(event){
 }
 viewport.addEventListener('contextmenu',e=>e.preventDefault());
 viewport.addEventListener('pointerdown',e=>{
-  if(e.target.closest('button')||(e.button!==0&&mode()!=='orbit'))return;
+  if(e.target.closest('button')||(e.button!==0&&mode()!=='orbit')||document.pointerLockElement===viewport)return;
+  frameMotion=null; $('view').value='';
   if(pointer){pointer.multi=true;return;}
   pointer={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,button:e.button,moved:false};
   if(mode()!=='orbit')viewport.setPointerCapture(e.pointerId);
@@ -117,8 +152,7 @@ viewport.addEventListener('pointermove',e=>{
   if(pointer?.id!==e.pointerId)return;
   if(Math.hypot(e.clientX-pointer.sx,e.clientY-pointer.sy)>5)pointer.moved=true;
   if(mode()!=='orbit'){
-    yaw-=(e.clientX-pointer.x)*.0038;
-    pitch=T.MathUtils.clamp(pitch-(e.clientY-pointer.y)*.0038,-1.52,1.52);
+    look(e.clientX-pointer.x,e.clientY-pointer.y);
     pointer.x=e.clientX;pointer.y=e.clientY;
   }
 });
@@ -128,10 +162,14 @@ viewport.addEventListener('pointerup',e=>{
   pointer=null;
 });
 viewport.addEventListener('pointercancel',()=>pointer=null);
+viewport.addEventListener('wheel',()=>{frameMotion=null;}, {passive:true});
 viewport.addEventListener('dblclick',e=>{
-  if(mode()!=='orbit'||$('preset').value!=='cad')return;
+  if(mode()!=='orbit')return;
   const item=pick(e);
-  if(item){target.copy(item.point);camera.lookAt(target);orbit.update();}
+  if(item){
+    pivotPoint=item.point.clone();pivotUntil=performance.now()+1350;
+    frameMotion={at:performance.now(),from:camera.position.clone(),to:camera.position.clone(),start:target.clone(),end:pivotPoint.clone(),zoom:ortho.zoom,half0:ortho.top,half1:ortho.top,keepZoom:true};
+  }
 });
 
 const groupRows=new Map();
@@ -187,40 +225,28 @@ function select(id){
 
 function frameSelection(){
   if(mode()!=='orbit')navigation('orbit');
-  fit(model.entities.get(selected)?.bounds??model.bounds);
+  fit(model.entities.get(selected)?.bounds??model.bounds,{smooth:true});
 }
-function switchEngine(requested){
-  const run=++engineAttempt;
-  engine?.dispose();engine=null;
-  surface.replaceChildren(document.createElement('canvas'));
-  const stage=canvas(), referenceModel=model, referenceObjects=objects;
-  notice.textContent=requested==='ifc'?'Starting IFClite WebGPU…':'Starting Three.js WebGL…';
+function startRenderer(){
+  const stage=document.createElement('canvas');
+  surface.replaceChildren(stage);
   const start=performance.now();
-  async function startEngine(){
-    try{
-      const built=await makeEngine(requested,stage,referenceObjects,referenceModel);
-      if(run!==engineAttempt){built.dispose();return;}
-      engine=built;installMs=performance.now()-start;intervals=[];cpu=[];draws=null;size();
-      notice.textContent=referenceModel.omitted?`${referenceModel.omitted} unsupported or hidden items omitted.`:'';
-    }catch(e){
-      if(run!==engineAttempt)return;
-      const reason=e instanceof Error?e.message:String(e);
-      if(requested==='ifc'){
-        $('engine').value='three';
-        const after=await switchEngine('three');
-        if(after&&run+1===engineAttempt)
-          notice.textContent=`IFClite could not start (${reason}). Showing Three.js WebGL instead.`;
-      }else notice.textContent=`Three.js WebGL could not start (${reason}). The project and inspector still work.`;
-    }
-    return run===engineAttempt&&!!engine;
-  }
-  return startEngine();
+  try{engine=makeEngine(stage,objects);installMs=performance.now()-start;size();setNotice();}
+  catch(error){engine=null;setNotice(`WebGL could not start. The project browser and inspector still work. (${error.message})`);}
 }
-
+let renderMessage='';
+function setNotice(message=''){
+  renderMessage=message; showNotice();
+}
+function showNotice(){
+  const missing=model?.omitted?`${model.omitted} hidden or unsupported Rhino objects omitted.`:'';
+  const units=model?.unitsAssumed?'Rhino file units were unspecified or unsupported; assuming metres.':'';
+  notice.textContent=[renderMessage,missing,units].filter(Boolean).join(' ');
+}
 function setModel(next){
-  model=prepare(next);
-  engine?.dispose();engine=null;
-  for(const m of objects){m.geometry.dispose();m.userData.base.dispose();}
+  model=prepare(next);walker=null;pivotPoint=null;
+  const previous=objects;
+  for(const m of previous){m.geometry.dispose();m.userData.base.dispose();}
   objects=model.parts.map(p=>{
     const base=new T.MeshStandardMaterial({
       color:new T.Color().setRGB(...p.color.slice(0,3),T.SRGBColorSpace),
@@ -229,9 +255,10 @@ function setModel(next){
     const m=new T.Mesh(geometry(p),base);
     m.userData={id:p.id,base};m.updateMatrixWorld();return m;
   });
-  $('navigation').querySelector('[value=walk]').disabled=!model.walk;
-  navigation('orbit');fit();renderTree();select(null);
-  return switchEngine($('engine').value);
+  $('navigation').querySelector('[value=walk]').disabled=!walkAvailable();
+  navigation('orbit');$('view').value='';fit();renderTree();select(null);
+  if(engine){engine.setObjects(objects);setNotice();}else startRenderer();
+  intervals=[];cpu=[];draws=null;
 }
 
 let activeScene='pavilion';
@@ -242,22 +269,25 @@ async function loadScene(kind,file){
   }
   try{
     notice.textContent='Reading Rhino meshes locally…';
-    const {readRhino3dm}=await import('@ifc-lite/rhino3dm');
+    const {getRhino}=await import('./rhino-runtime.js');
     const bytes=file?await file.arrayBuffer():await fetch(new URL('rhino-demo.3dm',new URL(import.meta.env.BASE_URL,location.href))).then(r=>{
       if(!r.ok)throw new Error('Could not fetch the bundled demo.');
       return r.arrayBuffer();
     });
-    const result=await readRhino3dm(new Uint8Array(bytes),{bakeInstances:true,maxTriangles:3_000_000});
+    const rhino=await getRhino();
+    const result=readRhino(rhino,new Uint8Array(bytes),file?.name??'Rhino pavilion');
     if(run!==loadAttempt)return;
-    await setModel(rhinoScene(result,file?.name??'Rhino mapping demo'));
+    setModel(result);
     if(run===loadAttempt)activeScene=kind;
   }catch(e){if(run===loadAttempt){notice.textContent=e.message;$('scene').value=activeScene;}}
 }
-$('engine').onchange=()=>switchEngine($('engine').value);
 $('scene').onchange=()=>loadScene($('scene').value);
 $('navigation').onchange=()=>{navigation($('navigation').value);viewport.focus();};
-$('preset').onchange=()=>{orbit.zoomToCursor=$('preset').value==='cad';updateHints();};
-$('projection').onchange=()=>setProjection($('projection').value);
+$('preset').onchange=setControlPreset;
+$('projection').onchange=()=>{frameMotion=null;setProjection($('projection').value);};
+const views={iso:[1,.65,1.15],top:[0,1,.001],front:[0,0,1],right:[1,0,0]};
+$('view').onchange=()=>{const direction=views[$('view').value];if(direction)fit(model.bounds,{direction,smooth:true});};
+$('speed').oninput=()=>{$('speedValue').textContent=Number($('speed').value).toFixed(2)+'×';};
 $('file').onchange=()=>{
   const file=$('file').files[0];
   if(file){
@@ -271,62 +301,79 @@ $('file').onchange=()=>{
 const palette=$('palette'), search=$('search');
 const actions={
   'Open local Rhino .3dm':()=>$('file').click(),
-  'Fit model':()=>{if(mode()!=='orbit')navigation('orbit');fit();},
+  'Fit model':()=>{if(mode()!=='orbit')navigation('orbit');fit(model.bounds,{smooth:true});},
   'Frame selection':frameSelection,
   'Reset orbit':()=>{navigation('orbit');fit();},
-  'Walk pavilion':()=>navigation('walk'),
+  'Walk':()=>navigation('walk'),
+  'Lock pointer for first-person look':lockPointer,
   'Fly':()=>navigation('fly'),
 };
 function showActions(){
   const dest=$('actions');dest.replaceChildren();
   for(const [name,fn] of Object.entries(actions)){
     if(!name.toLowerCase().includes(search.value.trim().toLowerCase()))continue;
-    if(name==='Walk pavilion'&&!model.walk)continue;
+    if(name==='Walk'&&!walkAvailable())continue;
     const b=document.createElement('button');b.textContent=name;b.onclick=()=>{palette.close();fn();};dest.append(b);
   }
 }
 $('commands').onclick=()=>{search.value='';showActions();palette.showModal();search.focus();};search.oninput=showActions;
 search.onkeydown=e=>{if(e.key==='Enter')$('actions').querySelector('button')?.click();};
-const movement=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'];
+const movement=['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyC'];
 window.addEventListener('keydown',e=>{
   if(e.target.closest('input,select,button,textarea')||palette.open)return;
   if(e.code==='KeyK'&&(e.metaKey||e.ctrlKey||!e.altKey)){e.preventDefault();$('commands').click();return;}
-  if(mode()!=='orbit'&&movement.includes(e.code)){e.preventDefault();keys.add(e.code);}
+  if(mode()!=='orbit'&&movement.includes(e.code)){e.preventDefault();if(e.code==='Space'&&!e.repeat)jump=true;keys.add(e.code);}
+  if(['Digit1','Digit2','Digit3'].includes(e.code)){const modes={Digit1:'orbit',Digit2:'walk',Digit3:'fly'};navigation(modes[e.code]);}
+  if(e.code==='KeyL')lockPointer();
   if(e.code==='KeyF')frameSelection();
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',()=>keys.clear());
 for(const b of $('motion').querySelectorAll('button')){
-  b.addEventListener('pointerdown',e=>{e.stopPropagation();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);});
+  b.addEventListener('pointerdown',e=>{e.stopPropagation();b.setPointerCapture(e.pointerId);if(b.dataset.key==='Space')jump=true;keys.add(b.dataset.key);});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{e.stopPropagation();keys.delete(b.dataset.key);});
 }
 const held=(...options)=>+options.some(k=>keys.has(k));
 function tick(now){
   requestAnimationFrame(tick);
   const dt=(now-last)/1000;last=now;
-  if(mode()==='orbit')orbit.update();
-  else if(model){
+  if(mode()==='orbit'){
+    if(frameMotion){
+      const m=frameMotion,t=Math.min(1,(now-m.at)/300),ease=t*t*(3-2*t);
+      camera.position.lerpVectors(m.from,m.to,ease);target.lerpVectors(m.start,m.end,ease);
+      if(camera.isOrthographicCamera&&!m.keepZoom){
+        ortho.top=T.MathUtils.lerp(m.half0,m.half1,ease);ortho.bottom=-ortho.top;
+        ortho.zoom=T.MathUtils.lerp(m.zoom,1,ease);
+        const halfWidth=ortho.top*perspective.aspect;ortho.left=-halfWidth;ortho.right=halfWidth;
+        ortho.updateProjectionMatrix();
+      }
+      if(t===1)frameMotion=null;
+    }
+    orbit.update();
+  }else if(model){
     const walking=mode()==='walk';
-    const pos=stepFirstPerson(camera.position,{yaw,pitch,walking,dt,
-      forward:held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),
+    const input={yaw,pitch,dt,forward:held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),
       strafe:held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),
-      lift:held('KeyE')-held('KeyQ'),speed:(walking?3.2:5)*(held('ShiftLeft','ShiftRight')?2.4:1)},model.blockers);
+      lift:held('KeyE')-held('KeyQ'),speed:(walking?3.2:5)*Number($('speed').value)*(held('ShiftLeft','ShiftRight')?1.9:1),
+      crouch:keys.has('KeyC'),jump};
+    const pos=walking?walkStep(walker,input):flyStep(camera.position,input);
+    jump=false;
     camera.position.copy(pos);target.copy(pos).add(firstPersonDirection(yaw,pitch));camera.lookAt(target);
   }
   if(engine){
     const start=performance.now();
     try{
-      draws=engine.draw(camera,target,selected,background);
+      draws=engine.draw(camera,selected,background);
       if(dt<.25){intervals.push(dt*1000);cpu.push(performance.now()-start);}
-    }catch(e){
-      engine.dispose();engine=null;
-      if($('engine').value==='ifc'){
-        $('engine').value='three';switchEngine('three').then(ok=>{
-          if(ok)notice.textContent=`IFClite rendering stopped (${e.message}). Showing Three.js WebGL instead.`;
-        });
-      }else notice.textContent=e.message;
-    }
+    }catch(e){engine.dispose();engine=null;setNotice(`WebGL stopped: ${e.message}`);}
   }
+  const pivot=$('pivot');
+  if(pivotPoint&&now<pivotUntil&&mode()==='orbit'&&engine){
+    camera.updateMatrixWorld();
+    const p=pivotPoint.clone().project(camera);
+    pivot.hidden=p.z>1||p.z< -1||Math.abs(p.x)>1||Math.abs(p.y)>1;
+    pivot.style.left=`${(p.x+1)*50}%`;pivot.style.top=`${(1-p.y)*50}%`;
+  }else pivot.hidden=true;
   if(model&&now-metricsAt>500){
     const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
     const f=mean(intervals),c=mean(cpu);
@@ -335,6 +382,6 @@ function tick(now){
     intervals=[];cpu=[];metricsAt=now;
   }
 }
-loadScene('pavilion');requestAnimationFrame(tick);
+loadScene('pavilion');setControlPreset();requestAnimationFrame(tick);
 if(import.meta.env.PROD&&'serviceWorker' in navigator)
   navigator.serviceWorker.register(new URL('offline.js',new URL(import.meta.env.BASE_URL,location.href))).catch(()=>{});
