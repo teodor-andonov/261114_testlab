@@ -240,13 +240,13 @@ function updateRendererStatus(){
     :'Renderer unavailable';
 }
 function setBackendNotice(){
-  if(!engine){
-    const unavailable=requestedRenderer==='webgl'
-      ?'WebGL 2 could not start. Try WebGPU if your browser supports it.'
-      :'WebGPU and WebGL 2 could not start in this browser.';
-    setNotice(unavailable+' The project browser and inspector still work.');return;
-  }
-  if(engine.kind!==requestedRenderer)setNotice(`${rendererNames[requestedRenderer]} was unavailable. Using ${rendererNames[engine.kind]}.`);
+  if(!engine){setNotice('No rendering backend is available. The project browser and inspector still work.');return;}
+  if(engine.kind==='cpu'){
+    const message=requestedRenderer==='cpu'?'CPU preview uses simplified lighting.'
+      :requestedRenderer==='webgl'?'WebGL 2 could not start. Using CPU preview.'
+      :'Neither WebGPU nor WebGL 2 could start. Using CPU preview.';
+    setNotice(message+(engine.simplified?' Dense models show bounding boxes for up to 2,000 parts.':''));
+  }else if(engine.kind!==requestedRenderer)setNotice(`${rendererNames[requestedRenderer]} was unavailable. Using ${rendererNames[engine.kind]}.`);
   else setNotice();
 }
 async function startRenderer(preference=requestedRenderer,skip=null){
@@ -259,6 +259,7 @@ async function startRenderer(preference=requestedRenderer,skip=null){
       const next=await makeEngine(stage,candidate);
       if(run!==renderAttempt){next.dispose();return;}
       if(next.kind===skip){next.dispose();continue;}
+      next.setObjects(objects);
       const previous=engine;engine=next;
       surface.replaceChildren(stage);
       try{previous?.dispose();}catch{}
@@ -298,7 +299,7 @@ function setModel(next){
   $('navigation').querySelector('[value=walk]').disabled=!walkAvailable();
   navigation('orbit');$('view').value='';fit();renderTree();select(null);
   sharedScene.setObjects(objects);
-  if(engine)setBackendNotice();else if(!startingRenderer)startRenderer();
+  if(engine){engine.setObjects(objects);setBackendNotice();}else if(!startingRenderer)startRenderer();
   intervals=[];cpu=[];draws=null;
 }
 
@@ -405,8 +406,8 @@ function tick(now){
     const start=performance.now();
     try{
       sharedScene.update(selected,background);
-      draws=engine.draw(sharedScene,camera);
-      if(dt<.25){intervals.push(dt*1000);cpu.push(performance.now()-start);}
+      const count=engine.draw(sharedScene,camera,selected,background);
+      if(count!==null){draws=count;if(dt<.25){intervals.push(dt*1000);cpu.push(performance.now()-start);}}
     }catch(e){
       const failed=engine.kind;try{engine.dispose();}catch{}engine=null;
       if(!startingRenderer)startRenderer(requestedRenderer,failed);
@@ -423,7 +424,7 @@ function tick(now){
     const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
     const f=mean(intervals),c=mean(cpu);
     $('metrics').textContent=`${model.entities.size.toLocaleString()} elements · ${model.triangles.toLocaleString()} triangles\n`
-      +(engine?`${Math.round(1000/f)||'–'} fps · ${Number.isFinite(c)?c.toFixed(2):'–'} ms CPU/frame\n${draws??'–'} draw calls · ${Math.round(installMs)} ms startup`:'Renderer inactive');
+      +(engine?`${Math.round(1000/f)||'–'} fps · ${Number.isFinite(c)?c.toFixed(2):'–'} ms CPU/frame\n${draws??'–'} ${engine.kind==='cpu'?'software objects':'draw calls'} · ${Math.round(installMs)} ms startup`:'Renderer inactive');
     intervals=[];cpu=[];metricsAt=now;
   }
 }
