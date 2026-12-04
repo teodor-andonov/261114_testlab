@@ -105,7 +105,18 @@ jobs:
           log=ifcopenshell.validate.json_logger()
           ifcopenshell.validate.validate(model,log)
           assert not log.statements, log.statements
-          assert len(model.by_type('IfcElement'))==26
+          assert len([e for e in model.by_type('IfcElement') if not e.is_a('IfcOpeningElement')])==26
+          assert len(model.by_type('IfcOpeningElement'))==2
+          assert len(model.by_type('IfcRelVoidsElement'))==2
+          assert len(model.by_type('IfcRelFillsElement'))==2
+          assert len(model.by_type('IfcRepresentationMap'))>=10
+          hosted=next(w for w in model.by_type('IfcWall') if w.Tag=='B-011')
+          wallshape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),hosted)
+          volume=ifcopenshell.util.shape.get_volume(wallshape.geometry)
+          assert abs(volume-(4.4*.2*2.8-.9*.2*1.8-1.2*.2*1.0))<1e-5, volume
+          for product in model.by_type('IfcPlate'):
+              shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),product)
+              assert len(shape.geometry.verts)>0
           assert len(model.by_type('IfcWall'))==3
           assert len(model.by_type('IfcWallType'))==2
           assert len(model.by_type('IfcPlate'))==3
