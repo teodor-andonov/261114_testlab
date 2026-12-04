@@ -21,25 +21,39 @@ export const CLASSES={
  IfcBuildingElementPart:common("Parts / Generic Models","")
 };
 const keyClass=new Map(Object.keys(CLASSES).map(k=>[k.toLowerCase(),k]));
+// Four columns: Rhino input, IFC output, expected Revit display, purpose / example.
+// Revit names are based on the English reference importer. Actual bindings depend on version/template.
 export const FIELDS=[
- ["IfcExportAs","IFC class; optionally IfcWall.SOLIDWALL. Alias: ifcClass","IfcWall"],
- ["IfcExportType","PredefinedType enumeration. Alias: IfcPredefinedType","SOLIDWALL"],
- ["IfcName","Occurrence name (defaults to Rhino object name)","Wall-001"],
- ["IfcTypeName","Shared IFC type name; same class and name share one type","Basic Wall 250mm"],
- ["IfcFamilyName","Optional family hint, stored as metadata; does NOT load/create RFA","Basic Wall"],
- ["IfcDescription","Occurrence description","External wall"],
- ["IfcObjectType","Occurrence custom object type; required for USERDEFINED","Custom Wall"],
- ["IfcTag","Occurrence tag / mark","W-001"],
- ["IfcMaterial","IFC material name; alias: material","Concrete"],
- ["IfcStorey","Spatial containment / building storey","Level 01"],
- ["IfcStoreyElevation","Storey elevation in metres (world geometry stays fixed)","0"],
- ["IfcGeometry","Auto, Brep or SweptSolid (native mode; swept currently wall box only)","Auto"],
- ["Pset_WallCommon.IsExternal","Typed IFC boolean","true"],
- ["Pset_WallCommon.LoadBearing","Typed IFC boolean","false"],
- ["Pset_WallCommon.FireRating","Typed IFC label","REI 60"],
- ["Type.Pset_WallCommon.IsExternal","Shared type-level property","true"],
- ["MySet.PanelId","Custom IFC property set (renamed Rhino_MySet)","P-001"]
+ ["IfcExportAs","Entity class (e.g. IfcWall)","Category; Export to IFC As","Classifies the object. Example: IfcWall. Revit category mapping is configurable. Alias: ifcClass."],
+ ["IfcExportType","PredefinedType","IFC Predefined Type","Subtype enumeration, not a family type. Example: SOLIDWALL. Alias: IfcPredefinedType."],
+ ["IfcFamilyName","Rhino_RevitMapping.FamilyName; prefix of type Name","Rhino_RevitMapping.FamilyName; part of Type name","Optional family grouping, e.g. Facade Panel. Does not create or load an RFA or set Revit's actual Family field."],
+ ["IfcTypeName","IfcTypeObject.Name + IfcRelDefinesByType","Type; IfcName [Type]","A shared configuration, e.g. A-1200x600. When FamilyName is present, IFC type Name is Family: Type. Same class/family/type shares a definition."],
+ ["IfcName","IfcRoot.Name","IfcName; element name where supported","Instance name, e.g. P-001. Defaults to Rhino object name."],
+ ["IfcDescription","IfcRoot.Description","IfcDescription; Description where supported","Description of the occurrence."],
+ ["IfcObjectType","IfcObject.ObjectType; IfcElementType.ElementType","Custom subtype metadata; importer-dependent","Required for USERDEFINED. Not a Revit family name."],
+ ["IfcTag","IfcElement.Tag","IfcTag (not necessarily Mark)","Unique occurrence mark, e.g. P-001."],
+ ["IfcMaterial","IfcMaterial.Name + material association","IfcMaterial; material assignment where supported","Material name, e.g. Aluminium. Swept walls also receive one material layer. Alias: material."],
+ ["IfcStorey","IfcBuildingStorey.Name + containment","Level / spatial containment, importer-dependent","Level name, e.g. Level 01."],
+ ["IfcStoreyElevation","IfcBuildingStorey.Elevation + placement","Level elevation, importer-dependent","Elevation in metres, e.g. 3.2. Object world position is preserved."],
+ ["IfcGeometry","Body.RepresentationType","No direct Revit parameter","Auto / Brep / SweptSolid. Controls representation, not classification or family behaviour."],
+ ["Type.MySet.PanelCode","IfcTypeObject.HasPropertySets → Rhino_MySet.PanelCode","Rhino_MySet.PanelCode [type suffix]","Custom type-level text property. Requires IfcTypeName; shared by all instances."],
+ ["MySet.PanelId","Rhino_MySet.PanelId","Rhino_MySet.PanelId","Custom instance text, e.g. P-001. Custom set names receive Rhino_ prefix."],
+ ["PanelId (any plain key)","Rhino_UserText.PanelId","Rhino_UserText.PanelId","Unmapped user text is retained as an instance text property."],
+ ["Rhino object GUID (automatic)","IfcRoot.GlobalId; Rhino_Source.ObjectId","IFC GUID; Rhino_Source.ObjectId","Stable object identity for coordination. No extra user text required."],
+ ["Wall dimensions (automatic)","Qto_WallBaseQuantities.Length / Width / Height / GrossVolume / NetVolume","Qto_WallBaseQuantities.*; not necessarily native dimensions","Derived from exact rectangular swept wall geometry, not typed in Rhino."]
 ];
+export function mappingRows(){
+ const rows=[...FIELDS];
+ const notes={IsExternal:"External element",LoadBearing:"Structural load-bearing intent",FireRating:"Fire resistance rating (e.g. REI 60)",ThermalTransmittance:"Thermal transmittance in W/m²K",AcousticRating:"Acoustic performance rating",ExtendToStructure:"Extends to structure",Compartmentation:"Fire compartment boundary",FireExit:"Fire exit",SelfClosing:"Self-closing",SmokeStop:"Smoke stop",HandicapAccessible:"Accessible"};
+ for(const [set,props] of Object.entries(PSETS))for(const [key,measure] of Object.entries(props)){
+ const field=set+"."+key,kind=measure==="IFCBOOLEAN"?"Yes/no; true or false":measure==="IFCLABEL"?"Text label":"Nonnegative number";
+ rows.push([field,field+" ("+measure+")",field, (notes[key]||key)+". "+kind+". Instance property."]);
+ rows.push(["Type."+field,"IfcTypeObject.HasPropertySets → "+field+" ("+measure+")",field+" [type suffix]",(notes[key]||key)+". "+kind+". Shared type property; requires IfcTypeName."]);
+ }
+ return rows;
+}
+export function ifcTypeDisplayName(mapping){return mapping.family?mapping.family+": "+mapping.typeName:mapping.typeName;}
+
 const bools=["IsExternal","LoadBearing","ExtendToStructure","Compartmentation","HandicapAccessible","FireExit","SelfClosing","SmokeStop","Combustible"];
 // Curated official properties, not a universal IFC property schema. Unknown reserved Pset_ fields are rejected.
 const commonFields={IsExternal:"IFCBOOLEAN",LoadBearing:"IFCBOOLEAN",FireRating:"IFCLABEL",ThermalTransmittance:"IFCTHERMALTRANSMITTANCEMEASURE",AcousticRating:"IFCLABEL"};
@@ -68,5 +82,5 @@ export function readMapping(record){const raw=record.userText||{},m=new Map(Obje
  if(Object.keys(typeProps).length&&!typeName)throw Error("Type properties require IfcTypeName");
  return {kind,pre,typeName,objectType,family,geometry,name:get("IfcName")||record.name||record.id,description:get("IfcDescription"),tag:get("IfcTag"),material:get("IfcMaterial","material"),storey:get("IfcStorey")||"Model",elevation:e,props,typeProps};
 }
-export function preset(kind){const c=CLASSES[kind];if(!c)throw Error("Unknown class");const data={IfcExportAs:kind,IfcExportType:c.values.filter(Boolean)[0]||"NOTDEFINED",IfcName:kind.slice(3)+"-001",IfcTypeName:kind.slice(3)+" Type A",IfcMaterial:"Concrete",IfcStorey:"Level 01",IfcStoreyElevation:"0"};if(kind==="IfcWall"){data.IfcGeometry="Auto";data["Pset_WallCommon.IsExternal"]="true";data["Pset_WallCommon.LoadBearing"]="false";}return data;}
+export function preset(kind){const c=CLASSES[kind];if(!c)throw Error("Unknown class");const data={IfcExportAs:kind,IfcExportType:c.values.filter(Boolean)[0]||"NOTDEFINED",IfcName:kind.slice(3)+"-001",IfcFamilyName:kind.slice(3),IfcTypeName:"Type A",IfcMaterial:"Concrete",IfcStorey:"Level 01",IfcStoreyElevation:"0"};if(kind==="IfcWall"){data.IfcGeometry="Auto";data["Pset_WallCommon.IsExternal"]="true";data["Pset_WallCommon.LoadBearing"]="false";}return data;}
 export function stableJSON(x){if(x&&typeof x==="object"&&!Array.isArray(x))return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+stableJSON(x[k])).join(",")+"}";return JSON.stringify(x);}
