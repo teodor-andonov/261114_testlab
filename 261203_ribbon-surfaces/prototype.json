@@ -1,7 +1,7 @@
 {
   "title": "Ribbon Surfaces",
-  "description": "Approximating nonlinear cage refinement and geometry-specific construction notes for A, A2 and C.",
-  "version": "0.5.1",
+  "description": "Approximating polygon cages, analytic subdivision experiments and editable vertex, edge and face topology.",
+  "version": "0.5.2",
   "icon": "box",
   "category": "Geometry",
   "tags": [
