@@ -128,6 +128,16 @@ jobs:
           assert isinstance(props['Rhino_Coordination']['Checked'],bool)
           assert props['Rhino_UserText']['category']=='Panel'
           assert ifcopenshell.util.element.get_type(panel).Name=='Facade Panel: A'
+          alternative=ifcopenshell.open('test-demo-revit-test.ifc')
+          log=ifcopenshell.validate.json_logger()
+          ifcopenshell.validate.validate(alternative,log)
+          assert not log.statements, log.statements
+          sphere=next(e for e in alternative.by_type('IfcBuildingElementProxy') if e.Name=='09 Sphere')
+          shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),sphere)
+          assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-0.5235987756)<0.02
+          mesh=next(e for e in alternative.by_type('IfcBuildingElementProxy') if e.Name=='10 Quad mesh')
+          shape=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),mesh)
+          assert abs(ifcopenshell.util.shape.get_volume(shape.geometry)-0.48)<1e-6
           PY
       - run: npm run build
       - run: npx playwright install --with-deps chromium
