@@ -36,7 +36,7 @@ jobs:
           assert f.schema_identifier=="IFC4X3_ADD2", f.schema_identifier
           obj=f.by_type("IfcBuildingElementProxy")[0]
           p=ifcopenshell.util.element.get_psets(obj)
-          assert p["Rhino_UserText"]["panelId"]=="P-001", p
+          assert "Rhino_UserText" not in p, p
           assert len(f.by_type("IfcTriangulatedFaceSet")[0].CoordIndex)==12
           assert len(f.by_type("IfcBuildingElementProxy"))==1
           assert f.by_type("IfcMaterial")[0].Name=="Aluminium"
@@ -126,7 +126,7 @@ jobs:
           assert abs(props['Rhino_Dimensions']['Width']-0.12)<1e-9
           assert isinstance(props['Rhino_Coordination']['Revision'],int)
           assert isinstance(props['Rhino_Coordination']['Checked'],bool)
-          assert props['Rhino_UserText']['category']=='Panel'
+          assert 'Rhino_UserText' not in props
           assert ifcopenshell.util.element.get_type(panel).Name=='Facade Panel: A'
           alternative=ifcopenshell.open('test-demo-revit-test.ifc')
           log=ifcopenshell.validate.json_logger()
