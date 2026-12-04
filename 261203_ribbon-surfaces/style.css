@@ -4,3 +4,5 @@
 #subControls{padding:8px 0 0;border-top:1px solid var(--border)}#subControls .range input{width:110px}#cornerNote{font-size:11px;line-height:1.5}
 #editTools{padding:8px 0;border-bottom:1px solid var(--border)}#editTools label{min-width:100px}#editTools[hidden]{display:none!important}
 .viewport{position:relative}.geometry-info{position:absolute;right:12px;top:10px;z-index:3;padding:5px 8px;background:var(--panel);border-color:var(--border);font-size:16px;line-height:1.1}.geometry-note{float:right;margin-left:6px;padding:0 4px;border:0;background:transparent;color:var(--muted);font-size:15px}#dialog{max-width:min(620px,92vw);max-height:85vh;overflow:auto}#dialogBody{white-space:pre-wrap;line-height:1.65;font-size:13px;color:var(--ink)}
+
+.editgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.editgrid button{min-width:0;white-space:normal;text-align:center}#topologyTools{border-top:1px solid var(--border);padding-top:10px;margin-top:12px}#topologyTools input[type=number]{width:100%}#cageStats,#topologyNote{font-size:11px;color:var(--muted)}
