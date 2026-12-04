@@ -138,7 +138,7 @@ function interpolate(M,p,values){const q=locate(M,p);return q?q.f.reduce((s,i,k)
 const METHODS=[
 {id:"boundary",name:"A · Boundary only",description:"Recover a unique compatible polynomial from control-point boundary curves; otherwise use a position-only thin-plate height field. Constrained projected triangulation covers convex, concave and multiply connected domains. Cut consistency is not required."},
 {id:"derived",name:"A2 · Derived tangency",description:"Infer endpoint transverse directions from adjacent curve tangents, orient them consistently as tangent planes, then interpolate across each edge. Fit the same implicit and Hermite fields using these automatic constraints. No manual ribbon handles or supplied reference normals."},
-{id:"subdivision",name:"C · Analytic subdivision",description:"Nonlinear point-normal averaging on control polygons and polygon cages. Both curve and mesh refinement use a shared averaging operation with different connectivity stencils. Experimental; smoothness and exact reproduction are not guaranteed."}];
+{id:"subdivision",name:"C · Analytic subdivision",description:"Approximating cell-centre point-normal refinement on curve and polygon cages. Both use the same curvature-aware average, with connectivity appropriate to dimension. Only open curve endpoints are fixed. Experimental; smoothness and exact reproduction are not guaranteed."}];
 function hermiteField(C){
  // Subsample only if necessary to bound solve cost. Input is still the
  // derived boundary/ribbon samples, never the reference interior.
