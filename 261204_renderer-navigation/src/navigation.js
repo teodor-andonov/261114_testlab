@@ -23,6 +23,12 @@ export function createCollision(parts){
   if(count)octree.build();
   return count?octree:null;
 }
+export function lookAngles(yaw,pitch,dx,dy){
+  return {yaw:yaw+dx*.0038,pitch:Math.max(-1.52,Math.min(1.52,pitch-dy*.0038))};
+}
+export function walkerFromEye(eye,tree,floor){
+  return createWalker(eye.clone().addScaledVector(up,-standing),tree,floor);
+}
 const capsuleAt=(feet,height)=>new Capsule(
   feet.clone().addScaledVector(up,radius),feet.clone().addScaledVector(up,height-radius),radius);
 function displacement(yaw,pitch,forward,strafe,lift=0){
