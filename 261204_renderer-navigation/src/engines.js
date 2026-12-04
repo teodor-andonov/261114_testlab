@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-export const rendererNames={webgl:'WebGL 2',webgpu:'WebGPU'};
-export const backendOrder=preferred=>preferred==='webgl'?['webgl']:['webgpu','webgl'];
+import {makeSoftware} from './software.js';
+
+export const rendererNames={webgl:'WebGL 2',webgpu:'WebGPU',cpu:'CPU preview'};
+export const backendOrder=preferred=>preferred==='cpu'?['cpu']:preferred==='webgl'?['webgl','cpu']:['webgpu','webgl','cpu'];
 
 export function geometry(p){
   const g=new THREE.BufferGeometry();
@@ -33,6 +35,7 @@ export function makeScene(){
 }
 
 export async function makeEngine(canvas,kind){
+  if(kind==='cpu')return makeSoftware(canvas);
   if(kind==='webgpu'&&!navigator.gpu)throw new Error('WebGPU is not exposed.');
   const {WebGPURenderer}=await import('three/webgpu');
   const r=new WebGPURenderer({canvas,forceWebGL:kind==='webgl',antialias:true,powerPreference:'high-performance'});
@@ -45,6 +48,7 @@ export async function makeEngine(canvas,kind){
   canvas.addEventListener('webglcontextlost',markLost);
   return {
     kind:actual,resize:(w,h)=>r.setSize(w,h,false),
+    setObjects(){},
     draw(state,camera){
       if(lost)throw new Error('Graphics device lost.');
       r.render(state.scene,camera);
