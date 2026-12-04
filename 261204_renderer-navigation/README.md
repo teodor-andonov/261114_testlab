@@ -1,6 +1,6 @@
 # Three.js Navigation Lab
 
-An independent browser-only CAD-style viewer. Use the **WebGL** and **WebGPU** buttons to select the preferred backend: a single Three.js renderer, scene, geometry and material pipeline serves both. The status shows the active backend, not just your preference. If both hardware APIs fail, the viewer automatically uses the CPU z-buffer preview (also selectable). The software preview uses flat shading at reduced resolution, caches static frames, and uses up to 2,000 simplified bounds for files above 40,000 triangles. Three.js handles graphics and basic orbit input; this app owns the camera presets, surface pivot, first-person modes, collision, interface and property inspector. Rhino files are read directly with McNeel's `rhino3dm` / openNURBS package. The app has no IFC engine or runtime network dependency.
+An independent browser-only CAD-style viewer. The default **WebGPU** button prefers WebGPU and falls back to WebGL 2 when needed. **WebGL** explicitly forces WebGL 2. Both share one Three.js renderer pipeline, scene, geometry, and materials. The status shows the actual backend. If neither API is available, the model tree and inspector still work, but the 3D viewport does not. Three.js handles graphics and basic orbit input; this app owns the camera presets, surface pivot, first-person modes, collision, interface and property inspector. Rhino files are read directly with McNeel's `rhino3dm` / openNURBS package. The app has no IFC engine or runtime network dependency.
 
 ## Try it
 
