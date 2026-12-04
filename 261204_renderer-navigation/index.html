@@ -1,6 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Three.js Navigation Lab</title></head>
-<body><header><div><h1>Three.js Navigation Lab</h1><p>An independent WebGL viewer for orbit, walk and fly.</p></div><button id="commands" aria-haspopup="dialog">Commands <kbd>K</kbd></button></header>
+<body><header><div><h1>Three.js Navigation Lab</h1><p>One Three.js scene. WebGL, WebGPU, or CPU preview.</p></div><button id="commands" aria-haspopup="dialog">Commands <kbd>K</kbd></button></header>
 <main><aside class="controls" aria-label="Experiment controls">
+<div id="rendererPicker" role="group" aria-label="Renderer preference">
+<span>Renderer</span><div class="backend-buttons"><button type="button" data-renderer="webgl" aria-pressed="true" title="Prefer WebGL 2">WebGL</button><button type="button" data-renderer="webgpu" aria-pressed="false" title="Prefer WebGPU">WebGPU</button><button type="button" data-renderer="cpu" aria-pressed="false" title="Force software rendering">CPU</button></div>
+<small id="rendererStatus" role="status">Starting…</small></div>
 <label>Scene<select id="scene"><option value="pavilion">Pavilion</option><option value="stress">Panel array · 2,000</option><option value="rhino-demo">Rhino pavilion</option></select></label>
 <label>Navigation<select id="navigation"><option value="orbit">Orbit</option><option value="walk">Walk</option><option value="fly">Fly</option></select></label>
 <label>Mouse controls<select id="preset"><option value="cad">CAD · left-drag to orbit</option><option value="rhino">Rhino-style · right-drag to orbit</option></select></label>

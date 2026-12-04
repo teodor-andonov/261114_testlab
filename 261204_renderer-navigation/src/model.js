@@ -34,7 +34,7 @@ export function demo(kind='pavilion'){
     add(`Partition ${i+1}`,'Interior',[1+i*1.15,1.15,-1],[1.15,2.3,.23],walls,true);
   }
   for(let i=0;i<4;i++)add(`Step ${i+1}`,'Interior',[-4,.08*(i+1),-2-i*.42],[1.5,.16*(i+1),.44],slab,true);
-  return {name:'Pavilion',parts,walkStart:[-2,0,6.8]};
+  return {name:'Pavilion',parts};
 }
 
 export function prepare(model){
