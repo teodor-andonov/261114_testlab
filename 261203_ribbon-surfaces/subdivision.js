@@ -85,8 +85,7 @@ function refine(m){
  function make(ids){const r=normalAverage(ids.map(i=>m.v[i]),ids.map(i=>m.normals[i])),id=v.length;v.push(r.p);normals.push(r.n);return id;}
  function edge(a,b){const k=edgeKey(a,b);if(!edges.has(k))edges.set(k,make([a,b]));return edges.get(k);}
  for(const f of m.faces){const mid=f.map((a,i)=>edge(a,f[(i+1)%f.length]));
-  if(f.length===3){const [a,b,c]=f,[x,y,z]=mid;faces.push([a,x,z],[x,b,y],[z,y,c],[x,y,z]);}
-  else{const center=make(f);for(let i=0;i<f.length;i++)faces.push([f[i],mid[i],center,mid[(i+f.length-1)%f.length]]);}
+  const center=make(f);for(let i=0;i<f.length;i++)faces.push([f[i],mid[i],center,mid[(i+f.length-1)%f.length]]);
  }return {v,normals,faces};
 }
 function initial(id,stretch=1){
@@ -97,7 +96,41 @@ function initial(id,stretch=1){
  else if(id==="two-quads"){v=[[-1,0,0],[0,0,0],[0,1,0],[-1,1,0],[0,0,1],[0,1,1]];faces=[[0,1,2,3],[1,4,5,2]];}
  else if(id==="cube"){v=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];faces=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];}
  else if(id==="twisted-grid"){v=[];faces=[];for(let j=0;j<3;j++)for(let i=0;i<3;i++){const x=i-1,y=j-1;v.push([x,y,.6*x*y+.2*Math.sin(3*x+y)]);}for(let j=0;j<2;j++)for(let i=0;i<2;i++){const k=j*3+i;faces.push([k,k+1,k+4,k+3]);}}
- else {const c=RS.cases.find(c=>c.id===id);if(!c)throw Error("Unknown polygon cage");const paths=c.curves.map(l=>l.flatMap(fn=>Array.from({length:2},(_,i)=>fn(i/2)))),T=RS.triangulate(paths,4);v=T.p.map(p=>RS.source(c,...p));faces=T.faces;}
+ else {
+  const c=RS.cases.find(c=>c.id===id);if(!c)throw Error("Unknown polygon cage");
+  let p=[],F=[];
+  // Explicit sparse, editable polygon layouts, not sampled triangulations.
+  function grid(xs,ys,skip=()=>false,map=(x,y)=>[x,y]){
+   for(const y of ys)for(const x of xs)p.push(map(x,y));const n=xs.length;
+   for(let j=0;j<ys.length-1;j++)for(let i=0;i<n-1;i++)if(!skip(i,j)){const k=j*n+i;F.push([k,k+1,k+n+1,k+n]);}
+  }
+  if(id==="rectangle")grid([-1,0,1],[-.7,0,.7]);
+  else if(id==="concave")grid([-1,-.2,1],[-1,-.25,1],(i,j)=>i===1&&j===1);
+  else if(id==="convex-cylinder")grid([.1,.65,1.2],[-.55,.05,.65]);
+  else if(id==="concave-cylinder")grid([0,.65,1.5],[-.65,-.05,.65],(i,j)=>i===1&&j===1);
+  else if(id==="saddle")grid([-1,0,1],[-1,0,1]);
+  else if(id==="curved"||id==="four"){
+   // Coarse 3x3 net from the four boundary curves; middle is the average.
+   const b=c.curves[0],a=b[0](0),d=b[1](0),e=b[2](0),f=b[3](0);
+   p=[a,b[0](.5),d,b[3](.5),avg([a,d,e,f]),b[1](.5),f,b[2](.5),e];
+   F=[[0,1,4,3],[1,2,5,4],[3,4,7,6],[4,5,8,7]];
+  }else if(id==="hole"||id==="curvedhole"){
+   const count=12;
+   // Annular quad strip; sample each oriented loop by polar angle.
+   function ring(loop,n,reverse=false){
+    const samples=loop.flatMap(fn=>Array.from({length:32},(_,i)=>fn(i/32)));
+    const angles=samples.map(q=>Math.atan2(q[1],q[0]));
+    return Array.from({length:n},(_,i)=>{const a=2*Math.PI*i/n;let k=0;for(let j=1;j<samples.length;j++)if(Math.cos(angles[j]-a)>Math.cos(angles[k]-a))k=j;return samples[k];});
+   }
+   p=ring(c.curves[0],count).concat(ring(c.curves[1],count));
+   for(let i=0;i<count;i++){const j=(i+1)%count;F.push([i,j,count+j,count+i]);}
+  }else{
+   // Triangle, convex pentagon and freeform pentagon deliberately
+   // exercise genuine n-gon support instead of pre-triangulation.
+   p=c.curves[0].map(fn=>fn(0));F=[p.map((_,i)=>i)];
+  }
+  const used=[...new Set(F.flat())],index=new Map(used.map((k,i)=>[k,i]));v=used.map(i=>RS.source(c,...p[i]));faces=F.map(f=>f.map(i=>index.get(i)));
+ }
  v=v.map(([x,y,z])=>[x*stretch,y,z]);
  if(id==="octahedron")faces=faces.map(f=>dot(cross(sub(v[f[1]],v[f[0]]),sub(v[f[2]],v[f[0]])),avg(f.map(i=>v[i])))<0?[f[0],f[2],f[1]]:f);
  return {v,faces,normals:cageNormals(v,faces)};
@@ -116,7 +149,65 @@ function evaluate(id,level=4,armA=1,armB=1,angle=90,stretch=1,custom=null){
  }
  const cage=custom?{v:custom.v.map(p=>p.slice()),faces:custom.faces.map(f=>f.slice()),normals:cageNormals(custom.v,custom.faces)}:initial(id,stretch);let m=dualCage(cage);for(let i=0;i<level;i++)m=refine(m);const model=display(m),reference=!custom&&Math.abs(stretch-1)<1e-8?(["octahedron","sphere"].includes(id)?p=>Math.abs(len(p)-1):["cylinder-cage","cylinder","convex-cylinder","concave-cylinder"].includes(id)?p=>Math.abs(Math.hypot(p[0],p[1])-1):null):null;
  let vertexError=null,facetError=null;if(reference){vertexError=100*Math.max(...m.v.map(reference));facetError=100*Math.max(...model.faces.map(f=>reference(avg(f.map(i=>m.v[i])))));}
- let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);const scored={...model,C:{frame:{scale:scaleOf(cage.v)}}};referenceError=["sphere","cylinder"].includes(id)?RS.referenceScore(c,scored,ref):RS.dev(scored,[ref]);}return {id,curve:false,cage,model,construction:'Cell-center point-normal subdivision',inputCondition:custom?'User-edited cage; no analytic reference.':(['sphere','octahedron'].includes(id)?'A full regular octahedral cage tangent to a unit sphere, not a spherical octant.':(['cylinder','cylinder-cage'].includes(id)?'A full regular eight-sided cage tangent to a unit cylinder, not a quarter-cylinder patch.':id==='cube'?'A regular cube with face centers at unit distance from its center.':RS.cases.some(c=>c.id===id)?'A coarse polygon cage sampled from the reference domain; it is not an exact boundary.':'An explicitly defined polygon cage.')),refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
+ let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);const scored={...model,C:{frame:{scale:scaleOf(cage.v)}}};referenceError=["sphere","cylinder"].includes(id)?RS.referenceScore(c,scored,ref):RS.dev(scored,[ref]);}return {id,curve:false,cage,model,construction:'Cell-center point-normal subdivision',inputCondition:custom?'User-edited cage; no analytic reference.':(['sphere','octahedron'].includes(id)?'A full regular octahedral cage tangent to a unit sphere, not a spherical octant.':(['cylinder','cylinder-cage'].includes(id)?'A full regular eight-sided cage tangent to a unit cylinder, not a quarter-cylinder patch.':id==='cube'?'A regular cube with face centers at unit distance from its center.':RS.cases.some(c=>c.id===id)?'A sparse polygon cage built from the example domain (quads, triangle or pentagon). The cage is not an exact boundary.':'An explicitly defined polygon cage.')),refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
 }
-return {cases,evaluate,refine,initial,dualCage,normalAverage,polygonCurve};
+
+// All topology operations change the coarse control cage only. They never
+// modify or project the derived subdivision mesh onto a target surface.
+function faceNormal(c,f){let n=[0,0,0];for(let i=0;i<f.length;i++)n=add(n,cross(c.v[f[i]],c.v[f[(i+1)%f.length]]));return unit(n);}
+function topology(c){
+ const E=new Map();
+ c.faces.forEach((f,fi)=>f.forEach((a,i)=>{const b=f[(i+1)%f.length],k=edgeKey(a,b);if(!E.has(k))E.set(k,{a,b,uses:[]});E.get(k).uses.push({fi,a,b,i});}));
+ return [...E.values()];
+}
+function copyCage(c){return {v:c.v.map(p=>p.slice()),faces:c.faces.map(f=>f.slice())};}
+function components(c,mode){
+ if(mode==="face")return c.faces.map(f=>({ids:f.slice(),n:faceNormal(c,f)}));
+ if(mode==="edge")return topology(c).map(e=>({ids:[e.a,e.b],n:unit(avg(e.uses.map(u=>faceNormal(c,c.faces[u.fi])))),boundary:e.uses.length===1}));
+ const normals=cageNormals(c.v,c.faces);return c.v.map((p,i)=>({ids:[i],n:normals[i]}));
+}
+function validate(c){
+ if(c.v.length>1500||c.faces.length>1500)throw Error("Prototype cage size limit (1500 vertices/faces)");
+ if(c.v.some(p=>p.length!==3||p.some(x=>!Number.isFinite(x))))throw Error("Invalid cage coordinates");
+ for(const f of c.faces){if(f.length<3||new Set(f).size!==f.length||f.some(i=>!Number.isInteger(i)||i<0||i>=c.v.length))throw Error("Invalid polygon");if(len(faceNormal(c,f))<.5)throw Error("Degenerate polygon");}
+ for(const e of topology(c)){if(e.uses.length>2)throw Error("Nonmanifold edge");if(e.uses.length===2&&e.uses[0].a===e.uses[1].a)throw Error("Inconsistent face orientation");}
+ dualCage(c);return c;
+}
+function moveComponent(c,mode,index,delta){const q=copyCage(c),s=components(c,mode)[index];if(!s)throw Error("Select a cage component");for(const i of s.ids)q.v[i]=add(q.v[i],delta);return validate(q);}
+function pushPull(c,mode,index,amount){const s=components(c,mode)[index];if(!s||len(s.n)<.5||!Number.isFinite(amount)||Math.abs(amount)<1e-8)throw Error("Select a component with a valid normal and nonzero distance");return moveComponent(c,mode,index,mul(s.n,amount));}
+function extrudeEdge(c,index,amount){
+ const e=topology(c)[index];if(!e||e.uses.length!==1)throw Error("Select an open boundary edge");
+ if(!Number.isFinite(amount)||Math.abs(amount)<1e-8)throw Error("Enter a nonzero extrusion distance");
+ const {a,b,fi}=e.uses[0],N=faceNormal(c,c.faces[fi]),d=mul(unit(cross(unit(sub(c.v[b],c.v[a])),N)),amount),q=copyCage(c),A=q.v.length,B=A+1;
+ q.v.push(add(q.v[a],d),add(q.v[b],d));q.faces.push([b,a,A,B]);validate(q);
+ return {cage:q,index:topology(q).findIndex(e=>edgeKey(e.a,e.b)===edgeKey(A,B))};
+}
+function extrudeFace(c,index,amount){
+ const f=c.faces[index];if(!f||!Number.isFinite(amount)||Math.abs(amount)<1e-8)throw Error("Select a face and enter a nonzero distance");
+ const q=copyCage(c),d=mul(faceNormal(c,f),amount),cap=f.map(i=>{const j=q.v.length;q.v.push(add(q.v[i],d));return j;});
+ q.faces[index]=cap;
+ for(let i=0;i<f.length;i++){const j=(i+1)%f.length;q.faces.push([f[i],f[j],cap[j],cap[i]]);}
+ return {cage:validate(q),index};
+}
+function insertLoop(c,index,fraction=.5){
+ const E=topology(c),seed=E[index];if(!seed)throw Error("Select an edge in a quad strip");
+ const t=clamp(fraction,.05,.95),emap=new Map(E.map(e=>[edgeKey(e.a,e.b),e])),marked=new Map(),splitFaces=new Map(),queue=[];
+ function mark(a,b,t){const k=edgeKey(a,b),s=a<b?t:1-t;if(marked.has(k)){if(Math.abs(marked.get(k).t-s)>1e-7)throw Error("Twisted strip: inconsistent cut direction");return;}marked.set(k,{a:Math.min(a,b),b:Math.max(a,b),t:s});queue.push(k);}
+ mark(seed.a,seed.b,t);
+ while(queue.length){const k=queue.shift(),m=marked.get(k),e=emap.get(k);
+  for(const u of e.uses){const f=c.faces[u.fi];if(f.length!==4)throw Error("Loop requires a continuous quad strip; triangle or n-gon encountered");
+   const {i,a,b}=u,oppA=f[(i+3)%4],oppB=f[(i+2)%4],other=edgeKey(oppA,oppB),ft=a<b?m.t:1-m.t;
+   if(splitFaces.has(u.fi)&&splitFaces.get(u.fi)!==k&&splitFaces.get(u.fi)!==other)throw Error("Loop crosses itself");
+   if(!splitFaces.has(u.fi))splitFaces.set(u.fi,k);mark(oppA,oppB,ft);
+  }
+ }
+ const q=copyCage(c);for(const m of marked.values()){m.id=q.v.length;q.v.push(mix(q.v[m.a],q.v[m.b],m.t));}
+ q.faces=[];c.faces.forEach((f,fi)=>{if(!splitFaces.has(fi)){q.faces.push(f.slice());return;}
+  const k=splitFaces.get(fi),i=f.findIndex((a,j)=>edgeKey(a,f[(j+1)%4])===k),a=f[i],b=f[(i+1)%4],cc=f[(i+2)%4],d=f[(i+3)%4],x=marked.get(k).id,y=marked.get(edgeKey(cc,d)).id;
+  q.faces.push([a,x,y,d],[x,b,cc,y]);
+ });
+ validate(q);return {cage:q,index:topology(q).findIndex(e=>e.a===marked.get(edgeKey(seed.a,seed.b)).id||e.b===marked.get(edgeKey(seed.a,seed.b)).id),count:splitFaces.size};
+}
+
+return {cases,evaluate,refine,initial,dualCage,normalAverage,polygonCurve,topology,components,validate,moveComponent,pushPull,extrudeEdge,extrudeFace,insertLoop};
 })();
