@@ -17,6 +17,8 @@ test("built viewer imports mesh-free BRep, selects and opens ordinary USDA", {ti
   page.on("requestfailed",r=>capture.push("REQUEST FAILED: "+r.url()+" "+r.failure()?.errorText));
   page.on("response",r=>{if(r.status()>=400)capture.push(r.status()+" "+r.url());});
   await page.goto("http://127.0.0.1:4181/");
+  for(const id of ["general-tools","viewport-tools","inspector-tools","conversion-tools"]){const buttons=page.locator("#"+id+" .icon-command");assert.ok(await buttons.count()>0);assert.ok((await buttons.locator(".command-label").allTextContents()).every(s=>s.trim().length>0));assert.equal(await buttons.locator(".command-label").count(),await buttons.count());}
+  assert.equal(await page.getByRole("button",{name:"Open CAD files",exact:true}).innerText(),"Open");
   await page.getByRole("button",{name:"IFC mapping",exact:true}).click();await page.getByLabel("IFC class preset").selectOption("IfcWall");assert.match(await page.locator("#bim-guide pre").innerText(),/IfcExportAs = IfcWall/);assert.deepEqual(await page.locator("#bim-guide th").allTextContents(),["Rhino property","IFC property","Revit property","Description"]);await page.getByLabel("Filter mapping keys").fill("LoadBearing");assert.match(await page.locator("#bim-guide tbody").innerText(),/Pset_WallCommon.LoadBearing/);await page.getByRole("button",{name:"Close",exact:true}).click();
   await page.keyboard.press("Control+k");
   await page.locator("#commandSearch").fill("Load mesh-free BRep demo");
