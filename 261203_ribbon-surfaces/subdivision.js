@@ -2,7 +2,7 @@
 // Experimental approximating point-normal subdivision. Input geometry is a control cage, never a set of fixed surface samples.
 const AS=(()=>{
 const {add,sub,mul,dot,cross,unit,len,dist,avg,scaleOf}=RS,clamp=(x,a=-1,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>add(mul(a,1-t),mul(b,t)),edgeKey=(a,b)=>a<b?a+":"+b:b+":"+a;
-const cases=[...RS.cases.map(c=>({id:c.id,name:c.name})),
+const cases=[...RS.cases.map(c=>({id:c.id,name:c.id==="sphere"?"Sphere (full cage)":c.id==="cylinder"?"Cylinder (full cage)":c.name})),
  {id:"corner",name:"Two-arm corner",curve:true},
  {id:"square",name:"Closed quadrilateral",curve:true},
  {id:"octahedron",name:"Octahedron"},
@@ -116,7 +116,7 @@ function evaluate(id,level=4,armA=1,armB=1,angle=90,stretch=1,custom=null){
  }
  const cage=custom?{v:custom.v.map(p=>p.slice()),faces:custom.faces.map(f=>f.slice()),normals:cageNormals(custom.v,custom.faces)}:initial(id,stretch);let m=dualCage(cage);for(let i=0;i<level;i++)m=refine(m);const model=display(m),reference=!custom&&Math.abs(stretch-1)<1e-8?(["octahedron","sphere"].includes(id)?p=>Math.abs(len(p)-1):["cylinder-cage","cylinder","convex-cylinder","concave-cylinder"].includes(id)?p=>Math.abs(Math.hypot(p[0],p[1])-1):null):null;
  let vertexError=null,facetError=null;if(reference){vertexError=100*Math.max(...m.v.map(reference));facetError=100*Math.max(...model.faces.map(f=>reference(avg(f.map(i=>m.v[i])))));}
- let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);referenceError=RS.referenceScore(c,{...model,C:{frame:{scale:scaleOf(cage.v)}}},ref);}return {id,curve:false,cage,model,construction:'Cell-center point-normal subdivision',inputCondition:custom?'User-edited cage; no analytic reference.':(['sphere','octahedron'].includes(id)?'A full regular octahedral cage tangent to a unit sphere, not a spherical octant.':(['cylinder','cylinder-cage'].includes(id)?'A full regular eight-sided cage tangent to a unit cylinder, not a quarter-cylinder patch.':id==='cube'?'A regular cube with face centers at unit distance from its center.':RS.cases.some(c=>c.id===id)?'A coarse polygon cage sampled from the reference domain; it is not an exact boundary.':'An explicitly defined polygon cage.')),refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
+ let referenceError=null;const c=RS.cases.find(c=>c.id===id);if(!custom&&c&&Math.abs(stretch-1)<1e-8){const ref=RS.reference(c,26);const scored={...model,C:{frame:{scale:scaleOf(cage.v)}}};referenceError=["sphere","cylinder"].includes(id)?RS.referenceScore(c,scored,ref):RS.dev(scored,[ref]);}return {id,curve:false,cage,model,construction:'Cell-center point-normal subdivision',inputCondition:custom?'User-edited cage; no analytic reference.':(['sphere','octahedron'].includes(id)?'A full regular octahedral cage tangent to a unit sphere, not a spherical octant.':(['cylinder','cylinder-cage'].includes(id)?'A full regular eight-sided cage tangent to a unit cylinder, not a quarter-cylinder patch.':id==='cube'?'A regular cube with face centers at unit distance from its center.':RS.cases.some(c=>c.id===id)?'A coarse polygon cage sampled from the reference domain; it is not an exact boundary.':'An explicitly defined polygon cage.')),refined:lines(m),cageLines:lines(cage),vertexError,facetError,referenceError,vertices:m.v.length,polygons:m.faces.length};
 }
 return {cases,evaluate,refine,initial,dualCage,normalAverage,polygonCurve};
 })();
