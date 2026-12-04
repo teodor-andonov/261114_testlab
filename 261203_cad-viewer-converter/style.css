@@ -45,3 +45,5 @@ header strong{flex-shrink:0}
 #viewLabel{top:48px}
 #inspector-tools{flex-wrap:nowrap;overflow-x:auto;min-width:0;scrollbar-width:thin}
 .conversion-header #conversion-tools{min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+
+.property-group{margin:5px 0;border-top:1px solid var(--line);padding-top:5px}.property-group summary{cursor:pointer;font-size:12px;font-weight:600}.property-group .property-group{margin-left:9px}.property-group dl{margin:6px 0}#query-dialog{width:min(760px,94vw);max-height:85vh;overflow:auto}#query-dialog label{display:flex;align-items:center;gap:8px}#query-filters{display:grid;gap:5px}.query-filter{display:grid;grid-template-columns:minmax(90px,1.4fr) 75px 85px minmax(80px,1fr) auto;gap:5px}.query-filter>*{min-width:0;width:100%}#query-json{display:block;width:100%;min-height:180px;resize:vertical;font:12px monospace;background:var(--bg);color:var(--text)}#query-results{display:grid;gap:3px;max-height:24vh;overflow:auto;margin-bottom:10px}.query-result{text-align:left}.query-result:hover{background:var(--hover)}#query-status{font-size:12px}#query-dialog .bim-actions{flex-wrap:wrap;gap:6px}
