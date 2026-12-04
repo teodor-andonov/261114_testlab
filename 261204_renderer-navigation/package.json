@@ -1,0 +1,21 @@
+{
+  "name": "renderer-navigation-lab",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@ifc-lite/renderer": "8.1.0",
+    "@ifc-lite/rhino3dm": "0.2.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1"
+  },
+  "private": true
+}
