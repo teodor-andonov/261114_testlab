@@ -3,40 +3,121 @@ import { demo,names } from './demos.js';
 import { sourceEditor } from './source-editor.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
-const keys=Object.keys(formats), editors={};let data, active='note',fileName='note',custom=false,yamlMode=$('yaml-mode').value,refs=$('yaml-refs').checked;
-let metricsTimer;
+const keys=Object.keys(formats),editors={},toggles={};
+const defaultSettings={
+  json:{style:'pretty'},jsonc:{style:'pretty',trailing:false},json5:{compact:false,doubleQuotes:false},
+  hjson:{rootBraces:true,condense:true,quoteAll:false},yaml:{mode:'tabular',refs:false},toon:{delimiter:','}
+};
+const settings=structuredClone(defaultSettings);
+const visible=new Set(['json','yaml']);
+let data,active='note',fileName='note',custom=false,metricsTimer,baseline;
 function status(s){$('status').textContent=s}
 function btn(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
+function args(k){const s=settings[k];return [s.compact??false,s.mode??'block',s.refs??false,s]}
+function serialize(k,value=data){return write(k,value,...args(k))}
 function save(key){const url=URL.createObjectURL(new Blob([editors[key].area.value],{type:'text/plain;charset=utf-8'}));const a=node('a');a.href=url;a.download=fileName+'.'+formats[key].ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-for(const key of keys){
-  const wrap=node('article',undefined,'editor'),head=node('header'),actions=node('div',undefined,'actions'),host=node('div',undefined,'source-host'),info=node('div',undefined,'editor-info');
-  const area=sourceEditor(key,host,()=>{editors[key].dirty=true;wrap.classList.add('dirty');wrap.classList.remove('error');info.textContent='Unsaved source · Apply to synchronize';clearTimeout(metricsTimer);metricsTimer=setTimeout(updateSummary,180)},()=>apply(key));
-  actions.append(btn('Apply',()=>apply(key)),btn('Copy',async()=>{try{await navigator.clipboard.writeText(area.value);status(formats[key].label+' copied')}catch(e){status('Clipboard unavailable')}}),btn('Save',()=>save(key)));
-  head.append(node('b',formats[key].label),actions);wrap.append(head,host,info);$('editors').append(wrap);editors[key]={wrap,area,info,dirty:false};
+function confirmDiscard(except){return !keys.some(k=>k!==except&&editors[k]?.dirty)||confirm('Discard unapplied edits in other sources, including hidden panels?')}
+function changeSetting(k,name,value,control){
+  const e=editors[k],old=settings[k][name];
+  if(e.dirty&&!confirm('Discard unapplied '+formats[k].label+' edits to change this setting?')){
+    if(control.type==='checkbox')control.checked=old;else control.value=old;
+    return;
+  }
+  settings[k][name]=value;
+  if(k==='json')baseline=undefined;
+  refreshOne(k);updateSummary();
 }
-function confirmDiscard(except){return !keys.some(k=>k!==except&&editors[k].dirty)||confirm('Discard unapplied edits in other sources?')}
-function apply(key){
-  if(!confirmDiscard(key))return;
-  try{const next=read(key,editors[key].area.value);for(const k of keys){const s=write(k,next,$('compact').checked,yamlMode,refs);if(!equal(read(k,s),next))throw Error(k+' cannot preserve this document')};data=next;refresh(key);status(formats[key].label+' applied')}
-  catch(e){editors[key].wrap.classList.add('error');editors[key].info.textContent=e.message;status('Source not applied')}
+function selectSetting(k,name,label,choices){
+  const wrap=node('label',label),s=node('select');
+  s.setAttribute('aria-label',formats[k].label+' '+label);
+  for(const [v,t] of choices){const o=node('option',t);o.value=v;s.append(o)}
+  s.value=settings[k][name];s.onchange=()=>changeSetting(k,name,s.value,s);
+  wrap.append(s);return wrap;
+}
+function checkSetting(k,name,label){
+  const wrap=node('label'),c=node('input');c.type='checkbox';c.checked=settings[k][name];c.onchange=()=>changeSetting(k,name,c.checked,c);wrap.append(c,document.createTextNode(label));return wrap;
+}
+function buildSettings(k,bar){
+  const layout=[['pretty','Pretty'],['adaptive','Adaptive'],['compact','Compact']];
+  if(k==='json'||k==='jsonc')bar.append(selectSetting(k,'style','Layout',layout));
+  if(k==='jsonc')bar.append(checkSetting(k,'trailing','Trailing commas'));
+  if(k==='json5')bar.append(checkSetting(k,'compact','Compact'),checkSetting(k,'doubleQuotes','Double quotes'));
+  if(k==='hjson')bar.append(checkSetting(k,'rootBraces','Root braces'),checkSetting(k,'condense','Inline short values'),checkSetting(k,'quoteAll','Quote all'));
+  if(k==='yaml')bar.append(selectSetting(k,'mode','Style',[['block','Block'],['compact','Compact'],['tabular','Tabular !table']]),checkSetting(k,'refs','Reuse objects'));
+  if(k==='toon')bar.append(selectSetting(k,'delimiter','Delimiter',[[',','Comma'],['\t','Tab'],['|','Pipe']]));
+}
+function createPanel(k){
+  const wrap=node('article',undefined,'editor'),head=node('div',undefined,'editor-head'),title=node('div',undefined,'panel-title'),actions=node('div',undefined,'actions'),controls=node('div',undefined,'format-settings'),host=node('div',undefined,'source-host'),info=node('div',undefined,'editor-info'),stat=node('div',undefined,'stat');
+  const name=node('b',formats[k].label);name.title=formats[k].description;title.append(name,stat);
+  const area=sourceEditor(k,host,()=>{const e=editors[k];e.dirty=true;wrap.classList.add('dirty');wrap.classList.remove('error');info.textContent='Unapplied source · Apply to synchronize';clearTimeout(metricsTimer);metricsTimer=setTimeout(updateSummary,180)},()=>apply(k));
+  actions.append(btn('Apply',()=>apply(k)),btn('Copy',async()=>{try{await navigator.clipboard.writeText(area.value);status(formats[k].label+' copied')}catch{status('Clipboard unavailable')}}),btn('Save',()=>save(k)));
+  buildSettings(k,controls);head.append(title,controls,actions);wrap.append(head,host,info);
+  editors[k]={wrap,area,info,stat,dirty:false,stale:true};
+  // Insert in format order, independent of toggle order.
+  const after=keys.slice(keys.indexOf(k)+1).find(x=>editors[x]);
+  $('editors').insertBefore(wrap,after?editors[after].wrap:null);
+}
+for(const k of keys){
+  const b=btn(formats[k].label,()=>toggle(k));b.setAttribute('aria-pressed',String(visible.has(k)));b.title=formats[k].description;toggles[k]=b;$('format-toggles').append(b);
+}
+function toggle(k){
+  if(visible.has(k)){
+    visible.delete(k);editors[k].wrap.hidden=true;
+  }else{
+    visible.add(k);if(!editors[k])createPanel(k);
+    editors[k].wrap.hidden=false;
+    if(editors[k].stale)refreshOne(k);
+    editors[k].area.requestMeasure();
+  }
+  toggles[k].setAttribute('aria-pressed',String(visible.has(k)));updateSummary();
+}
+function setError(k,message){const e=editors[k];e.wrap.classList.add('error');e.info.textContent=message}
+function refreshOne(k,preserve=false){
+  const e=editors[k];if(!e)return;
+  e.stale=false;e.dirty=false;e.wrap.classList.remove('dirty','error');
+  try{
+    if(!preserve)e.area.value=serialize(k);
+    e.info.textContent=equal(read(k,e.area.value),data)?'Round trip ✓ · semantic match':'Round trip differs';
+    if(e.info.textContent==='Round trip differs')e.wrap.classList.add('error');
+  }catch(err){if(!preserve)e.area.value='';setError(k,err.message)}
 }
 function refresh(preserve){
-  for(const k of keys){const e=editors[k];if(k!==preserve)e.area.value=write(k,data,$('compact').checked,yamlMode,refs);e.dirty=false;e.wrap.classList.remove('dirty','error');try{e.info.textContent=equal(read(k,e.area.value),data)?'Round trip ✓ · semantic match':'Round trip differs'}catch(err){e.info.textContent=err.message;e.wrap.classList.add('error')}}
+  baseline=undefined;
+  for(const k of keys){
+    const e=editors[k];if(!e)continue;
+    if(visible.has(k)||k===preserve)refreshOne(k,k===preserve);
+    else{e.stale=true;e.dirty=false;e.wrap.classList.remove('dirty','error')}
+  }
   updateSummary();renderPreview();
 }
+function apply(k){
+  if(!confirmDiscard(k))return;
+  try{const next=read(k,editors[k].area.value);data=next;refresh(k);status(formats[k].label+' applied')}
+  catch(e){setError(k,e.message);status('Source not applied')}
+}
 function updateSummary(){
-  const m=keys.map(k=>metrics(editors[k].area.value));const max=Math.max(1,...m.map(x=>x.tokens));const root=$('summary');root.replaceChildren();
-  keys.forEach((k,i)=>{const s=node('div',undefined,'stat'),track=node('div',undefined,'track'),fill=node('div');fill.style.width=(m[i].tokens/max*100)+'%';track.append(fill);const pct=m[0].tokens?Math.round((1-m[i].tokens/m[0].tokens)*100):0;s.append(node('span',formats[k].label),node('strong',m[i].tokens.toLocaleString()+' tokens'),track,node('small',m[i].bytes.toLocaleString()+' bytes · '+m[i].lines+' lines'+(i?' · '+(pct>=0?'-'+pct:'+'+(-pct))+'% vs JSON':'')));root.append(s)})
+  if(!data&&data!==null&&data!==false&&data!==0&&data!=='')return;
+  const shown=keys.filter(k=>visible.has(k)&&editors[k]);
+  const jsonEditor=editors.json;
+  const jsonText=visible.has('json')&&jsonEditor&&!jsonEditor.stale?jsonEditor.area.value:serialize('json');
+  if(baseline?.text!==jsonText)baseline={text:jsonText,metrics:metrics(jsonText)};
+  const jsonTokens=baseline.metrics.tokens;
+  const values=shown.map(k=>{const e=editors[k],text=e.area.value;if(e.cached?.text!==text)e.cached={text,metrics:metrics(text)};return e.cached.metrics});
+  const max=Math.max(1,jsonTokens,...values.map(v=>v.tokens));
+  for(const [i,k] of shown.entries()){
+    const m=values[i],e=editors[k],track=node('div',undefined,'track'),fill=node('div');fill.style.width=(m.tokens/max*100)+'%';track.append(fill);
+    const pct=jsonTokens?Math.round((1-m.tokens/jsonTokens)*100):0;
+    e.stat.replaceChildren(node('strong',m.tokens.toLocaleString()+' tokens'),track,node('small',m.bytes.toLocaleString()+' bytes · '+m.lines.toLocaleString()+' lines'+(k!=='json'?' · '+(pct>=0?'-'+pct:'+'+(-pct))+'% vs JSON':'')));
+  }
+  $('empty-formats').hidden=shown.length!==0;
 }
 function loadDemo(){active=$('demo').value;custom=false;fileName=active;data=demo(active,Number($('count').value));$('quantity').hidden=!['panels','assignments'].includes(active);$('count-label').value=$('count').value;refresh();status('Demo loaded')}
 $('demo').onchange=()=>{if(confirmDiscard())loadDemo();else $('demo').value=active};
 $('reset').onclick=()=>{if(confirmDiscard())loadDemo()};
 $('count').oninput=()=>{$('count-label').value=$('count').value};$('count').onchange=()=>{if(confirmDiscard())loadDemo()};
-$('compact').onchange=()=>{if(!confirmDiscard()){ $('compact').checked=!$('compact').checked;return}refresh()};
-$('yaml-mode').onchange=()=>{if(!confirmDiscard()){ $('yaml-mode').value=yamlMode;return}yamlMode=$('yaml-mode').value;refresh();status('YAML style: '+yamlMode)};
-$('yaml-refs').onchange=()=>{if(!confirmDiscard()){ $('yaml-refs').checked=refs;return}refs=$('yaml-refs').checked;refresh();status(refs?'Identical object reuse enabled':'Identical object reuse disabled')};
-$('open').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(!confirmDiscard())return;if(f.size>2e6)throw Error('Maximum source size is 2 MB');const ext=f.name.split('.').pop().toLowerCase(),key=ext==='yml'?'yaml':ext;if(!formats[key])throw Error('Unknown format');const next=read(key,await f.text());for(const k of keys)if(!equal(read(k,write(k,next,$('compact').checked,yamlMode,refs)),next))throw Error('Round trip differs: '+k);data=next;custom=true;fileName=f.name.replace(/\.[^.]+$/,'');$('quantity').hidden=true;refresh();status('Opened '+f.name)}catch(e){status(e.message)}finally{$('file').value=''}};
-$('benchmark').onclick=()=>{if(keys.some(k=>editors[k].dirty)){status('Apply edits before benchmarking');return}try{for(const k of keys){const m=measure(k,data,$('compact').checked,yamlMode,refs);editors[k].info.textContent=(m.equal?'Round trip ✓':'Round trip differs')+' · encode '+m.encode.toFixed(2)+' ms · parse '+m.decode.toFixed(2)+' ms'}status('Median of 7 runs; local device')}catch(e){status(e.message)}};
+$('open').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{if(!confirmDiscard())return;if(f.size>2e6)throw Error('Maximum source size is 2 MB');const ext=f.name.split('.').pop().toLowerCase(),key=ext==='yml'?'yaml':ext;if(!Object.hasOwn(formats,key))throw Error('Unknown format');data=read(key,await f.text());custom=true;fileName=f.name.replace(/\.[^.]+$/,'');$('quantity').hidden=true;refresh();status('Opened '+f.name)}catch(e){status(e.message)}finally{$('file').value=''}};
+$('benchmark').onclick=()=>{if(keys.some(k=>visible.has(k)&&editors[k]?.dirty)){status('Apply edits before benchmarking');return}for(const k of keys.filter(x=>visible.has(x))){try{const m=measure(k,data,...args(k));editors[k].info.textContent=(m.equal?'Round trip ✓':'Round trip differs')+' · encode '+m.encode.toFixed(2)+' ms · parse '+m.decode.toFixed(2)+' ms'}catch(e){setError(k,e.message)}}status('Median of 7 runs; regenerated source; local device')};
+for(const k of keys.filter(k=>visible.has(k)))createPanel(k);
 const svgNS='http://www.w3.org/2000/svg';
 function facade(count=72){const s=document.createElementNS(svgNS,'svg');s.setAttribute('viewBox','0 0 360 200');s.setAttribute('role','img');s.setAttribute('aria-label','Illustrative facade grid');for(let i=0;i<Math.min(count,240);i++){const r=document.createElementNS(svgNS,'rect'),cols=12,rows=Math.ceil(Math.min(count,240)/cols);r.setAttribute('x',4+(i%cols)*29);r.setAttribute('y',4+Math.floor(i/cols)*190/rows);r.setAttribute('width',26);r.setAttribute('height',Math.max(2,190/rows-3));r.setAttribute('fill','currentColor');r.setAttribute('opacity',[.17,.38,.62][i%3]);s.append(r)}return s}
 function table(rows){const wrap=node('div',undefined,'table-wrap');if(!rows.length){wrap.textContent='No records';return wrap}const cols=[...new Set(rows.slice(0,100).flatMap(r=>r&&typeof r==='object'?Object.keys(r):['value']))];const t=node('table',undefined,'data-table'),thead=node('thead'),tr=node('tr');for(const c of cols)tr.append(node('th',c));thead.append(tr);t.append(thead);const body=node('tbody');for(const r of rows){const row=node('tr');for(const c of cols){const v=r&&typeof r==='object'?r[c]:r;row.append(node('td',v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v)))}body.append(row)}t.append(body);wrap.append(t);return wrap}

@@ -1,13 +1,16 @@
 {
   "title": "Format Lab",
-  "description": "Compare JSON and YAML on Penbook, Archbook and a full Website Builder document: syntax-highlighted editing, tokens, anchors and round-trip fidelity.",
+  "description": "Compare JSON, JSONC, JSON5, Hjson, YAML and TOON on Penbook, Archbook and Website Builder datasets.",
   "category": "Research",
   "status": "Prototype",
   "icon": "box",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tags": [
     "JSON",
+    "JSON5",
+    "Hjson",
     "YAML",
+    "TOON",
     "Serialization"
   ]
 }
