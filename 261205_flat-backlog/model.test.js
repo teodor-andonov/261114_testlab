@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link,emptyDocument,newEntry,applyTypeSchema,changeEntryType,typeOf,stamp} from './model.js';
+import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link,emptyDocument,newEntry,applyTypeSchema,changeEntryType,typeOf,stamp,visibleProperties} from './model.js';
 import {sample} from './sample.js';
 
 test('a round trip preserves flat links and typed properties',()=>{
@@ -51,7 +51,7 @@ test('saved views persist without copying entries',()=>{
 test('empty documents are generic and new entries receive timestamps',()=>{
   const d=emptyDocument();
   assert.equal(d.entries.length,0);
-  assert.deepEqual(d.views.map(v=>v.layout),['list','board','table']);
+  assert.deepEqual(d.views.map(v=>v.layout),['list','board','table','cards']);
   assert.equal(typeOf(d,'note').properties.length,0);
   const row=newEntry('note','a','A','2026-01-01T12:00:00.000Z');
   assert.equal(row.createdAt,row.updatedAt);
@@ -97,4 +97,26 @@ test('type switching protects populated data and schema persists with table colu
   assert.equal(d.entries[0].kind,'note');
   d.views[2].columns=['kind','createdAt'];
   assert.deepEqual(parse(serialize(d)),d);
+});
+
+test('all four layouts share one ordered visible-property selection',()=>{
+  const d=emptyDocument();
+  d.entries.push(newEntry('task','a'));
+  d.entries[0].properties.status='next';
+  for(const layout of ['list','cards','board','table']){
+    const v={id:layout,label:layout,layout,columns:['status','notes','kind','status','title','unknown']};
+    assert.deepEqual(visibleProperties(d,v),['status','notes','kind']);
+    assert.deepEqual(visibleProperties(d,{...v,columns:[]}),[]);
+    const loaded=parse(serialize({...d,views:[v]}));
+    assert.equal(loaded.views[0].layout,layout);
+    assert.deepEqual(visibleProperties(loaded,loaded.views[0]),['status','notes','kind']);
+  }
+});
+test('legacy column settings remain intact and defaults stay compact',()=>{
+  const d=emptyDocument();
+  assert.ok(visibleProperties(d,{layout:'list'}).includes('status'));
+  assert.ok(!visibleProperties(d,{layout:'list'}).includes('createdAt'));
+  assert.ok(visibleProperties(d,{layout:'table'}).includes('createdAt'));
+  const v={...d.views[2],columns:['kind','createdAt']};
+  assert.deepEqual(visibleProperties(d,{...v,layout:'cards'}),['kind','createdAt']);
 });

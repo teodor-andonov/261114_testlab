@@ -1,10 +1,10 @@
 {
   "title": "Flat Backlog",
-  "description": "Configurable flat database with entry types, list, board and table views.",
+  "description": "Configurable flat database with entry types, list, cards, board and table views.",
   "category": "Productivity",
   "status": "Prototype",
   "icon": "list",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tags": [
     "File-first",
     "JSON",

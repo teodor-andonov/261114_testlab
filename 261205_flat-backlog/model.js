@@ -21,7 +21,8 @@ export const DEFAULT_TYPES=[
 export const GENERIC_VIEWS=[
   {id:'all',label:'All',layout:'list',filter:{},group:'',sort:'title',direction:'asc'},
   {id:'board',label:'Board',layout:'board',filter:{},group:'kind',sort:'title',direction:'asc'},
-  {id:'table',label:'Table',layout:'table',filter:{},group:'',sort:'title',direction:'asc'}
+  {id:'table',label:'Table',layout:'table',filter:{},group:'',sort:'title',direction:'asc'},
+  {id:'cards',label:'Cards',layout:'cards',filter:{},group:'',sort:'title',direction:'asc'}
 ];
 export const emptyDocument=()=>({version:1,title:'Untitled',types:structuredClone(DEFAULT_TYPES),entries:[],views:structuredClone(GENERIC_VIEWS)});
 export const typeOf=(doc,id)=>doc.types.find(t=>t.id===id);
@@ -169,7 +170,7 @@ export function parse(text) {
   if (Array.isArray(d.views)) for (const v of d.views) {
     if (!object(v) || !string(v.id) || !v.id.trim() || !string(v.label)) continue;
     const filter = object(v.filter) ? v.filter : {};
-    found.set(v.id, {...v, filter, layout:['board','list','table'].includes(v.layout)?v.layout:'list'});
+    found.set(v.id, {...v, filter, layout:['board','list','table','cards'].includes(v.layout)?v.layout:'list'});
   }
   if(!found.size)for(const v of GENERIC_VIEWS)found.set(v.id,structuredClone(v));
   d.views=[...found.values()];
@@ -185,6 +186,12 @@ export function display(value, byId) {
 }
 export function keys(entries,types=[]){
   return [...new Set(['title','kind',...types.flatMap(t=>t.properties.map(p=>p.key)),...entries.flatMap(e=>Object.keys(e.properties)).filter(validKey),'createdAt','updatedAt'])];
+}
+// One ordered property selection for every layout. The title is always visible.
+export function visibleProperties(doc,view){
+  const available=[...keys(doc.entries,doc.types??[]).filter(k=>k!=='title'),'notes'];
+  const defaults=view.layout==='table'?available.filter(k=>k!=='notes'):available.filter(k=>!['kind','createdAt','updatedAt','notes'].includes(k));
+  return [...new Set(Array.isArray(view.columns)?view.columns:defaults)].filter(k=>available.includes(k));
 }
 export function values(entries,key) {
   if (!key) return [];
