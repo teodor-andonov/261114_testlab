@@ -1,10 +1,10 @@
 {
   "title": "Flat Backlog",
-  "description": "File-first planning board with local and GitHub document storage.",
+  "description": "Configurable flat database with entry types, list, board and table views.",
   "category": "Productivity",
   "status": "Prototype",
   "icon": "list",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "tags": [
     "File-first",
     "JSON",
