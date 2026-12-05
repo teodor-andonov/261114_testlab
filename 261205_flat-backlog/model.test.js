@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link} from './model.js';
+import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link,emptyDocument,newEntry,applyTypeSchema,changeEntryType,typeOf,stamp} from './model.js';
 import {sample} from './sample.js';
 
 test('a round trip preserves flat links and typed properties',()=>{
   const doc=sample();
   doc.entries.find(e=>e.id==='fixture').properties.checked=false;
   const loaded=parse(serialize(doc));
-  assert.deepEqual(loaded,doc);
+  assert.deepEqual(loaded.entries,doc.entries);
+  assert.deepEqual(parse(serialize(loaded)),loaded);
   assert.deepEqual(loaded.entries.find(e=>e.id==='compare').properties.stream,link('facade'));
   assert.equal(loaded.entries.find(e=>e.id==='fixture').properties.priority,1);
 });
@@ -45,4 +46,55 @@ test('saved views persist without copying entries',()=>{
   const w=parse(serialize(d));assert.equal(w.views.length,3);
   assert.equal(selectEntries(w,w.views[2]).length,1);
   assert.equal(w.entries.length,d.entries.length);
+});
+
+test('empty documents are generic and new entries receive timestamps',()=>{
+  const d=emptyDocument();
+  assert.equal(d.entries.length,0);
+  assert.deepEqual(d.views.map(v=>v.layout),['list','board','table']);
+  assert.equal(typeOf(d,'note').properties.length,0);
+  const row=newEntry('note','a','A','2026-01-01T12:00:00.000Z');
+  assert.equal(row.createdAt,row.updatedAt);
+  stamp(row,'2026-01-02T12:00:00.000Z');
+  assert.notEqual(row.createdAt,row.updatedAt);
+});
+test('legacy schemas infer a union without altering existing values',()=>{
+  const d=sample();
+  d.entries.find(e=>e.id==='fixture').properties.custom=42;
+  d.entries.find(e=>e.id==='compare').properties.custom='forty-two';
+  const migrated=parse(serialize(d));
+  assert.deepEqual(migrated.entries,d.entries);
+  assert.equal(typeOf(migrated,'task').properties.find(p=>p.key==='custom').type,'Any');
+  assert.ok(typeOf(migrated,'task').properties.some(p=>p.key==='priority'));
+  assert.equal(migrated.entries[0].createdAt,undefined);
+});
+test('one schema applies to all rows of its type, with safe renaming and removal',()=>{
+  const d=emptyDocument();
+  d.entries.push(newEntry('note','a'),newEntry('note','b'),newEntry('object','c'));
+  const schema={label:'Research note',emoji:'📚',properties:[{key:'topic',type:'Text',from:null}]};
+  applyTypeSchema(d,'note',schema);
+  d.entries[0].properties.topic='geometry';
+  d.entries[1].properties.topic='software';
+  d.views[0].filter={topic:['geometry']};
+  applyTypeSchema(d,'note',{...schema,properties:[{key:'subject',type:'Text',from:'topic'}]});
+  assert.equal(d.entries[0].properties.subject,'geometry');
+  assert.equal(d.entries[1].properties.subject,'software');
+  assert.deepEqual(d.entries[2].properties,{});
+  assert.deepEqual(d.views[0].filter,{subject:['geometry']});
+  assert.throws(()=>applyTypeSchema(d,'note',{...schema,properties:[{key:'subject',type:'Number',from:'subject'}]}),/incompatible/);
+  assert.equal(d.entries[0].properties.subject,'geometry');
+  assert.throws(()=>applyTypeSchema(d,'note',{...schema,properties:[]}),/confirmation/);
+  applyTypeSchema(d,'note',{...schema,properties:[]},{allowRemove:true});
+  assert.deepEqual(d.entries[0].properties,{});
+});
+test('type switching protects populated data and schema persists with table columns',()=>{
+  const d=emptyDocument();
+  d.entries.push(newEntry('task','a'));
+  d.entries[0].properties.status='next';
+  assert.throws(()=>changeEntryType(d,d.entries[0],'note'),/remove populated/);
+  assert.equal(d.entries[0].kind,'task');
+  changeEntryType(d,d.entries[0],'note',{allowRemove:true});
+  assert.equal(d.entries[0].kind,'note');
+  d.views[2].columns=['kind','createdAt'];
+  assert.deepEqual(parse(serialize(d)),d);
 });
