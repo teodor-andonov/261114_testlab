@@ -53,8 +53,16 @@ def fingerprints(root=ROOT):
     shared = {name: output(["git", "rev-parse", "HEAD:" + name], root) for name in SHARED_INPUTS}
     runtime = [output(["node", "--version"], root), output(["npm", "--version"], root),
                sys.platform, os.uname().machine, sys.version.split()[0]]
-    return {p.name: digest([shared, runtime, output(["git", "rev-parse", "HEAD:" + p.name], root)])
-            for p in discover(root)}
+    result = {}
+    for p in discover(root):
+        metadata_path = p / "prototype.json"
+        metadata = json.loads(metadata_path.read_text()) if metadata_path.is_file() else {}
+        dependencies = metadata.get("sharedInputs", [])
+        if not isinstance(dependencies, list) or any(not isinstance(name, str) or not name.startswith("shared/") or ".." in Path(name).parts for name in dependencies):
+            raise ValueError(f"{p.name}: invalid sharedInputs")
+        extra = {name: output(["git", "rev-parse", "HEAD:" + name], root) for name in dependencies}
+        result[p.name] = digest([shared, runtime, output(["git", "rev-parse", "HEAD:" + p.name], root), extra]) if extra else digest([shared, runtime, output(["git", "rev-parse", "HEAD:" + p.name], root)])
+    return result
 
 
 def receipt(entry):
