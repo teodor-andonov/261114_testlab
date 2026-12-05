@@ -1,3 +1,4 @@
+import {canonicalIfcKey} from "./property-names.js";
 // IFC4X3_ADD2 semantic mapping; explicit, validated allow-list, no Revit API.
 const common=(category,values,extra=0)=>({category,values:values.split(" "),extra});
 export const CLASSES={
@@ -24,6 +25,7 @@ const keyClass=new Map(Object.keys(CLASSES).map(k=>[k.toLowerCase(),k]));
 // Four columns: Rhino input, IFC output, expected Revit display, purpose / example.
 // Revit names are based on the English reference importer. Actual bindings depend on version/template.
 export const FIELDS=[
+ ["IfcGlobalId","IfcRoot.GlobalId","IFC GUID","Optional persistent IFC GUID. Duplicate or invalid values block export."],
  ["IfcExportAs","Entity class (e.g. IfcWall)","Category; Export to IFC As","Classifies the object. Example: IfcWall. Revit category mapping is configurable. Alias: ifcClass."],
  ["IfcExportType","PredefinedType","IFC Predefined Type","Subtype enumeration, not a family type. Example: SOLIDWALL. Alias: IfcPredefinedType."],
  ["IfcFamilyName","Rhino_RevitMapping.FamilyName; prefix of type Name","Rhino_RevitMapping.FamilyName; part of Type name","Optional family grouping, e.g. Facade Panel. Does not create or load an RFA or set Revit's actual Family field."],
@@ -68,7 +70,7 @@ export const PSETS={
  Pset_WindowCommon:{IsExternal:"IFCBOOLEAN",FireRating:"IFCLABEL",ThermalTransmittance:"IFCTHERMALTRANSMITTANCEMEASURE",AcousticRating:"IFCLABEL"}
 };
 function str(v){return String(v??"").trim();}
-export function readMapping(record){const raw=record.userText||{},m=new Map(Object.entries(raw).map(([k,v])=>[k.toLowerCase(),str(v)])),get=(...keys)=>keys.map(k=>m.get(k.toLowerCase())).find(Boolean)||"";
+export function readMapping(record){const raw=Object.fromEntries(Object.entries(record.userText||{}).map(([k,v])=>[canonicalIfcKey(k),v])),m=new Map(Object.entries(raw).map(([k,v])=>[k.toLowerCase(),str(v)])),get=(...keys)=>keys.map(k=>m.get(k.toLowerCase())).find(Boolean)||"";
  const requested=get("IfcExportAs","ifcClass")||"IfcBuildingElementProxy",parts=requested.split(".");
  if(parts.length>2)throw Error("Invalid IfcExportAs: "+requested);
  const kind=keyClass.get(parts[0].toLowerCase());if(!kind)throw Error("Unsupported IFC class "+parts[0]+"; see BIM mapping guide");
@@ -82,7 +84,7 @@ export function readMapping(record){const raw=record.userText||{},m=new Map(Obje
  if(!Number.isFinite(e))throw Error("IfcStoreyElevation must be a number in metres");
  const props={},typeProps={};for(const [key,v] of Object.entries(raw)){const p=key.split("."),isType=p[0]==="Type";if(isType)p.shift();if(p.length!==2||p[0]==="IfcExportAs")continue;const [set,property]=p;if(!set||!property||/^Ifc/i.test(set))continue;let name=set,measure="IFCTEXT";if(set.startsWith("Pset_")){const schema=PSETS[set];if(!schema?.[property])throw Error("Unsupported standard property "+key+"; see BIM mapping guide");if(set!=="Pset_"+kind.slice(3)+"Common")throw Error(set+" does not match "+kind);measure=schema[property];}else name="Rhino_"+set.replace(/^Rhino_/,"");const value=str(v);let typed=value;if(measure==="IFCBOOLEAN"){if(!/^(true|false|1|0|yes|no)$/i.test(value))throw Error(key+" requires a boolean");typed=/^(true|1|yes)$/i.test(value);}else if(measure==="IFCTHERMALTRANSMITTANCEMEASURE"){typed=Number(value);if(!value||!Number.isFinite(typed)||typed<0)throw Error(key+" requires a nonnegative number (W/m²K)");}const dest=isType?typeProps:props;(dest[name]??={})[property]={measure,value:typed};}
  if(Object.keys(typeProps).length&&!typeName)throw Error("Type properties require IfcTypeName");
- return {kind,pre,typeName,objectType,family,geometry,hostTag:get("IfcHostTag"),layer:get("IfcLayer"),name:get("IfcName")||record.name||record.id,description:get("IfcDescription"),tag:get("IfcTag"),material:get("IfcMaterial","material"),storey:get("IfcStorey")||"Model",elevation:e,props,typeProps};
+ return {globalId:get("IfcGlobalId"),kind,pre,typeName,objectType,family,geometry,hostTag:get("IfcHostTag"),layer:get("IfcLayer"),name:get("IfcName")||record.name||record.id,description:get("IfcDescription"),tag:get("IfcTag"),material:get("IfcMaterial","material"),storey:get("IfcStorey")||"Model",elevation:e,props,typeProps};
 }
 export function preset(kind){const c=CLASSES[kind];if(!c)throw Error("Unknown class");const data={IfcExportAs:kind,IfcExportType:c.values.filter(Boolean)[0]||"NOTDEFINED",IfcName:kind.slice(3)+"-001",IfcFamilyName:kind.slice(3),IfcTypeName:"Type A",IfcMaterial:"Concrete",IfcStorey:"Level 01",IfcStoreyElevation:"0"};if(kind==="IfcWall"){data.IfcGeometry="Auto";data["Pset_WallCommon.IsExternal"]="true";data["Pset_WallCommon.LoadBearing"]="false";}return data;}
 export function stableJSON(x){if(x&&typeof x==="object"&&!Array.isArray(x))return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+stableJSON(x[k])).join(",")+"}";return JSON.stringify(x);}
