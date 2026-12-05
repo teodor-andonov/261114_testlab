@@ -1,11 +1,14 @@
 # Flat Backlog
 
-One file-first project board. Projects, streams, tasks, ideas, decisions and questions are all entries in the same JSON array. The static app has no database, OAuth or network storage. The bundled example is illustrative and contains no private backlog contents.
+One file-first project board. Projects, streams, tasks, ideas, decisions and questions share a flat JSON document. The example is fictional.
 
-- **Focus** shows status lanes. **All Entries** is a list. Search, filter, group, or sort without moving data. Open **Commands** to save your view settings or create another saved view, then save the JSON.
-- Select a row to edit it. Notes live in its inspector. Add text, number, checkbox, array or relationship properties. Links are stored as `{"ref":"entry-id"}`; the inspector can follow links in both directions.
-- In desktop Chromium, **Open JSON** reads an existing file and **Save** updates that file after you grant write access. A fresh sample uses **Save JSON** to create a file. On browsers without writable file handles, open and download a copy instead.
-- Use **Commands → Reload open file** to reload a changed file. With Drive for desktop, open the synced local file and wait for Drive to finish syncing before switching editors. This is not simultaneous editing; there is no merge or conflict detection.
-- A document has `version: 1`, a flat `entries` array, and a `views` array. View definitions contain filters, sort, grouping and layout, not duplicated entries.
+- **Open** chooses Local or GitHub. Local opens a JSON file; on desktop Chromium Save updates the file in place. Other browsers download a copy.
+- **GitHub**: create a private storage repository with a README, then create a fine-grained personal access token scoped only to that repository with Contents read/write. Enter its repository URL and token in Open → GitHub. The default branch is detected unless specified. Browse folders, open existing backlog JSON files, create folders, or create an empty backlog file.
+- **Save** updates the current document's provider. **Save as** chooses a provider and destination; existing GitHub files require confirmation before replacement. Each GitHub save is a commit; the file SHA guards against overwriting a changed file. Reload or Save as a new file after a conflict.
+- Tokens stay in browser memory, not localStorage, and are sent only to api.github.com. Repository and branch preferences are saved locally. Reopening a new browser page requires re-entering the token. Testlab shares an origin across apps, so use a restricted token and do not grant access to code repositories. GitHub is online-only. Git represents empty folders using .gitkeep. The shared provider supports UTF-8 text files up to 1 MiB and folders with fewer than 1,000 entries.
+- **Focus** shows status lanes. **All Entries** is a list. Search, filter, group, or sort without moving data. Commands can save view settings, create new views, reload the current file, or download a copy. Save the document to persist views.
+- Select a row to edit it. Notes live in its inspector. Add text, number, checkbox, array or relationship properties. Links are stored as `{"ref":"entry-id"}`; the inspector follows links in both directions.
+- A document has `version: 1`, a flat `entries` array, and a `views` array. No data-model migration is needed.
+- The shared provider lives in `../shared/storage/github.mjs`. Its picker accepts a document validator and initial text. Builds copy the module into the prototype output; the shared dependency is declared in prototype.json.
 
-Run `npm test` for data-model tests and `npm run build` to write the static files to `build/`.
+Run `npm test` and `npm run build` from this folder.
