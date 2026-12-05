@@ -193,6 +193,12 @@ export function visibleProperties(doc,view){
   const defaults=view.layout==='table'?available.filter(k=>k!=='notes'):available.filter(k=>!['kind','createdAt','updatedAt','notes'].includes(k));
   return [...new Set(Array.isArray(view.columns)?view.columns:defaults)].filter(k=>available.includes(k));
 }
+// Cards reserve a slot for every selected property, even when the entry's type
+// does not define it. Lists show only populated values.
+export function entryPropertySlots(entry,columns,layout){
+  return columns.map(key=>({key,value:field(entry,key),empty:emptyValue(field(entry,key))}))
+    .filter(slot=>layout!=='list'||!slot.empty);
+}
 export function values(entries,key) {
   if (!key) return [];
   const flat = v => Array.isArray(v)?v:[v];
