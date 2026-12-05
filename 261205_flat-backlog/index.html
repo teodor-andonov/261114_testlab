@@ -10,8 +10,8 @@
 </head>
 <body>
 <header class="top">
-  <div><p class="eyebrow">TESTLAB / FILE-FIRST</p><h1>Flat Backlog</h1><p class="fileline"><span id="fileName">Sample backlog</span><span id="fileState"></span></p></div>
-  <div class="actions"><button id="open">Open JSON</button><button id="save" class="primary">Save</button><button id="commands" aria-keyshortcuts="Control+k Meta+k">Commands <kbd>K</kbd></button></div>
+  <div class="document-bar"><strong id="fileName">Sample backlog</strong><small id="fileState"></small></div>
+  <div class="actions"><button id="open">Open</button><button id="save" class="primary">Save</button><button id="saveAs">Save as</button><button id="commands" aria-keyshortcuts="Control+k Meta+k">Commands <kbd>K</kbd></button></div>
 </header>
 <main>
   <nav id="views" aria-label="Views"></nav>
@@ -25,6 +25,10 @@
   </div>
 </main>
 <input id="importer" type="file" accept=".json,application/json" hidden>
+<dialog id="sourcePicker" aria-label="Document storage">
+  <div class="storage-head"><strong id="sourceTitle">Open document</strong><button id="sourceCancel">Close</button></div>
+  <div class="storage-sources"><button id="sourceLocal">Local file</button><button id="sourceGitHub">GitHub</button></div>
+</dialog>
 <dialog id="palette" aria-label="Command palette"><input id="commandQuery" type="search" placeholder="Find a command…" aria-label="Find a command"><div id="commandList"></div></dialog>
 <div id="message" role="status" aria-live="polite"></div>
 </body></html>
