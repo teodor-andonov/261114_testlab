@@ -1,6 +1,6 @@
 import {chooseGitHubFile,restoreGitHubFile,forgetGitHubLogin} from '../shared/storage/github.mjs';
 import {sample} from './sample.js';
-import {parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references,field,PROPERTY_TYPES,emptyDocument,typeOf,typeLabel,inferType,validKey,stamp,newEntry,applyTypeSchema,changeEntryType} from './model.js';
+import {parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references,field,PROPERTY_TYPES,emptyDocument,typeOf,typeLabel,inferType,validKey,stamp,newEntry,applyTypeSchema,changeEntryType,visibleProperties} from './model.js';
 
 const $ = id=>document.getElementById(id);
 const txt=(s)=>s==='now'?'In progress':(s?.[0]?.toUpperCase()??'')+(s?.slice(1)??'');
@@ -52,7 +52,7 @@ async function restoreDocument(){
 const drafts=new Map();
 const typeText=id=>{const t=typeOf(doc,id);return t?[t.emoji,t.label].filter(Boolean).join(' '):id};
 const allKeys=()=>keys(doc.entries,doc.types);
-const fieldLabel=k=>({createdAt:'Created',updatedAt:'Edited',kind:'Type',title:'Name'})[k]||txt(k);
+const fieldLabel=k=>({createdAt:'Created',updatedAt:'Edited',kind:'Type',title:'Name',notes:'Notes'})[k]||txt(k);
 const fieldTextValue=(e,k)=>k==='kind'?typeText(e.kind):['createdAt','updatedAt'].includes(k)?(e[k]?new Date(e[k]).toLocaleString():''):display(field(e,k),byId);
 const blank=v=>v==null||v===''||(Array.isArray(v)&&!v.length)||(isLink(v)&&!v.ref);
 const fileSuggestion=()=>isSample||(!remote&&!fileHandle&&!fallbackFile&&!fileName.endsWith('.json'))?'document.json':fileName;
@@ -101,34 +101,39 @@ function drawFilters(){
   filters.push(select('Group by',[['','No grouping'],...props.filter(k=>k!=='title').map(k=>[k,'Group: '+fieldLabel(k)])],d.group,x=>{d.group=x;persistView();drawRows()}));
   filters.push(select('Sort by',props.map(x=>[x,'Sort: '+fieldLabel(x)]),d.sort||'title',x=>{d.sort=x;persistView();drawRows()}));
   filters.push(button(d.direction==='desc'?'↓':'↑',()=>{d.direction=d.direction==='desc'?'asc':'desc';persistView();drawFilters();drawRows()},{'aria-label':'Toggle sort direction',title:'Toggle sort direction'}));
-  filters.push(select('Layout',[['list','List'],['board','Board'],['table','Table']],d.layout,x=>{d.layout=x;if(x==='board'&&!d.group)d.group='kind';persistView();drawFilters();drawRows()}));
-  if(d.layout==='table')filters.push(button('Columns',editColumns));
+  filters.push(select('Layout',[['list','List'],['cards','Cards'],['board','Board'],['table','Table']],d.layout,x=>{d.layout=x;if(x==='board'&&!d.group)d.group='kind';persistView();drawFilters();drawRows()}));
+  filters.push(button(d.layout==='table'?'Columns':'Properties',editColumns,{'aria-label':'Choose visible properties'}));
   $('filters').replaceChildren(...filters);
 }
 function editColumns(){
   const d=view(), modal=$('settingsDialog');
   if(modal.open)return;
-  const opts=allKeys().filter(k=>k!=='title'), checked=new Set(d.columns??opts);
+  const opts=[...allKeys().filter(k=>k!=='title'),'notes'], checked=new Set(visibleProperties(doc,d));
   const list=el('div',{className:'column-options'});
   for(const k of opts){
     const c=el('input',{attrs:{type:'checkbox'}});c.checked=checked.has(k);
     c.onchange=()=>c.checked?checked.add(k):checked.delete(k);
     list.append(el('label',{className:'check-row'},c,el('span',{text:fieldLabel(k)})));
   }
-  modal.replaceChildren(el('div',{className:'storage-head'},el('strong',{text:'Table columns'}),button('Close',()=>modal.close())),list,
+  modal.replaceChildren(el('div',{className:'storage-head'},el('strong',{text:'Visible properties'}),button('Close',()=>modal.close())),el('p',{className:'storage-status',text:'Choose which properties appear in this view. The name and type icon are always visible.'}),list,
     button('Apply',()=>{d.columns=opts.filter(k=>checked.has(k));persistView();modal.close();drawRows()} ,{class:'primary'}));
   modal.showModal();
 }
-function rowCard(e){
-  const b=button('',()=>show(e.id),{class:'entry','aria-label':e.title,'aria-pressed':e.id===activeId});
+function rowEntry(e,v,columns){
+  const compact=v.layout==='list';
+  const b=button('',()=>show(e.id),{class:compact?'entry entry-line':'entry entry-card','aria-label':e.title,'aria-pressed':e.id===activeId});
   const emoji=typeOf(doc,e.kind)?.emoji||'';
-  b.append(el('span',{className:'entry-title',text:[emoji,e.title].filter(Boolean).join(' ')}));
-  const meta=(typeOf(doc,e.kind)?.properties??[]).filter(p=>p.key!==view().group&&!blank(e.properties[p.key])).slice(0,3);
-  if(meta.length)b.append(el('span',{className:'entry-meta'},...meta.map(p=>el('span',{className:'context',text:display(e.properties[p.key],byId)}))));
+  b.append(el('span',{className:'entry-title',text:[emoji,e.title].filter(Boolean).join(' '),attrs:{title:e.title}}));
+  const meta=columns.map(k=>[k,fieldTextValue(e,k)]).filter(([k,value])=>!blank(field(e,k))&&value!=='');
+  if(meta.length){
+    b.append(el('span',{className:'entry-meta'},...meta.map(([k,value])=>el('span',{className:'entry-property',attrs:{title:fieldLabel(k)+': '+value}},
+      compact?null:el('span',{className:'entry-property-label',text:fieldLabel(k)}),
+      el('span',{className:'entry-property-value',text:value})))));
+  }
   return b;
 }
 function tableRows(rows,v){
-  const cols=['title',...(v.columns??allKeys().filter(k=>k!=='title'))].filter((k,i,a)=>a.indexOf(k)===i);
+  const cols=['title',...visibleProperties(doc,v)];
   const head=el('thead',{},el('tr',{},...cols.map(k=>el('th',{},button(fieldLabel(k)+(v.sort===k?(v.direction==='desc'?' ↓':' ↑'):''),()=>{
     v.direction=v.sort===k&&v.direction!=='desc'?'desc':'asc';v.sort=k;persistView();drawFilters();drawRows();
   })))));
@@ -152,12 +157,17 @@ function drawRows(){
     $('entries').replaceChildren(el('p',{className:'empty',text:doc.entries.length?'No entries match this view.':'No entries yet.'}));return;
   }
   const layout=el('div',{className:v.layout==='board'&&v.group?'lanes':'groups'});
+  const columns=visibleProperties(doc,v);
   for(const g of groupEntries(rows,v.group,byId,seed)){
     const section=el('section',{className:'group'});
     if(v.group)section.append(el('h3',{},el('span',{text:v.group==='kind'&&g.key?typeText(g.key):g.label}),el('small',{text:String(g.rows.length)})));
     if(!g.rows.length)section.append(el('p',{className:'lane-empty',text:'Nothing here'}));
     else if(v.layout==='table')section.append(tableRows(g.rows,v));
-    else for(const e of g.rows)section.append(rowCard(e));
+    else {
+      const items=el('div',{className:v.layout==='cards'?'card-grid':v.layout==='list'?'entry-list':'board-stack'});
+      for(const e of g.rows)items.append(rowEntry(e,v,columns));
+      section.append(items);
+    }
     layout.append(section);
   }
   $('entries').replaceChildren(layout);

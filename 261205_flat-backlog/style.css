@@ -143,3 +143,25 @@ aside{border-radius:9px;top:64px;max-height:calc(100dvh - 80px)}
 .data-table th:first-child{background:var(--stripe)}
 .data-table tr[data-selected=true] td:first-child{background:var(--selected)}
 .entry-meta .context+.context::before{content:'· ';padding-right:4px;color:var(--muted)}
+
+/* Each layout uses the same visible property selection. */
+.entry-list{display:flex;flex-direction:column}
+.entry.entry-line{display:flex;align-items:center;gap:12px;min-width:0;margin:0;padding:7px 8px;border:0;border-bottom:1px solid var(--border);border-radius:0;min-height:34px;white-space:nowrap;overflow:hidden}
+.entry-line:last-child{border-bottom:0}
+.entry-line .entry-title{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.entry-line .entry-meta{flex:0 1 auto;min-width:0;flex-wrap:nowrap;gap:9px;margin:0;overflow:hidden;white-space:nowrap}
+.entry-line .entry-property{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.entry-line .entry-property+.entry-property::before{content:'· ';margin-right:5px}
+.entry-line .entry-property-value{overflow:hidden;text-overflow:ellipsis}
+.card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px}
+.card-grid .entry-card{margin:0;min-height:64px;align-self:stretch}
+.entry-card .entry-meta{display:grid;gap:4px;margin-top:8px;min-width:0}
+.entry-card .entry-property{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden}
+.entry-card .entry-property-label{color:var(--muted);flex:0 0 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry-card .entry-property-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:720px){
+  .entry.entry-line{gap:8px}
+  .entry-line .entry-title{flex-shrink:1}
+  .entry-line .entry-meta{flex-shrink:2}
+  .card-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr))}
+}
