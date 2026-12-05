@@ -1,3 +1,4 @@
+import {chooseGitHubFile} from '../shared/storage/github.mjs';
 import {sample} from './sample.js';
 import {KINDS,STATES,DEFAULT_VIEWS,parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references} from './model.js';
 
@@ -27,13 +28,17 @@ function wrap(label,input){
   return el('label',{className:'field'},el('span',{text:label}),input);
 }
 let doc=sample(), byId=new Map(), current='focus', activeId=null, dirty=false, fileHandle=null, fallbackFile=null, fileName='Sample backlog', isSample=true, working=false;
+let remote=null;
 const drafts=new Map();
 const baseView=()=>doc.views.find(v=>v.id===current)??doc.views[0];
 function view(){if(!drafts.has(current))drafts.set(current,structuredClone(baseView()));return drafts.get(current)}
 function updateHeader(){
   $('fileName').textContent=fileName;
-  $('fileState').textContent=dirty?'Unsaved changes':isSample?'Demo · local data only':'';
-  $('save').textContent=fileHandle?'Save':'Save JSON';
+  $('fileState').textContent=(remote?'GitHub':fileHandle||fallbackFile?'Local':'Sample')+(dirty?' · Unsaved':'');
+  $('fileName').title=remote?remote.provider.repository+'/'+remote.path:fileName;
+  $('save').textContent='Save';
+  $('open').disabled=working;
+  $('saveAs').disabled=working;
   $('save').disabled=working;
 }
 function tell(text){
@@ -189,18 +194,44 @@ function add(){
   const input=$('inspector').querySelector('input');input?.focus();input?.select();
 }
 function draw(){refreshIndex();updateHeader();drawViews();drawFilters();drawRows();drawInspector()}
-function load(data,name,handle=null,legacy=null){
-  doc=data;fileName=name;fileHandle=handle;fallbackFile=legacy;dirty=false;isSample=false;activeId=null;drafts.clear();current='focus';draw();
+function load(data,name,handle=null,legacy=null,github=null){
+  remote=github;doc=data;fileName=name;fileHandle=handle;fallbackFile=legacy;dirty=false;isSample=false;activeId=null;drafts.clear();current='focus';draw();
 }
 function discard(){return !dirty||confirm('Discard unsaved changes?')}
 function fail(e){if(e.name!=='AbortError')tell(e.message||'Could not open or save the file.')}
-async function open(){
-  if(!discard())return;
+async function openLocal(){
+  if(working)return;
+  working=true;updateHeader();
   try{
     if(!window.showOpenFilePicker){$('importer').click();return}
     const [h]=await window.showOpenFilePicker({types:[{description:'Backlog JSON',accept:{'application/json':['.json']}}]});
     const f=await h.getFile();load(parse(await f.text()),f.name,h);
-  }catch(e){if(e.name==='SecurityError')$('importer').click();else fail(e)}
+  }catch(e){if(e.name==='SecurityError')$('importer').click();else fail(e)}finally{working=false;updateHeader()}
+}
+function chooseSource(mode) {
+  return new Promise(resolve=>{
+    const d=$('sourcePicker');
+    $('sourceTitle').textContent=mode==='save'?'Save as':'Open document';
+    let choice=null;
+    const finish=value=>{choice=value;d.close()};
+    $('sourceLocal').onclick=()=>finish('local');
+    $('sourceGitHub').onclick=()=>finish('github');
+    $('sourceCancel').onclick=()=>finish(null);
+    d.addEventListener('close',()=>resolve(choice),{once:true});
+    d.showModal();
+  });
+}
+function emptyBacklog(){return {version:1,title:'Backlog',entries:[],views:structuredClone(DEFAULT_VIEWS)}}
+async function open(){
+  if(working||$('sourcePicker').open||!discard())return;
+  const source=await chooseSource('open');
+  if(source==='local')return openLocal();
+  if(source!=='github')return;
+  working=true;updateHeader();
+  try{
+    const f=await chooseGitHubFile({newText:serialize(emptyBacklog()),validate:parse});
+    if(f) {load(parse(f.text),f.path.split('/').pop(),null,null,f);tell('Opened '+f.path)}
+  }catch(e){fail(e)}finally{working=false;updateHeader()}
 }
 $('importer').addEventListener('change',async()=>{
   const f=$('importer').files[0];if(!f)return;
@@ -213,23 +244,59 @@ function download(){
   const a=el('a',{attrs:{href:url,download:name}});a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
   tell('Downloaded '+name+' — your open file was not changed.');
 }
+async function saveAs(){
+  document.activeElement?.blur();
+  if(working||$('sourcePicker').open)return;
+  const source=await chooseSource('save');
+  if(!source)return;
+  if(source==='local')return saveLocal(true);
+  working=true;updateHeader();
+  try{
+    const text=serialize(doc);parse(text);
+    const f=await chooseGitHubFile({mode:'save',newText:text,suggestedName:isSample?'backlog.json':fileName,validate:parse});
+    if(f){remote=f;fileHandle=null;fallbackFile=null;fileName=f.path.split('/').pop();isSample=false;dirty=serialize(doc)!==text;tell('Saved '+f.path+' to GitHub')}
+  }catch(e){fail(e)}finally{working=false;updateHeader()}
+}
 async function save(){
+  document.activeElement?.blur();
+  if(working||$('sourcePicker').open)return;
+  if(!remote&&!fileHandle)return saveAs();
+  if(!remote)return saveLocal();
+  working=true;updateHeader();
+  try{
+    const text=serialize(doc);parse(text);
+    const f=await remote.provider.write(remote.path,text,{sha:remote.sha});
+    remote={provider:remote.provider,...f};
+    dirty=serialize(doc)!==text;tell('Saved '+remote.path+' to GitHub');
+  }catch(e){fail(e)}finally{working=false;updateHeader()}
+}
+async function saveLocal(as=false){
   document.activeElement?.blur();
   if(working)return;
   try{
-    if(!fileHandle&&!window.showSaveFilePicker){download();return}
-    const h=fileHandle??await window.showSaveFilePicker({suggestedName:isSample?'backlog.json':fileName,types:[{description:'Backlog JSON',accept:{'application/json':['.json']}}]});
+    if((as||!fileHandle)&&!window.showSaveFilePicker){download();return}
+    const h=(!as&&fileHandle)||await window.showSaveFilePicker({suggestedName:isSample?'backlog.json':fileName,types:[{description:'Backlog JSON',accept:{'application/json':['.json']}}]});
     working=true;updateHeader();
     const text=serialize(doc);
     parse(text);
     const w=await h.createWritable();
     try{await w.write(text);await w.close()}catch(e){try{await w.abort()}catch{}throw e}
-    fileHandle=h;fallbackFile=null;fileName=h.name;isSample=false;dirty=serialize(doc)!==text;
+    remote=null;fileHandle=h;fallbackFile=null;fileName=h.name;isSample=false;dirty=serialize(doc)!==text;
     tell('Saved '+fileName);
   }catch(e){if(e.name==='SecurityError')download();else fail(e)}
   finally{working=false;updateHeader()}
 }
 async function reload(){
+  if(working)return;
+  if(remote){
+    if(!discard())return;
+    working=true;updateHeader();
+    try{
+      const f=await remote.provider.read(remote.path);
+      load(parse(f.text),f.path.split('/').pop(),null,null,{provider:remote.provider,...f});tell('Reloaded '+f.path);
+    }catch(e){fail(e)}finally{working=false;updateHeader()}
+    return;
+  }
   if(!fileHandle){tell(fallbackFile?'Reopen the JSON to reload it.':'Open a saved JSON file first.');return}
   if(!discard())return;
   try{
@@ -250,22 +317,22 @@ function resetView(){
   drafts.delete(current);drawFilters();drawRows();
 }
 const commands=[
-  ['Open JSON',open],['Save JSON',save],['Reload open file',reload],['Download a JSON copy',download],
+  ['Open document',open],['Save',save],['Save as',saveAs],['Reload open file',reload],['Download a JSON copy',download],
   ['New entry',add],['Save current view settings',saveView],['Save as new view',createView],
-  ['Reset unsaved view settings',resetView],['Load sample backlog',()=>{if(discard()){load(sample(),'Sample backlog');isSample=true;updateHeader()}}],
-  ['New empty backlog',()=>{if(discard()){load({version:1,title:'Backlog',entries:[],views:structuredClone(DEFAULT_VIEWS)},'backlog.json');changed()}}]
+  ['Reset unsaved view settings',resetView],['Load sample backlog',()=>{if(!working&&discard()){load(sample(),'Sample backlog');isSample=true;updateHeader()}}],
+  ['New empty backlog',()=>{if(!working&&discard()){load({version:1,title:'Backlog',entries:[],views:structuredClone(DEFAULT_VIEWS)},'backlog.json');changed()}}]
 ];
 function drawCommands(){
   const term=$('commandQuery').value.toLowerCase();
   $('commandList').replaceChildren(...commands.filter(([label])=>label.toLowerCase().includes(term)).map(([label,act])=>button(label,()=>{$('palette').close();act()})));
 }
 function palette(){
-  if($('palette').open)return;
+  if($('palette').open||document.querySelector('dialog[open]')||working)return;
   $('commandQuery').value='';drawCommands();$('palette').showModal();$('commandQuery').focus();
 }
 $('commandQuery').oninput=drawCommands;
 $('commandQuery').onkeydown=e=>{if(e.key==='Enter')$('commandList').querySelector('button')?.click()};
-$('open').onclick=open;$('save').onclick=save;$('add').onclick=add;$('commands').onclick=palette;
+$('open').onclick=open;$('save').onclick=save;$('saveAs').onclick=saveAs;$('add').onclick=add;$('commands').onclick=palette;
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey){
     if(e.key.toLowerCase()==='k'){e.preventDefault();palette()}

@@ -1,9 +1,16 @@
 {
   "title": "Flat Backlog",
-  "description": "A small project board for one editable JSON file. Filter and group linked entries without nesting them.",
+  "description": "File-first planning board with local and GitHub document storage.",
   "category": "Productivity",
   "status": "Prototype",
   "icon": "list",
-  "version": "0.1.0",
-  "tags": ["File-first", "JSON", "Planning"]
+  "version": "0.2.0",
+  "tags": [
+    "File-first",
+    "JSON",
+    "Planning"
+  ],
+  "sharedInputs": [
+    "shared/storage/github.mjs"
+  ]
 }
