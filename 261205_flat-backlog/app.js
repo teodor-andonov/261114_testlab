@@ -38,6 +38,7 @@ function updateHeader(){
   $('fileName').title=remote?remote.provider.repository+'/'+remote.path:fileName;
   $('save').textContent='Save';
   $('open').disabled=working;
+  $('saveAs').disabled=working;
   $('save').disabled=working;
 }
 function tell(text){
@@ -199,11 +200,13 @@ function load(data,name,handle=null,legacy=null,github=null){
 function discard(){return !dirty||confirm('Discard unsaved changes?')}
 function fail(e){if(e.name!=='AbortError')tell(e.message||'Could not open or save the file.')}
 async function openLocal(){
+  if(working)return;
+  working=true;updateHeader();
   try{
     if(!window.showOpenFilePicker){$('importer').click();return}
     const [h]=await window.showOpenFilePicker({types:[{description:'Backlog JSON',accept:{'application/json':['.json']}}]});
     const f=await h.getFile();load(parse(await f.text()),f.name,h);
-  }catch(e){if(e.name==='SecurityError')$('importer').click();else fail(e)}
+  }catch(e){if(e.name==='SecurityError')$('importer').click();else fail(e)}finally{working=false;updateHeader()}
 }
 function chooseSource(mode) {
   return new Promise(resolve=>{
@@ -220,7 +223,7 @@ function chooseSource(mode) {
 }
 function emptyBacklog(){return {version:1,title:'Backlog',entries:[],views:structuredClone(DEFAULT_VIEWS)}}
 async function open(){
-  if(working||!discard())return;
+  if(working||$('sourcePicker').open||!discard())return;
   const source=await chooseSource('open');
   if(source==='local')return openLocal();
   if(source!=='github')return;
@@ -243,7 +246,7 @@ function download(){
 }
 async function saveAs(){
   document.activeElement?.blur();
-  if(working)return;
+  if(working||$('sourcePicker').open)return;
   const source=await chooseSource('save');
   if(!source)return;
   if(source==='local')return saveLocal(true);
@@ -256,7 +259,7 @@ async function saveAs(){
 }
 async function save(){
   document.activeElement?.blur();
-  if(working)return;
+  if(working||$('sourcePicker').open)return;
   if(!remote&&!fileHandle)return saveAs();
   if(!remote)return saveLocal();
   working=true;updateHeader();
@@ -324,7 +327,7 @@ function drawCommands(){
   $('commandList').replaceChildren(...commands.filter(([label])=>label.toLowerCase().includes(term)).map(([label,act])=>button(label,()=>{$('palette').close();act()})));
 }
 function palette(){
-  if($('palette').open)return;
+  if($('palette').open||document.querySelector('dialog[open]')||working)return;
   $('commandQuery').value='';drawCommands();$('palette').showModal();$('commandQuery').focus();
 }
 $('commandQuery').oninput=drawCommands;
