@@ -53,7 +53,7 @@ const drafts=new Map();
 const typeText=id=>{const t=typeOf(doc,id);return t?[t.emoji,t.label].filter(Boolean).join(' '):id};
 const allKeys=()=>keys(doc.entries,doc.types);
 const fieldLabel=k=>({createdAt:'Created',updatedAt:'Edited',kind:'Type',title:'Name'})[k]||txt(k);
-const fieldTextValue=(e,k)=>k==='kind'?typeText(e.kind):display(field(e,k),byId);
+const fieldTextValue=(e,k)=>k==='kind'?typeText(e.kind):['createdAt','updatedAt'].includes(k)?(e[k]?new Date(e[k]).toLocaleString():''):display(field(e,k),byId);
 const blank=v=>v==null||v===''||(Array.isArray(v)&&!v.length)||(isLink(v)&&!v.ref);
 const fileSuggestion=()=>isSample||(!remote&&!fileHandle&&!fallbackFile&&!fileName.endsWith('.json'))?'document.json':fileName;
 const baseView=()=>doc.views.find(v=>v.id===current)??doc.views[0];
@@ -89,19 +89,19 @@ function drawFilters(){
   q.value=d.search??'';
   q.oninput=()=>{d.search=q.value;drawRows()};
   const filters=[q];
-  const setFilter=(key,x)=>{if(x)f[key]=[x];else delete f[key];drawRows()};
+  const setFilter=(key,x)=>{if(x)f[key]=[x];else delete f[key];persistView();drawRows()};
   filters.push(select('Filter by type',[['','All types'],...doc.types.map(t=>[t.id,typeText(t.id)])],f.kind?.[0],x=>setFilter('kind',x)));
   const extra=d.filterField??Object.keys(f).find(k=>!['kind',...(current==='focus'?['status']:[])].includes(k))??'';
   filters.push(select('Filter property',[['','Filter property…'],...props.filter(k=>k!=='kind'&&k!=='title').map(k=>[k,fieldLabel(k)])],extra,x=>{
-    if(extra)delete f[extra];d.filterField=x;drawFilters();drawRows();
+    if(extra)delete f[extra];d.filterField=x;persistView();drawFilters();drawRows();
   }));
   if(extra){
     filters.push(select('Filter value',[['','All '+txt(extra)],...values(doc.entries,extra).map(x=>[x,byId.get(x)?.title??txt(x)])],f[extra]?.[0],x=>setFilter(extra,x)));
   }
-  filters.push(select('Group by',[['','No grouping'],...props.filter(k=>k!=='title').map(k=>[k,'Group: '+fieldLabel(k)])],d.group,x=>{d.group=x;drawRows()}));
-  filters.push(select('Sort by',props.map(x=>[x,'Sort: '+fieldLabel(x)]),d.sort||'title',x=>{d.sort=x;drawRows()}));
-  filters.push(button(d.direction==='desc'?'↓':'↑',()=>{d.direction=d.direction==='desc'?'asc':'desc';drawFilters();drawRows()},{'aria-label':'Toggle sort direction',title:'Toggle sort direction'}));
-  filters.push(select('Layout',[['list','List'],['board','Board'],['table','Table']],d.layout,x=>{d.layout=x;if(x==='board'&&!d.group)d.group='kind';drawFilters();drawRows()}));
+  filters.push(select('Group by',[['','No grouping'],...props.filter(k=>k!=='title').map(k=>[k,'Group: '+fieldLabel(k)])],d.group,x=>{d.group=x;persistView();drawRows()}));
+  filters.push(select('Sort by',props.map(x=>[x,'Sort: '+fieldLabel(x)]),d.sort||'title',x=>{d.sort=x;persistView();drawRows()}));
+  filters.push(button(d.direction==='desc'?'↓':'↑',()=>{d.direction=d.direction==='desc'?'asc':'desc';persistView();drawFilters();drawRows()},{'aria-label':'Toggle sort direction',title:'Toggle sort direction'}));
+  filters.push(select('Layout',[['list','List'],['board','Board'],['table','Table']],d.layout,x=>{d.layout=x;if(x==='board'&&!d.group)d.group='kind';persistView();drawFilters();drawRows()}));
   if(d.layout==='table')filters.push(button('Columns',editColumns));
   $('filters').replaceChildren(...filters);
 }
@@ -116,7 +116,7 @@ function editColumns(){
     list.append(el('label',{className:'check-row'},c,el('span',{text:fieldLabel(k)})));
   }
   modal.replaceChildren(el('div',{className:'storage-head'},el('strong',{text:'Table columns'}),button('Close',()=>modal.close())),list,
-    button('Apply',()=>{d.columns=opts.filter(k=>checked.has(k));modal.close();drawRows();tell('Save current view settings to keep columns.')} ,{class:'primary'}));
+    button('Apply',()=>{d.columns=opts.filter(k=>checked.has(k));persistView();modal.close();drawRows()} ,{class:'primary'}));
   modal.showModal();
 }
 function rowCard(e){
@@ -130,7 +130,7 @@ function rowCard(e){
 function tableRows(rows,v){
   const cols=['title',...(v.columns??allKeys().filter(k=>k!=='title'))].filter((k,i,a)=>a.indexOf(k)===i);
   const head=el('thead',{},el('tr',{},...cols.map(k=>el('th',{},button(fieldLabel(k)+(v.sort===k?(v.direction==='desc'?' ↓':' ↑'):''),()=>{
-    v.direction=v.sort===k&&v.direction!=='desc'?'desc':'asc';v.sort=k;drawFilters();drawRows();
+    v.direction=v.sort===k&&v.direction!=='desc'?'desc':'asc';v.sort=k;persistView();drawFilters();drawRows();
   })))));
   const body=el('tbody');
   for(const e of rows){
@@ -166,7 +166,7 @@ function show(id){
   activeId=id;
   drawRows(); drawInspector();
 }
-function updateEntry(e=byId.get(activeId)){if(e)stamp(e);changed();refreshIndex();drawRows()}
+function updateEntry(e=byId.get(activeId)){if(e){stamp(e);const label=$('editedTimestamp');if(label)label.textContent='Edited · '+new Date(e.updatedAt).toLocaleString()}changed();refreshIndex();drawRows()}
 function fieldText(label,value,change,multi=false){
   const input=el(multi?'textarea':'input',{attrs:multi?{rows:'4'}:{type:'text'}});
   input.value=value??'';
@@ -219,7 +219,7 @@ function editTypes(initial=doc.types[0]?.id){
   function render(){
     const header=el('div',{className:'storage-head'},el('strong',{text:'Entry types'}),button('Close',()=>modal.close()));
     const menu=select('Entry type',doc.types.map(t=>[t.id,typeText(t.id)]),selected,x=>{
-      if(draft&&!confirm('Switch type? Unapplied schema edits will be discarded.')){menu.value=selected;return}
+      if(draft&&JSON.stringify(draft)!==JSON.stringify({...structuredClone(typeOf(doc,selected)),properties:typeOf(doc,selected).properties.map(p=>({...structuredClone(p),from:p.key}))})&&!confirm('Switch type? Unapplied schema edits will be discarded.')){menu.value=selected;return}
       pick(x)
     });
     const addType=button('+ Type',()=>{
@@ -284,7 +284,7 @@ function drawInspector(){
     el('div',{className:'bar'},el('h3',{text:'Properties'}),button('Edit type',()=>editTypes(e.kind))),
     ...((t?.properties??[]).map(p=>propertyEditor(e,p))),
     ...(links.length||back.length?[el('h3',{text:'Linked entries'}),linkSection]:[]),
-    el('div',{className:'timestamp-list'},el('span',{text:'Created · '+dateText(e.createdAt)}),el('span',{text:'Edited · '+dateText(e.updatedAt)})),
+    el('div',{className:'timestamp-list'},el('span',{text:'Created · '+dateText(e.createdAt)}),el('span',{text:'Edited · '+dateText(e.updatedAt),attrs:{id:'editedTimestamp'}})),
     el('div',{className:'editor-foot'},button('Delete entry',()=>{
       if(!confirm('Delete '+e.title+' and unlink it from other entries?'))return;
       removeEntry(doc,e.id);activeId=null;changed();draw();
@@ -417,11 +417,12 @@ async function reload(){
     const f=await fileHandle.getFile();load(parse(await f.text()),f.name,fileHandle);tell('Reloaded '+f.name);
   }catch(e){fail(e)}
 }
-function saveView(){
+function persistView(){
   const v=structuredClone(view());
   const i=doc.views.findIndex(x=>x.id===v.id);
-  doc.views[i]=v;changed();tell('View updated. Save the JSON to keep it.');
+  doc.views[i]=v;changed();
 }
+function saveView(){persistView();tell('View updated. Save the document to keep it.')}
 function createView(){
   const label=prompt('View name');if(!label?.trim())return;
   const id=crypto.randomUUID();
