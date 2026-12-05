@@ -1,6 +1,6 @@
 import {chooseGitHubFile,restoreGitHubFile,forgetGitHubLogin} from '../shared/storage/github.mjs';
 import {sample} from './sample.js';
-import {parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references,field,PROPERTY_TYPES,emptyDocument,typeOf,typeLabel,inferType,validKey,stamp,newEntry,applyTypeSchema,changeEntryType,visibleProperties} from './model.js';
+import {parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references,field,PROPERTY_TYPES,emptyDocument,typeOf,typeLabel,inferType,validKey,stamp,newEntry,applyTypeSchema,changeEntryType,visibleProperties,entryPropertySlots} from './model.js';
 
 const $ = id=>document.getElementById(id);
 const txt=(s)=>s==='now'?'In progress':(s?.[0]?.toUpperCase()??'')+(s?.slice(1)??'');
@@ -124,11 +124,14 @@ function rowEntry(e,v,columns){
   const b=button('',()=>show(e.id),{class:compact?'entry entry-line':'entry entry-card','aria-label':e.title,'aria-pressed':e.id===activeId});
   const emoji=typeOf(doc,e.kind)?.emoji||'';
   b.append(el('span',{className:'entry-title',text:[emoji,e.title].filter(Boolean).join(' '),attrs:{title:e.title}}));
-  const meta=columns.map(k=>[k,fieldTextValue(e,k)]).filter(([k,value])=>!blank(field(e,k))&&value!=='');
-  if(meta.length){
-    b.append(el('span',{className:'entry-meta'},...meta.map(([k,value])=>el('span',{className:'entry-property',attrs:{title:fieldLabel(k)+': '+value}},
-      compact?null:el('span',{className:'entry-property-label',text:fieldLabel(k)}),
-      el('span',{className:'entry-property-value',text:value})))));
+  const slots=entryPropertySlots(e,columns,v.layout);
+  if(slots.length){
+    b.append(el('span',{className:'entry-meta'},...slots.map(({key,empty})=>{
+      const value=empty?'':fieldTextValue(e,key);
+      return el('span',{className:'entry-property'+(empty?' entry-property-empty':''),attrs:{title:fieldLabel(key)+': '+(empty?'Empty':value)}},
+        compact?null:el('span',{className:'entry-property-label',text:fieldLabel(key)}),
+        el('span',{className:'entry-property-value',text:empty?'—':value}));
+    })));
   }
   return b;
 }
@@ -151,12 +154,14 @@ function tableRows(rows,v){
 }
 function drawRows(){
   const v=view(), rows=selectEntries(doc,v,byId);
+  const oldList=$('entries').querySelector('.list-scroll');
+  const scrollLeft=oldList?.scrollLeft??0;
   $('viewHint').textContent=rows.length+' '+(rows.length===1?'entry':'entries');
   const seed=v.layout==='board'&&v.group==='status'?(v.filter?.status??[]):[];
   if(!rows.length&&!seed.length){
     $('entries').replaceChildren(el('p',{className:'empty',text:doc.entries.length?'No entries match this view.':'No entries yet.'}));return;
   }
-  const layout=el('div',{className:v.layout==='board'&&v.group?'lanes':'groups'});
+  const layout=el('div',{className:v.layout==='board'&&v.group?'lanes':v.layout==='list'?'groups list-scroll':'groups'});
   const columns=visibleProperties(doc,v);
   for(const g of groupEntries(rows,v.group,byId,seed)){
     const section=el('section',{className:'group'});
@@ -171,6 +176,7 @@ function drawRows(){
     layout.append(section);
   }
   $('entries').replaceChildren(layout);
+  if(v.layout==='list')layout.scrollLeft=scrollLeft;
 }
 function show(id){
   activeId=id;

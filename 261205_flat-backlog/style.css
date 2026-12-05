@@ -144,24 +144,29 @@ aside{border-radius:9px;top:64px;max-height:calc(100dvh - 80px)}
 .data-table tr[data-selected=true] td:first-child{background:var(--selected)}
 .entry-meta .context+.context::before{content:'· ';padding-right:4px;color:var(--muted)}
 
-/* Each layout uses the same visible property selection. */
+/* List: a single horizontal scroll region, with natural-width, unwrapped rows. */
+.list-scroll{width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:3px}
+.list-scroll .group,.entry-list{width:max-content;min-width:100%}
 .entry-list{display:flex;flex-direction:column}
-.entry.entry-line{display:flex;align-items:center;gap:12px;min-width:0;margin:0;padding:7px 8px;border:0;border-bottom:1px solid var(--border);border-radius:0;min-height:34px;white-space:nowrap;overflow:hidden}
+.entry.entry-line{display:flex;align-items:center;flex:none;gap:12px;width:max-content;min-width:100%;margin:0;padding:7px 8px;border:0;border-bottom:1px solid var(--border);border-radius:0;min-height:34px;white-space:nowrap;overflow:visible}
 .entry-line:last-child{border-bottom:0}
-.entry-line .entry-title{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.entry-line .entry-meta{flex:0 1 auto;min-width:0;flex-wrap:nowrap;gap:9px;margin:0;overflow:hidden;white-space:nowrap}
-.entry-line .entry-property{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.entry-line .entry-title{flex:none;white-space:nowrap;font-weight:500;overflow:visible;max-width:none}
+.entry-line .entry-meta{flex:none;flex-wrap:nowrap;gap:9px;margin:0;overflow:visible;white-space:nowrap}
+.entry-line .entry-property{flex:none;white-space:nowrap;color:var(--muted)}
 .entry-line .entry-property+.entry-property::before{content:'· ';margin-right:5px}
-.entry-line .entry-property-value{overflow:hidden;text-overflow:ellipsis}
+.entry-line .entry-property-value{white-space:nowrap}
+/* Cards and board share identical fixed title/property line heights.
+   Empty slots occupy exactly the same space as populated slots. */
 .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:8px}
-.card-grid .entry-card{margin:0;min-height:64px;align-self:stretch}
-.entry-card .entry-meta{display:grid;gap:4px;margin-top:8px;min-width:0}
-.entry-card .entry-property{display:flex;align-items:baseline;gap:6px;min-width:0;overflow:hidden}
+.entry.entry-card{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:22px auto;align-content:start;align-self:start;gap:0;min-height:0;padding:10px;overflow:hidden}
+.card-grid .entry-card{margin:0}
+.entry-card .entry-title{display:block;height:22px;line-height:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.entry-card .entry-meta{display:grid;grid-auto-rows:18px;gap:4px;margin-top:6px;min-width:0;line-height:18px}
+.entry-card .entry-property{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;height:18px;line-height:18px}
 .entry-card .entry-property-label{color:var(--muted);flex:0 0 auto;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry-card .entry-property-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry-card .entry-property-empty .entry-property-value{color:var(--muted);opacity:.65}
 @media(max-width:720px){
   .entry.entry-line{gap:8px}
-  .entry-line .entry-title{flex-shrink:1}
-  .entry-line .entry-meta{flex-shrink:2}
   .card-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr))}
 }

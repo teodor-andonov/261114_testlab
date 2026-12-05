@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link,emptyDocument,newEntry,applyTypeSchema,changeEntryType,typeOf,stamp,visibleProperties} from './model.js';
+import {parse,serialize,selectEntries,groupEntries,removeEntry,keys,values,link,emptyDocument,newEntry,applyTypeSchema,changeEntryType,typeOf,stamp,visibleProperties,entryPropertySlots} from './model.js';
 import {sample} from './sample.js';
 
 test('a round trip preserves flat links and typed properties',()=>{
@@ -119,4 +119,27 @@ test('legacy column settings remain intact and defaults stay compact',()=>{
   assert.ok(visibleProperties(d,{layout:'table'}).includes('createdAt'));
   const v={...d.views[2],columns:['kind','createdAt']};
   assert.deepEqual(visibleProperties(d,{...v,layout:'cards'}),['kind','createdAt']);
+});
+
+test('cards and board reserve identical slots across entry types; lists omit blanks',()=>{
+  const d=emptyDocument(),task=newEntry('task','task'),note=newEntry('note','note');
+  task.properties.status='next';
+  task.properties.priority=0;
+  task.properties.checked=false;
+  task.properties.emptyLink=link('');
+  const columns=['status','priority','checked','emptyLink','notes','createdAt'];
+  for(const layout of ['cards','board']){
+    const a=entryPropertySlots(task,columns,layout),b=entryPropertySlots(note,columns,layout);
+    assert.equal(a.length,columns.length);
+    assert.equal(b.length,columns.length);
+    assert.deepEqual(a.map(x=>x.key),columns);
+    assert.deepEqual(b.map(x=>x.key),columns);
+    assert.equal(a.find(x=>x.key==='priority').empty,false);
+    assert.equal(a.find(x=>x.key==='checked').empty,false);
+    assert.equal(a.find(x=>x.key==='emptyLink').empty,true);
+    assert.equal(b.find(x=>x.key==='status').empty,true);
+  }
+  assert.deepEqual(entryPropertySlots(task,columns,'list').map(x=>x.key),['status','priority','checked','createdAt']);
+  assert.deepEqual(entryPropertySlots(note,columns,'list').map(x=>x.key),['createdAt']);
+  assert.deepEqual(entryPropertySlots(note,[],'cards'),[]);
 });
