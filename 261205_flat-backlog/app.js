@@ -1,4 +1,4 @@
-import {chooseGitHubFile} from '../shared/storage/github.mjs';
+import {chooseGitHubFile,restoreGitHubFile,forgetGitHubLogin} from '../shared/storage/github.mjs';
 import {sample} from './sample.js';
 import {KINDS,STATES,DEFAULT_VIEWS,parse,serialize,link,isLink,display,keys,values,selectEntries,groupEntries,removeEntry,references} from './model.js';
 
@@ -29,6 +29,26 @@ function wrap(label,input){
 }
 let doc=sample(), byId=new Map(), current='focus', activeId=null, dirty=false, fileHandle=null, fallbackFile=null, fileName='Sample backlog', isSample=true, working=false;
 let remote=null;
+const lastDocumentKey='flat-backlog-last-github-document';
+function rememberDocument(){
+  try {
+    if(remote)localStorage.setItem(lastDocumentKey,JSON.stringify({repository:remote.provider.repository,branch:remote.provider.branch,path:remote.path}));
+    else localStorage.removeItem(lastDocumentKey);
+  }catch{}
+}
+async function restoreDocument(){
+  let location;
+  try{location=JSON.parse(localStorage.getItem(lastDocumentKey)||'null')}catch{return}
+  if(!location)return;
+  working=true;updateHeader();
+  $('fileState').textContent='Opening saved GitHub document…';
+  try{
+    const f=await restoreGitHubFile(location);
+    if(f)load(parse(f.text),f.path.split('/').pop(),null,null,f);
+    else tell('Open → GitHub to reconnect to the saved document.');
+  }catch(e){tell('Could not reopen GitHub document: '+e.message)}
+  finally{working=false;updateHeader()}
+}
 const drafts=new Map();
 const baseView=()=>doc.views.find(v=>v.id===current)??doc.views[0];
 function view(){if(!drafts.has(current))drafts.set(current,structuredClone(baseView()));return drafts.get(current)}
@@ -39,6 +59,8 @@ function updateHeader(){
   $('save').textContent='Save';
   $('open').disabled=working;
   $('saveAs').disabled=working;
+  $('add').disabled=working;
+  $('commands').disabled=working;
   $('save').disabled=working;
 }
 function tell(text){
@@ -195,7 +217,7 @@ function add(){
 }
 function draw(){refreshIndex();updateHeader();drawViews();drawFilters();drawRows();drawInspector()}
 function load(data,name,handle=null,legacy=null,github=null){
-  remote=github;doc=data;fileName=name;fileHandle=handle;fallbackFile=legacy;dirty=false;isSample=false;activeId=null;drafts.clear();current='focus';draw();
+  remote=github;rememberDocument();doc=data;fileName=name;fileHandle=handle;fallbackFile=legacy;dirty=false;isSample=false;activeId=null;drafts.clear();current='focus';draw();
 }
 function discard(){return !dirty||confirm('Discard unsaved changes?')}
 function fail(e){if(e.name!=='AbortError')tell(e.message||'Could not open or save the file.')}
@@ -254,7 +276,7 @@ async function saveAs(){
   try{
     const text=serialize(doc);parse(text);
     const f=await chooseGitHubFile({mode:'save',newText:text,suggestedName:isSample?'backlog.json':fileName,validate:parse});
-    if(f){remote=f;fileHandle=null;fallbackFile=null;fileName=f.path.split('/').pop();isSample=false;dirty=serialize(doc)!==text;tell('Saved '+f.path+' to GitHub')}
+    if(f){remote=f;rememberDocument();fileHandle=null;fallbackFile=null;fileName=f.path.split('/').pop();isSample=false;dirty=serialize(doc)!==text;tell('Saved '+f.path+' to GitHub')}
   }catch(e){fail(e)}finally{working=false;updateHeader()}
 }
 async function save(){
@@ -281,7 +303,7 @@ async function saveLocal(as=false){
     parse(text);
     const w=await h.createWritable();
     try{await w.write(text);await w.close()}catch(e){try{await w.abort()}catch{}throw e}
-    remote=null;fileHandle=h;fallbackFile=null;fileName=h.name;isSample=false;dirty=serialize(doc)!==text;
+    remote=null;rememberDocument();fileHandle=h;fallbackFile=null;fileName=h.name;isSample=false;dirty=serialize(doc)!==text;
     tell('Saved '+fileName);
   }catch(e){if(e.name==='SecurityError')download();else fail(e)}
   finally{working=false;updateHeader()}
@@ -317,7 +339,7 @@ function resetView(){
   drafts.delete(current);drawFilters();drawRows();
 }
 const commands=[
-  ['Open document',open],['Save',save],['Save as',saveAs],['Reload open file',reload],['Download a JSON copy',download],
+  ['Open document',open],['Save',save],['Save as',saveAs],['Reload open file',reload],['Download a JSON copy',download],['Forget saved GitHub login',()=>{forgetGitHubLogin();tell('Saved GitHub login removed. Current document remains open until you leave the page.')}],
   ['New entry',add],['Save current view settings',saveView],['Save as new view',createView],
   ['Reset unsaved view settings',resetView],['Load sample backlog',()=>{if(!working&&discard()){load(sample(),'Sample backlog');isSample=true;updateHeader()}}],
   ['New empty backlog',()=>{if(!working&&discard()){load({version:1,title:'Backlog',entries:[],views:structuredClone(DEFAULT_VIEWS)},'backlog.json');changed()}}]
@@ -341,3 +363,4 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 draw();
+restoreDocument();

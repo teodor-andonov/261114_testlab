@@ -1,4 +1,4 @@
-// Optional, browser-only GitHub text-file storage. No credentials are persisted.
+// Optional browser-only GitHub text-file storage; remember login is opt-in via the picker.
 const API = 'https://api.github.com';
 const enc = encodeURIComponent;
 export function repositoryName(value) {
@@ -32,7 +32,7 @@ function decodeText(encoded) {
 export class GitHubStorage {
   #token;
   #fetch;
-  constructor({repository,token,branch='',fetcher=globalThis.fetch}) {
+  constructor({repository,token,branch='',fetcher=globalThis.fetch.bind(globalThis)}) {
     this.repository=repositoryName(repository);
     this.branch=String(branch).trim();
     this.#token=String(token).trim();
@@ -95,8 +95,24 @@ let lastFolder='';
 function preferences() {
   try {return JSON.parse(localStorage.getItem(prefsKey)||'{}')||{}} catch{return {}}
 }
-function remember(provider) {
-  try {localStorage.setItem(prefsKey,JSON.stringify({repository:provider.repository,branch:provider.branch}))}catch{}
+function remember(provider,token='',persist=false) {
+  try {
+    localStorage.setItem(prefsKey,JSON.stringify({repository:provider.repository,branch:provider.branch,...(persist?{token}: {})}));
+    return true;
+  }catch{return false}
+}
+export function forgetGitHubLogin() {
+  connection=null;lastFolder='';
+  try {localStorage.removeItem(prefsKey)}catch{}
+}
+export async function restoreGitHubFile(location) {
+  const prefs=preferences();
+  if(!prefs.token||prefs.repository!==location?.repository||prefs.branch!==location?.branch)return null;
+  const provider=new GitHubStorage(prefs);
+  const file=await provider.read(location.path);
+  connection=provider;
+  lastFolder=file.path.split('/').slice(0,-1).join('/');
+  return {provider,...file};
 }
 function node(tag,text,attrs={}) {
   const n=document.createElement(tag);
@@ -127,8 +143,12 @@ export function chooseGitHubFile({mode='open',newText='',suggestedName='document
     const prefs=preferences();
     const repo=field('Repository URL',connection?.repository||prefs.repository||'');
     const branch=field('Branch (optional)',connection?.branch||prefs.branch||'');
-    const token=field('Access token','','password');
+    const token=field('Access token',prefs.token||'','password');
     token.input.autocomplete='new-password';
+    const rememberLabel=node('label',undefined,{class:'storage-remember'});
+    const rememberInput=node('input',undefined,{type:'checkbox'});
+    rememberInput.checked=true;
+    rememberLabel.append(rememberInput,node('span','Remember connection on this device'));
     const login=node('div',undefined,{class:'storage-login'});
     const connected=node('div',undefined,{class:'storage-browser'});
     const status=node('p','',{class:'storage-status',role:'status','aria-live':'polite'});
@@ -166,13 +186,18 @@ export function chooseGitHubFile({mode='open',newText='',suggestedName='document
       }
     }
     function finish(file) {result={provider,...file};dialog.close()}
-    const connect=action('Connect',()=>run(async()=>{
-      const candidate=new GitHubStorage({repository:repo.input.value,branch:branch.input.value,token:token.input.value});
+    async function connectNow(){
+      const enteredToken=token.input.value.trim();
+      const candidate=new GitHubStorage({repository:repo.input.value,branch:branch.input.value,token:enteredToken});
       await candidate.connect();
-      provider=candidate;connection=candidate;folder='';lastFolder='';remember(provider);
+      provider=candidate;connection=candidate;folder='';lastFolder='';
+      const saved=remember(provider,enteredToken,rememberInput.checked);
       token.input.value='';await browse('');showBrowser();
-    }));
-    const disconnect=action('Change connection',()=>{connection=null;provider=null;lastFolder='';files.replaceChildren();token.input.value='';showLogin()});
+      if(rememberInput.checked&&!saved)status.textContent='Connected, but browser storage is unavailable.';
+    }
+    const connect=action('Connect',()=>run(connectNow));
+    const disconnect=action('Change connection',()=>{connection=null;provider=null;lastFolder='';files.replaceChildren();const saved=preferences();token.input.value=saved.token||'';showLogin()});
+    const forget=action('Forget saved login',()=>{forgetGitHubLogin();provider=null;folder='';files.replaceChildren();token.input.value='';showLogin();status.textContent='Saved login removed.'});
     const newFolder=action('+ Folder',()=>run(async()=>{
       const value=prompt('Folder name');if(value===null)return;
       const path=join(folder,value);
@@ -192,8 +217,8 @@ export function chooseGitHubFile({mode='open',newText='',suggestedName='document
       }
       finish(await provider.write(path,newText,{sha}));
     }));
-    login.append(repo.wrap,branch.wrap,token.wrap,connect,node('p','Use a token restricted to a private storage repository. It is kept only in this page’s memory.',{class:'storage-status'}));
-    toolbar.append(newFolder,action('Refresh',()=>run(()=>browse(folder))),disconnect);
+    login.append(repo.wrap,branch.wrap,token.wrap,rememberLabel,connect,node('p','Use a token restricted to a private storage repository. Remembering stores the token in this browser; other apps on this origin may access it.',{class:'storage-status'}));
+    toolbar.append(newFolder,action('Refresh',()=>run(()=>browse(folder))),disconnect,forget);
     connected.append(pathLabel,toolbar,files,name.wrap,create);
     dialog.append(head,login,connected,status);document.body.append(dialog);
     dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -201,5 +226,6 @@ export function chooseGitHubFile({mode='open',newText='',suggestedName='document
     dialog.showModal();
     showLogin();
     if(provider)run(async()=>{await browse(folder);showBrowser()});
+    else if(prefs.token)run(connectNow);
   });
 }

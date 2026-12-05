@@ -45,3 +45,16 @@ test('new files omit SHA, empty folders use .gitkeep and conflicts fail',async()
   assert.ok(writes[1][0].endsWith('/folder/.gitkeep'));
   await assert.rejects(provider.write('new.json','{}',{sha:'stale'}),/conflict/i);
 });
+
+test('native browser fetch keeps its required global receiver',async()=>{
+  const original=globalThis.fetch;
+  try{
+    globalThis.fetch=function(url){
+      assert.equal(this,globalThis);
+      return Promise.resolve(response(url.endsWith('/contents?ref=main')?[]:{default_branch:'main'}));
+    };
+    const provider=new GitHubStorage({repository:'owner/storage',token:'test-token'});
+    await provider.connect();
+    assert.equal(provider.branch,'main');
+  }finally{globalThis.fetch=original}
+});
