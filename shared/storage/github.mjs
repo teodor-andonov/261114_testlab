@@ -42,6 +42,7 @@ export class GitHubStorage {
   async #request(path,options={}) {
     const response=await this.#fetch(API+'/repos/'+this.repository+path,{
       ...options, redirect:'error', cache:'no-store', credentials:'omit',
+      ...(typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(20000)}:{}),
       headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+this.#token,
         'X-GitHub-Api-Version':'2022-11-28',...(options.body?{'Content-Type':'application/json'}:{})}
     });
