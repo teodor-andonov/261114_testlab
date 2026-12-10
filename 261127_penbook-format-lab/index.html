@@ -7,6 +7,7 @@
 <main><section class="panel"><h2>Document editor</h2><label>Title<input id="title" type="text"></label><div id="blocks"></div></section><section class="panel"><h2>Document preview</h2><article id="preview"></article></section>
 <section class="panel wide"><h2>Format benchmark</h2><p class="muted">Median of 3 runs, same in-memory document. Source read = enough to parse the model; full read = all image bytes available, before image rendering. Encode includes packaging, static HTML preview generation and base64 conversion, not disk writes. Penbook is a ZIP using stored entries; deflated archives and old .zip files can also be opened.</p><div style="overflow:auto"><table><thead><tr><th>Format</th><th>Size</th><th>Encode</th><th>Source read</th><th>Full read</th><th>Round-trip</th></tr></thead><tbody id="results"></tbody></table></div><p id="status" role="status"></p><details><summary>Blind agent test instructions</summary><p>Use a fresh agent session per file, identical model/effort/tools. Give only one exported document and this prompt; do not provide the app, external schema documentation or other formats. HTML and Penbook contain their own standard editing guidance. Record elapsed time, input/output tokens, tool calls and whether the resulting file opens correctly. Repeat with both demo sizes, keeping the original files.</p><pre id="prompt">Edit this document in its existing file format. Change the title to "Courtyard study — revision B". In the paragraph about the north facade, change 35% to 20%. Add a short Markdown bullet list with three design considerations after the final text block. Move the first image after the second text block. Preserve all existing image bytes, captions, other content and document structure. Return the edited file.</pre><p>Use the supplied demo for this prompt. The comparison command checks image bytes and the requested edits against the original deterministic demo (not arbitrary user documents). No token estimate is inferred from file size.</p></details></section></main>
 <input type="file" id="open" accept=".json,.html,.penbook,.zip" hidden><input type="file" id="image" accept="image/png,image/jpeg,image/webp,image/gif" hidden multiple><dialog id="palette"><input id="search" placeholder="Search commands…" type="text" autofocus><div id="actions"></div></dialog>
+<dialog id="toml-example" style="width:min(1000px,95vw)"><h2>JSON / TOML source example</h2><p class="muted">Same current document metadata, excluding image bytes. Read-only comparison; JSON remains authoritative. TOML is not an import/export format or part of the packaging benchmark.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px"><div><h3>JSON</h3><pre id="toml-json"></pre></div><div><h3>TOML</h3><pre id="toml-source"></pre></div></div><form method="dialog"><button>Close</button></form></dialog>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), enc=new TextEncoder(), dec=new TextDecoder("utf-8",{fatal:true});
@@ -65,6 +66,39 @@ function name(){return model.title.replace(/[^a-z0-9]+/gi,"-").replace(/^-|-$/g,
 function snapshot(){const m=clone(model), used=new Set(m.blocks.filter(b=>b.type==="image").map(b=>b.asset));m.assets=m.assets.filter(a=>used.has(a.id));return [m,new Map([...assets].filter(([k])=>used.has(k)))];}
 function status(s){$("status").textContent=s;}
 async function run(fn){if(busy)return;busy=true;$("commands").disabled=true;try{await fn();}catch(e){status("Error: "+e.message);console.error(e);}finally{busy=false;$("commands").disabled=false;}}
+// TOML representation of JSON-compatible metadata, not a general TOML parser.
+function tomlString(s){
+  for(const c of s){const cp=c.codePointAt(0);if(cp>=0xd800&&cp<=0xdfff)throw Error("TOML cannot represent unpaired UTF-16 surrogates");}
+  return JSON.stringify(s).replace(/\u007f/g,"\\u007F");
+}
+const tomlKey=k=>/^[A-Za-z0-9_-]+$/.test(k)?k:tomlString(k);
+function tomlValue(v){
+  if(typeof v==="string")return tomlString(v);
+  if(typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v))return JSON.stringify(v);
+  if(Array.isArray(v))return "["+v.map(tomlValue).join(", ")+"]";
+  if(v&&typeof v==="object")return "{ "+Object.entries(v).map(([k,x])=>tomlKey(k)+" = "+tomlValue(x)).join(", ")+" }";
+  throw Error("TOML cannot represent this JSON value (such as null)");
+}
+function tomlExample(m){
+  const root=[],tables=[];
+  for(const [k,v] of Object.entries(m)){
+    const key=tomlKey(k);
+    const entries=x=>Object.entries(x).map(([a,b])=>tomlKey(a)+" = "+tomlValue(b));
+    if(Array.isArray(v)&&v.length&&v.every(x=>x&&typeof x==="object"&&!Array.isArray(x))){
+      for(const x of v)tables.push(["[["+key+"]]",...entries(x)].join("\n"));
+    }else if(v&&typeof v==="object"&&!Array.isArray(v)){
+      tables.push(["["+key+"]",...entries(v)].join("\n"));
+    }else root.push(key+" = "+tomlValue(v));
+  }
+  return [root.join("\n"),...tables].filter(Boolean).join("\n\n")+"\n";
+}
+function showTomlExample(){
+  const [m]=snapshot();
+  $("toml-json").textContent=json(m);
+  try{$("toml-source").textContent=tomlExample(m);}catch(e){$("toml-source").textContent=e.message;}
+  $("toml-example").showModal();
+}
+
 function markdownExport(m){
  const label=s=>String(s).replace(/\r?\n/g," ").replace(/[\\[\]*_<>]/g,"\\$&");
  const title=String(m.title).replace(/\r?\n/g," ");
@@ -88,7 +122,7 @@ async function equal(m,a,r){return JSON.stringify(canonical(m))===JSON.stringify
 const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
 async function benchmark(){const [m,a]=snapshot();$("results").replaceChildren();for(const f of ["json","html","zip"]){const times=[],sources=[],full=[];let size=0,ok=true;status("Benchmarking "+f+"…");await new Promise(r=>setTimeout(r,0));for(let i=0;i<3;i++){const t=time(),blob=await encode(f,m,a);times.push(time()-t);size=blob.size;const r=await read(f,blob);sources.push(r.source);full.push(r.full);ok=(await equal(m,a,r))&&ok;}const tr=document.createElement("tr");for(const s of [formatLabel(f),sizeText(size),... [times,sources,full].map(v=>median(v).toFixed(1)+" ms"),ok?"PASS":"FAIL"]){const td=document.createElement("td");td.textContent=s;tr.append(td);}$("results").append(tr);}status("Benchmark complete. Measurements exclude image display and filesystem writes.");}
 async function compareDemo(){const large=(await demo(true)),small=(await demo(false)),[m,a]=snapshot();let match=false;for(const d of [small,large]){if(d.assets.size===a.size&&(await Promise.all([...d.assets].map(([k,v])=>a.has(k)?sameBytes(v,a.get(k)):false))).every(Boolean))match=true;}const b=m.blocks,find=k=>b.find(x=>x.id===k),extra=b.filter(x=>!["intro","image-1","facade","image-2","conclusion"].includes(x.id));const checks=[["Title",m.title==="Courtyard study — revision B"],["Frit edit",find("facade")?.text===small.model.blocks[2].text.replace("35%","20%")],["Image moved",b.indexOf(find("image-1"))===b.indexOf(find("facade"))+1],["Three added bullets",extra.length===1&&extra[0].type==="markdown"&&extra[0].text.split(/\r?\n/).filter(x=>/^[-*] /.test(x)).length===3&&b.indexOf(extra[0])===b.indexOf(find("conclusion"))+1],["Images byte-identical",match],["Other content and captions",["intro","image-1","image-2","conclusion"].every(k=>JSON.stringify(canonical(find(k)))===JSON.stringify(canonical(small.model.blocks.find(x=>x.id===k))))]];status(checks.map(([k,v])=>k+": "+(v?"PASS":"FAIL")).join(" · "));}
-const actions=[["Open document",()=> $("open").click()],["New empty document",()=>{model={version:1,title:"Untitled",layout:{type:"vertical"},blocks:[],assets:[]};assets=new Map();edit();}],["Add Markdown block",()=>{model.blocks.push({id:id(),type:"markdown",text:""});edit();}],["Add image blocks",()=> $("image").click()],["Load small demo",()=>run(()=>loadDemo(false))],["Load large demo",()=>run(()=>loadDemo(true))],["Export Markdown (.md, image links only)",()=>run(saveMarkdown)],["Save JSON",()=>run(()=>save("json"))],["Save HTML",()=>run(()=>save("html"))],["Save Penbook (.penbook)",()=>run(()=>save("zip"))],["Export identical documents in all three formats",()=>run(async()=>{const [m,a]=snapshot(),n=name();for(const f of ["json","html","zip"])download(await encode(f,m,a),n+"."+extension(f));status("Three downloads requested; allow multiple downloads if prompted.");})],["Run format benchmark",()=>run(benchmark)],["Check blind agent edits against demo",()=>run(compareDemo)]];
+const actions=[["Open document",()=> $("open").click()],["New empty document",()=>{model={version:1,title:"Untitled",layout:{type:"vertical"},blocks:[],assets:[]};assets=new Map();edit();}],["Add Markdown block",()=>{model.blocks.push({id:id(),type:"markdown",text:""});edit();}],["Add image blocks",()=> $("image").click()],["Load small demo",()=>run(()=>loadDemo(false))],["Load large demo",()=>run(()=>loadDemo(true))],["View JSON / TOML source example",showTomlExample],["Export Markdown (.md, image links only)",()=>run(saveMarkdown)],["Save JSON",()=>run(()=>save("json"))],["Save HTML",()=>run(()=>save("html"))],["Save Penbook (.penbook)",()=>run(()=>save("zip"))],["Export identical documents in all three formats",()=>run(async()=>{const [m,a]=snapshot(),n=name();for(const f of ["json","html","zip"])download(await encode(f,m,a),n+"."+extension(f));status("Three downloads requested; allow multiple downloads if prompted.");})],["Run format benchmark",()=>run(benchmark)],["Check blind agent edits against demo",()=>run(compareDemo)]];
 function palette(){ $("search").value="";filter();$("palette").showModal();$("search").focus();}
 function filter(){const q=$("search").value.toLowerCase();$("actions").replaceChildren();for(const [label,fn] of actions)if(label.toLowerCase().includes(q)){const b=document.createElement("button");b.textContent=label;b.onclick=()=>{$("palette").close();fn();};$("actions").append(b);}}
 $("commands").onclick=palette;$("search").oninput=filter;$("search").onkeydown=e=>{if(e.key==="Enter")$("actions").querySelector("button")?.click();};document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();if(!busy&&!$("palette").open)palette();}});
