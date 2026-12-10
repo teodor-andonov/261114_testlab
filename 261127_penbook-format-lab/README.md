@@ -7,3 +7,5 @@ Use the command palette (Ctrl/Cmd+K) to load small/large synthetic image fixture
 Scope: Markdown subset (headings, paragraphs, emphasis, inline code and bullets), image blocks, vertical order, captions/alt text. No nested layouts, arbitrary HTML blocks, thumbnails, or production compatibility guarantees. ZIP64, encrypted archives and files over 256 MiB are out of scope. No actual filesystem write timings are claimed.
 
 The command palette also offers Export Markdown (.md, image links only). It emits the document title, original Markdown blocks, image alt text, relative placeholder links to assets/<id>, and captions in document order. It does not export any images, import Markdown, or include this export in the three-format benchmark.
+
+The command palette also offers **View JSON / TOML source example**: a read-only side-by-side representation of the current document metadata, excluding image bytes. It does not change JSON authority, storage formats, or the existing benchmark. TOML import/edit/save is intentionally out of scope; incompatible JSON values (such as null) are reported rather than silently dropped.
