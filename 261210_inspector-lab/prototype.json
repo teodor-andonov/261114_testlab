@@ -2,7 +2,7 @@
   "title": "Archbook Inspector Lab",
   "description": "Compare Celerex and a lightweight native JSON inspector against linked Archbook sample records.",
   "version": "0.1.0",
-  "icon": "sliders-horizontal",
+  "icon": "panels-top-left",
   "tags": [
     "Test",
     "Archbook",
