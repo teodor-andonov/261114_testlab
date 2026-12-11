@@ -32,6 +32,18 @@
       return value === 'light' || value === 'dark' ? value : null;
     } catch { return null; }
   }
+  function syncWindowColor() {
+    let meta = document.querySelector('meta[name="theme-color"]:not([media])');
+    if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.append(meta); }
+    const transparent = c => !c || c === 'transparent' || /^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(c);
+    const style = getComputedStyle(root);
+    const explicit = style.getPropertyValue('--testlab-window-color').trim();
+    const rootColor = style.backgroundColor, bodyColor = getComputedStyle(document.body).backgroundColor;
+    const fallback = root.dataset.theme === 'dark' ? '#191919' : '#f7f7f7';
+    meta.content = explicit && CSS.supports('color', explicit) ? explicit : !transparent(rootColor) ? rootColor : !transparent(bodyColor) ? bodyColor : fallback;
+  }
+  window.addEventListener('testlab:themechange', syncWindowColor);
+  window.addEventListener('pageshow', syncWindowColor);
   function apply(theme, persist = false) {
     const next = theme === 'dark' ? 'dark' : 'light';
     root.dataset.theme = next;
@@ -42,8 +54,7 @@
     toggle.title = next === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     toggle.setAttribute('aria-label', toggle.title);
     toggle.setAttribute('aria-pressed', String(next === 'dark'));
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = getComputedStyle(root).backgroundColor;
+    syncWindowColor();
     window.dispatchEvent(new CustomEvent('testlab:themechange', { detail: { theme: next } }));
   }
 

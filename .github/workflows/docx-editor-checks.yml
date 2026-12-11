@@ -1,0 +1,45 @@
+name: DOCX editor checks
+
+on:
+  push:
+    branches: [main, 'spec/*docx-editor-v02']
+    paths:
+      - '261211_docx-editor/**'
+      - '.github/workflows/docx-editor-checks.yml'
+      - 'prototype-shell.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  foundation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: 261211_docx-editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Chromium document-model checks
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/esbuild tests/browser-test.js --bundle --format=esm --outfile=build/browser-test.js
+          cp tests/browser.html build/browser.html
+          cp ../prototype-shell.js build/prototype-shell.js
+          printf '%s\n' '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#e0e0e0}html[data-theme=dark] body{background:#202020}</style><body><script src="./prototype-shell.js"></script>' > build/shell-fixture.html
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory build >/tmp/docx-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/browser.html >/dev/null; then break; fi
+            sleep 1
+          done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          timeout 90s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/
