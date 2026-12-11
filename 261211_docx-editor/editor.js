@@ -1,6 +1,5 @@
-
 import {Schema,DOMParser as PMParser,DOMSerializer} from 'prosemirror-model';
-import {EditorState} from 'prosemirror-state';
+import {EditorState,Selection} from 'prosemirror-state';
 import {EditorView} from 'prosemirror-view';
 import {schema as basic} from 'prosemirror-schema-basic';
 import {addListNodes,wrapInList,splitListItem,liftListItem,sinkListItem} from 'prosemirror-schema-list';
@@ -8,10 +7,19 @@ import {tableNodes,tableEditing,goToNextCell} from 'prosemirror-tables';
 import {history,undo,redo} from 'prosemirror-history';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,toggleMark,setBlockType,wrapIn,lift,chainCommands} from 'prosemirror-commands';
-const nodes=addListNodes(basic.spec.nodes.remove('image').remove('code_block').remove('horizontal_rule'),'paragraph block*','block').append(tableNodes({tableGroup:'block',cellContent:'block+'}));
-const marks=basic.spec.marks.remove('link').remove('code').append({
+import {safeHref} from './links.js';
+import {markdownPlugin} from './markdown.js';
+import {blockPlugin} from './blocks.js';
+let nodes=addListNodes(basic.spec.nodes.remove('image'),'paragraph block*','block');
+nodes=nodes.update('bullet_list',{...nodes.get('bullet_list'),parseDOM:[{tag:'ul:not([data-task-list])'}]});
+nodes=nodes.update('list_item',{...nodes.get('list_item'),attrs:{checked:{default:false}},parseDOM:[{tag:'li',getAttrs:dom=>({checked:dom.getAttribute('data-checked')==='true'})}],toDOM:node=>['li',node.attrs.checked?{'data-checked':'true'}:{},0]});
+nodes=nodes.append({task_list:{content:'list_item+',group:'block',parseDOM:[{tag:'ul[data-task-list]'}],toDOM:()=>['ul',{'data-task-list':''},0]}}).append(tableNodes({tableGroup:'block',cellContent:'block+'}));
+const marks=basic.spec.marks.update('link',{attrs:{href:{}},inclusive:false,parseDOM:[{tag:'a[href]',getAttrs:dom=>{const href=safeHref(dom.getAttribute('href'));return href?{href}:false}}],toDOM:m=>['a',{href:m.attrs.href,rel:'noopener noreferrer'},0]}).append({
   underline:{parseDOM:[{tag:'u'},{style:'text-decoration=underline'}],toDOM:()=>['u',0]},
-  strike:{parseDOM:[{tag:'s'},{tag:'strike'},{tag:'del'},{style:'text-decoration=line-through'}],toDOM:()=>['s',0]}
+  strike:{parseDOM:[{tag:'s'},{tag:'strike'},{tag:'del'},{style:'text-decoration=line-through'}],toDOM:()=>['s',0]},
+  highlight:{parseDOM:[{tag:'mark'},{style:'background-color=yellow'}],toDOM:()=>['mark',0]},
+  superscript:{excludes:'subscript',parseDOM:[{tag:'sup'}],toDOM:()=>['sup',0]},
+  subscript:{excludes:'superscript',parseDOM:[{tag:'sub'}],toDOM:()=>['sub',0]}
 });
 export const schema=new Schema({nodes,marks});
 export function parseContent(fragment){
@@ -28,28 +36,60 @@ function addTable(state,dispatch){
   const rows=[table_row.create(null,[table_header.create(null,paragraph.create(null,schema.text('Column 1'))),table_header.create(null,paragraph.create(null,schema.text('Column 2')))]),table_row.create(null,[table_cell.createAndFill(),table_cell.createAndFill()])];
   if(dispatch)dispatch(state.tr.replaceSelectionWith(table.create(null,rows)).scrollIntoView());return true;
 }
+function listCommand(type){
+  return (state,dispatch,view)=>{
+    const {$from}=state.selection;
+    for(let d=$from.depth;d>0;d--){
+      const node=$from.node(d);
+      if([schema.nodes.bullet_list,schema.nodes.ordered_list,schema.nodes.task_list].includes(node.type)){
+        if(node.type===type)return liftListItem(schema.nodes.list_item)(state,dispatch,view);
+        if(dispatch){
+          const tr=state.tr.setNodeMarkup($from.before(d),type);
+          if(type!==schema.nodes.task_list)node.forEach((li,offset)=>{if(li.attrs.checked)tr.setNodeMarkup($from.before(d)+1+offset,null,{checked:false})});
+          dispatch(tr);
+        }
+        return true;
+      }
+    }
+    return wrapInList(type)(state,dispatch,view);
+  };
+}
+function divider(state,dispatch){
+  if(dispatch){
+    const tr=state.tr.replaceSelectionWith(schema.nodes.horizontal_rule.create());
+    const pos=tr.selection.to;
+    if(pos===tr.doc.content.size)tr.insert(pos,schema.nodes.paragraph.create());
+    tr.setSelection(Selection.near(tr.doc.resolve(Math.min(pos,tr.doc.content.size)),1));
+    dispatch(tr);
+  }return true;
+}
 export const formatting={
   bold:toggleMark(schema.marks.strong),italic:toggleMark(schema.marks.em),
   underline:toggleMark(schema.marks.underline),strikeThrough:toggleMark(schema.marks.strike),
-  p:setBlockType(schema.nodes.paragraph),h1:setBlockType(schema.nodes.heading,{level:1}),
-  h2:setBlockType(schema.nodes.heading,{level:2}),h3:setBlockType(schema.nodes.heading,{level:3}),
+  highlight:toggleMark(schema.marks.highlight),inlineCode:toggleMark(schema.marks.code),
+  superscript:toggleMark(schema.marks.superscript),subscript:toggleMark(schema.marks.subscript),
+  p:chainCommands(setBlockType(schema.nodes.paragraph),liftListItem(schema.nodes.list_item),lift),
+  ...Object.fromEntries([1,2,3,4,5,6].map(level=>['h'+level,setBlockType(schema.nodes.heading,{level})])),
   quote:chainCommands(wrapIn(schema.nodes.blockquote),lift),
-  bullet:wrapInList(schema.nodes.bullet_list),number:wrapInList(schema.nodes.ordered_list),
-  table:addTable,undo,redo
+  bullet:listCommand(schema.nodes.bullet_list),number:listCommand(schema.nodes.ordered_list),checklist:listCommand(schema.nodes.task_list),
+  divider,codeBlock:setBlockType(schema.nodes.code_block),table:addTable,undo,redo,
+  indent:sinkListItem(schema.nodes.list_item),outdent:chainCommands(liftListItem(schema.nodes.list_item),lift)
 };
 export function stateFor(doc,commands){
   return EditorState.create({schema,doc,plugins:[
-    history(),keymap(commands.keys()),keymap({
-      'Enter':splitListItem(schema.nodes.list_item),
+    history(),markdownPlugin(),blockPlugin(),keymap(commands.keys()),keymap({
+      'Enter':splitListItem(schema.nodes.list_item,{checked:false}),
       'Tab':chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
       'Shift-Tab':chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))
     }),keymap(baseKeymap),tableEditing()
   ]});
 }
-export function mountEditor(element,doc,commands,onChange){
+export function mountEditor(element,doc,commands,onChange,options={}){
   const view=new EditorView(element,{
     state:stateFor(doc,commands),
     attributes:{class:'editor',role:'textbox','aria-multiline':'true','aria-label':'Document content',spellcheck:'true'},
+    handleTextInput:options.handleTextInput,
+    handleScrollToSelection:options.handleScrollToSelection,
     dispatchTransaction(tr){
       const next=view.state.apply(tr);view.updateState(next);onChange(tr.docChanged);
     }
