@@ -7,7 +7,7 @@ function graphEngine(){
     radial:["Radial layout","Undirected shortest-path distance from the selected component. All edges retain their original direction."]
   };
   function validate(data){
-    if(!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges)||!data.nodes.length||data.nodes.length>250||data.edges.length>1200)throw Error("Use 1–250 nodes and up to 1,200 edges.");
+    if(!data||!Array.isArray(data.nodes)||!Array.isArray(data.edges)||!data.nodes.length||data.nodes.length>100||data.edges.length>300)throw Error("Use 1–100 nodes and up to 300 edges.");
     const nodes=data.nodes.map(n=>{if(!n||typeof n.id!=="string"||!n.id.trim())throw Error("Each node needs a nonempty string id.");return {id:n.id,label:String(n.label??n.id),type:String(n.type??"component"),description:String(n.description??"")};});
     const ids=nodes.map(n=>n.id),set=new Set(ids);
     if(set.size!==ids.length)throw Error("Duplicate node IDs.");
@@ -61,6 +61,7 @@ function graphEngine(){
     const layers=Array.from({length:Math.max(...rank.values())+1},()=>[]);
     g.ids.forEach(id=>layers[rank.get(id)].push(id));
     if(method==="layered"){
+      const segmentCount=g.edges.reduce((s,e)=>s+rank.get(e.target)-rank.get(e.source),0);if(segmentCount>2500){const fallback=layout(g,"depth",focus,spacing);fallback.warning="Layered layout exceeds the 2,500 segment safety limit; showing dependency depth instead.";return fallback;}
       const chains=g.edges.map((e,i)=>{const chain=[e.source];for(let r=rank.get(e.source)+1;r<rank.get(e.target);r++){const id=Symbol("dummy");layers[r].push(id);chain.push(id);}chain.push(e.target);return chain;});
       const prev=new Map(),next=new Map(),segments=[];
       for(const chain of chains)for(let i=1;i<chain.length;i++){const a=chain[i-1],b=chain[i];if(!next.has(a))next.set(a,[]);if(!prev.has(b))prev.set(b,[]);next.get(a).push(b);prev.get(b).push(a);segments.push([a,b]);}
@@ -127,12 +128,12 @@ function inspector(){const n=g.byId.get(selected);$("nodeTitle").textContent=n.l
 function render(reset=true){
   $("methodNote").textContent=methods[method][1];$("single").hidden=mode!=="single";$("compare").hidden=mode!=="compare";
   if(mode==="single"){
-    rendered=layout(g,method,selected,spacing);draw(svg,rendered);
+    rendered=layout(g,method,selected,spacing);if(rendered.warning)$("methodNote").textContent=rendered.warning;draw(svg,rendered);
     if(reset||!view)fit();else applyView();
     $("stats").textContent=g.nodes.length+" nodes · "+g.edges.length+" edges · "+rendered.crossings+" crossings · "+Math.round(rendered.length/100)*100+" px wire length";
   }else{
     const host=$("compare");host.replaceChildren();
-    for(const [k,v] of Object.entries(methods)){const l=layout(g,k,selected,spacing),card=html("section",undefined,"comparison"),head=html("button",v[0],"comparison-title");head.onclick=()=>{method=k;$("method").value=k;mode="single";$("mode").value=mode;render();};const mini=el("svg",{viewBox:[l.bounds.x,l.bounds.y,l.bounds.width,l.bounds.height].join(" "),class:"mini","aria-label":v[0]});mini.dataset.method=k;draw(mini,l);card.append(head,mini,html("small",l.crossings+" crossings · "+Math.round(l.length/100)*100+" px wire length"),html("p",v[1],"quiet"));host.append(card);}
+    for(const [k,v] of Object.entries(methods)){const l=layout(g,k,selected,spacing),card=html("section",undefined,"comparison"),head=html("button",v[0],"comparison-title");head.onclick=()=>{method=k;$("method").value=k;mode="single";$("mode").value=mode;render();};const mini=el("svg",{viewBox:[l.bounds.x,l.bounds.y,l.bounds.width,l.bounds.height].join(" "),class:"mini","aria-label":v[0]});mini.dataset.method=k;draw(mini,l);card.append(head,mini,html("small",l.crossings+" crossings · "+Math.round(l.length/100)*100+" px wire length"),html("p",l.warning||v[1],"quiet"));host.append(card);}
     $("stats").textContent=g.nodes.length+" nodes · "+g.edges.length+" edges";
   }inspector();
 }
