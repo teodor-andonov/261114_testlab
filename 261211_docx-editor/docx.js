@@ -61,7 +61,7 @@ function listXml(list,ctx,level){
     if(li.tagName!=='LI')continue;
     const kids=[...li.children],p=kids[0];
     const checked=li.getAttribute('data-checked')==='true';
-    const prefix=type==='task'?textRuns((checked?'☑':'☐')+' '):'';
+    const prefix=type==='task'?textRuns((checked?'[x]':'[ ]')+' '):'';
     result+=para(prefix+(p?.tagName==='P'?contents(p,ctx):contents(li,ctx)),{style:type==='task'?(checked?'TaskChecked':'TaskUnchecked'):'',num:id,level});
     for(const next of kids.slice(p?.tagName==='P'?1:0)){
       if(listTag(next))result+=listXml(next,ctx,level+1);
@@ -116,7 +116,7 @@ function stylesXml(languages=[],settings){
     style('InlineCode','Inline code','','<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>','character')+style('ImageBlock','Image block')+style('ImageCaption','Image caption','','<w:i/>')+[...languages].map(l=>style('CodeBlock_'+l,'Code block '+l,'','<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>')).join(''));
 }
 function numberingXml(lists){
-  return wrap('numbering',lists.map(({id,type,start})=>'<w:abstractNum w:abstractNumId="'+id+'">'+val('multiLevelType','multilevel')+Array.from({length:9},(_,i)=>'<w:lvl w:ilvl="'+i+'">'+val('start',start)+val('numFmt',type==='bullet'?'bullet':type==='number'?'decimal':'none')+val('lvlText',type==='bullet'?'•':type==='number'?'%'+(i+1)+'.':'')+val('lvlJc','left')+'<w:pPr><w:ind w:left="'+(720+i*360)+'" w:hanging="'+(type==='task'?0:360)+'"/></w:pPr></w:lvl>').join('')+'</w:abstractNum>').join('')+lists.map(({id})=>'<w:num w:numId="'+id+'">'+val('abstractNumId',id)+'</w:num>').join(''));
+  return wrap('numbering',lists.map(({id,type,start})=>'<w:abstractNum w:abstractNumId="'+id+'">'+val('multiLevelType','multilevel')+Array.from({length:9},(_,i)=>'<w:lvl w:ilvl="'+i+'">'+val('start',start)+val('numFmt',type==='number'?'decimal':'bullet')+val('lvlText',type==='number'?'%'+(i+1)+'.':'•')+val('lvlJc','left')+'<w:pPr><w:ind w:left="'+(720+i*360)+'" w:hanging="'+360+'"/></w:pPr></w:lvl>').join('')+'</w:abstractNum>').join('')+lists.map(({id})=>'<w:num w:numId="'+id+'">'+val('abstractNumId',id)+'</w:num>').join(''));
 }
 export function makeParts(ed,settings){
   const s=normalizeStyles(settings);
@@ -165,7 +165,7 @@ export function parseDoc(files){
     let skipped=false;
     for(const node of p.children){
       if(node.localName==='r'){
-        if(skipTaskPrefix&&!skipped&&/^[☐☑] $/.test(all(node,'t').map(t=>t.textContent).join(''))){skipped=true;continue}
+        if(skipTaskPrefix&&!skipped&&/^(?:[☐☑]|\[[ xX]\]) $/.test(all(node,'t').map(t=>t.textContent).join(''))){skipped=true;continue}
         addRun(node,target);
       }else if(node.localName==='hyperlink'){
         const href=links.get(node.getAttributeNS(rns,'id')||node.getAttribute('r:id'));

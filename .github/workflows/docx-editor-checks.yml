@@ -2,7 +2,7 @@ name: DOCX editor checks
 
 on:
   push:
-    branches: [main, 'spec/*docx-editor-v02']
+    branches: [main, 'spec/*docx-editor-v02', 'dev/*docx-editor*']
     paths:
       - '261211_docx-editor/**'
       - '.github/workflows/docx-editor-checks.yml'

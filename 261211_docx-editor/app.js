@@ -1,6 +1,6 @@
 
-import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor} from './editor.js';
-import {BlockSelection,selectedBlocks,selectBlock,moveBlocks,duplicateBlocks,deleteBlocks,copyBlocks,asTextSelection,revealSection,installBlockControls,toggleSection} from './blocks.js';
+import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor,currentBlockType} from './editor.js';
+import {BlockSelection,selectedBlocks,selectBlock,selectRow,moveBlocks,moveLine,duplicateBlocks,deleteBlocks,copyBlocks,asTextSelection,revealSection,installBlockControls,toggleSection} from './blocks.js';
 import {linkRange,changeLink,imageAt,changeImage,insertImages,currentCodeLanguage,setCodeLanguage,tableContext,selectTable} from './rich.js';
 import {createCommands,shortcutFromEvent,formatShortcut} from './commands.js';
 import {defaultStyles,normalizeStyles,readDocumentStyles,applyDocumentStyles,loadPreferences,savePreferences,paperSizes} from './document-styles.js';
@@ -39,15 +39,15 @@ function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
-function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();format.hidden=true;return ok}
+function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo','p','h1','h2','h3','h4','h5','h6','bullet','number','checklist','quote','codeBlock'].includes(id))asTextSelection(view);else if(view.state.selection instanceof BlockSelection&&selectedBlocks(view.state)[0]?.node.type.name!=='list_item'&&!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
 const blockDefs=[['p','Text','¶','Plain paragraph'],['h1','Heading 1','H1','Large heading'],['h2','Heading 2','H2','Section heading'],['h3','Heading 3','H3','Subheading'],['h4','Heading 4','H4','Subheading'],['h5','Heading 5','H5','Subheading'],['h6','Heading 6','H6','Subheading'],['bullet','Bulleted list','•','Unordered list'],['number','Numbered list','1.','Ordered list'],['checklist','Checklist','☐','Task list'],['divider','Divider','—','Horizontal rule'],['codeBlock','Code block','<>','Monospace block'],['quote','Quote','“','Indented quote'],['table','Table','▦','Two columns']];
 const markDefs=[['bold','Bold','B','Mod-b'],['italic','Italic','I','Mod-i'],['underline','Underline','U','Mod-u'],['strikeThrough','Strikethrough','S',null],['highlight','Highlight','▧',null],['inlineCode','Inline code','<>',null],['superscript','Superscript','x²',null],['subscript','Subscript','x₂',null]];
 for(const [id,label,glyph,detail] of blockDefs)registry.add({id,label,glyph,detail,group:'block',run:()=>apply(id)});
 for(const [id,label,glyph,key] of markDefs)registry.add({id,label,glyph,key,group:'mark',run:()=>apply(id)});
 for(const c of [
-  {id:'selectBlock',label:'Select block',glyph:'□',run:()=>{const r=selectedBlocks(view.state)[0];if(r)selectBlock(view,r.index)}},
-  {id:'moveUp',label:'Move block up',glyph:'↑',key:'Mod-Alt-ArrowUp',run:()=>{const r=selectedBlocks(view.state)[0];if(r)moveBlocks(view.state,view.dispatch,r.index-1)}},
-  {id:'moveDown',label:'Move block down',glyph:'↓',key:'Mod-Alt-ArrowDown',run:()=>{const r=selectedBlocks(view.state).at(-1);if(r)moveBlocks(view.state,view.dispatch,r.index+2)}},
+  {id:'selectBlock',label:'Select block',glyph:'□',run:()=>{const r=selectedBlocks(view.state)[0];if(r)selectRow(view,r)}},
+  {id:'moveUp',label:'Move block up',glyph:'↑',key:'Alt-ArrowUp',run:()=>moveLine(view,-1)},
+  {id:'moveDown',label:'Move block down',glyph:'↓',key:'Alt-ArrowDown',run:()=>moveLine(view,1)},
   {id:'duplicateBlock',label:'Duplicate block',glyph:'⧉',run:()=>duplicateBlocks(view.state,view.dispatch)},
   {id:'copyBlock',label:'Copy block',glyph:'▤',run:()=>copyBlocks(view).then(()=>tell('Block copied')).catch(e=>tell(e.message))},
   {id:'deleteBlock',label:'Delete block',glyph:'×',run:()=>deleteBlocks(view.state,view.dispatch)},
@@ -192,18 +192,18 @@ function updateRichBar(){
 }
 richBar.onmousedown=e=>e.preventDefault();richBar.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='tableMenu')showMenu('tableAction',b.getBoundingClientRect());else registry.run(b.dataset.cmd)};
 blockControls=installBlockControls(view,{onMenu:rect=>showMenu('blockAction',rect),onInsert:()=>showMenu('slash',view.coordsAtPos(view.state.selection.from)),onError:tell});
-function hideMenu(){menu.hidden=true;slash=null;menuBookmark=null}
+function hideMenu(){menu.hidden=true;slash=null;menuBookmark=null;menu.classList.remove('type-menu')}
 function showMenu(next,rect=null){
-  panels?.closeAll();mode=next;richBar.hidden=true;scrollAtMenu=window.scrollY;menuBookmark=view.state.selection.getBookmark();format.hidden=true;menu.hidden=false;search.value='';active=0;renderMenu();
+  panels?.closeAll();mode=next;richBar.hidden=true;scrollAtMenu=window.scrollY;menuBookmark=view.state.selection.getBookmark();format.hidden=next!=='formatBlock';menu.hidden=false;menu.classList.toggle('type-menu',next==='formatBlock');search.hidden=next==='formatBlock';search.value='';active=0;renderMenu();$('items').scrollTop=0;
   const x=rect?.left??innerWidth-290,y=rect?.bottom??55;
   menu.style.left=Math.max(8,Math.min(x,innerWidth-menu.offsetWidth-8))+'px';
-  menu.style.top=Math.max(8,Math.min(y+8,innerHeight-menu.offsetHeight-8))+'px';search.focus({preventScroll:true});
+  menu.style.top=Math.max(50,Math.min(y+4,innerHeight-menu.offsetHeight-8))+'px';if(next==='formatBlock'){menu.tabIndex=-1;menu.focus({preventScroll:true})}else search.focus({preventScroll:true});
 }
 function renderMenu(){
   const q=search.value.toLowerCase();
-  visible=(mode==='slash'?registry.list('block'):mode==='blockAction'?[...registry.list('blockAction'),...registry.list('block')]:mode==='tableAction'?registry.list('tableAction'):mode==='formatBlock'?registry.list('block'):registry.list()).filter(c=>(c.label+' '+(c.detail||'')).toLowerCase().includes(q));
+  visible=(mode==='slash'?registry.list('block'):mode==='blockAction'?[...registry.list('blockAction'),...registry.list('block')]:mode==='tableAction'?registry.list('tableAction'):mode==='formatBlock'?registry.list('block').filter(c=>!['divider','image','table'].includes(c.id)):registry.list()).filter(c=>(c.label+' '+(c.detail||'')).toLowerCase().includes(q));
   active=Math.min(active,Math.max(0,visible.length-1));$('items').replaceChildren();
-  visible.forEach((c,i)=>{const b=document.createElement('button');b.className=i===active?'active':'';const icon=document.createElement('span');icon.className='glyph';icon.textContent=c.glyph;const label=document.createElement('span');label.textContent=c.label;b.append(icon,label);if(c.key){const k=document.createElement('small');k.textContent=formatShortcut(c.key);b.append(k)}b.onclick=()=>choose(i);$('items').append(b)});
+  visible.forEach((c,i)=>{const b=document.createElement('button');b.className=i===active?'active':'';const icon=document.createElement('span');icon.className='glyph';icon.textContent=c.glyph;const label=document.createElement('span');label.textContent=c.label;if(mode!=='formatBlock')b.append(icon);b.append(label);if(mode==='formatBlock'&&c.id===currentBlockType(view.state)){const tick=document.createElement('span');tick.className='type-tick';tick.textContent='✓';b.append(tick)}if(c.key){const k=document.createElement('small');k.textContent=formatShortcut(c.key);b.append(k)}b.onclick=()=>choose(i);$('items').append(b)});
   if(!visible.length)$('items').textContent='No commands';
 }
 function restoreMenuSelection(){
@@ -219,16 +219,24 @@ function choose(i){
   if(preserve){const restore=restoreMenuSelection();try{registry.run(c.id)}finally{restore()}}
   else{hideMenu();registry.run(c.id)}
 }
-search.oninput=()=>{active=0;renderMenu()};
-search.onkeydown=e=>{
+search.oninput=()=>{active=0;renderMenu();$('items').scrollTop=0};
+function menuKey(e){
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+visible.length)%Math.max(1,visible.length);renderMenu();$('items').children[active]?.scrollIntoView({block:'nearest'})}
   else if(e.key==='Enter'){e.preventDefault();choose(active)}
   else if(e.key==='Escape'){restoreMenuSelection()()}
-};
+}
+search.onkeydown=menuKey;menu.onkeydown=e=>{if(e.target!==search)menuKey(e)};
+let selectingText=false;
+view.dom.addEventListener('pointerdown',e=>{if(e.button===0){selectingText=true;format.hidden=true}});
+document.addEventListener('pointerup',()=>{if(selectingText){selectingText=false;requestAnimationFrame(updateFormat)}});
+document.addEventListener('pointercancel',()=>{selectingText=false});
 function updateFormat(){
-  if(!view||!menu.hidden||panels?.active()||detail.open||view.state.selection instanceof BlockSelection||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
+  if(!view)return;if(selectingText){format.hidden=true;return}if(!menu.hidden&&mode==='formatBlock')return;
+  if(!menu.hidden||panels?.active()||detail.open||view.state.selection instanceof BlockSelection||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
   const {from,to}=view.state.selection;const a=view.coordsAtPos(from),b=view.coordsAtPos(to);
+  if(a.bottom<48||b.top>innerHeight){format.hidden=true;return}
   format.hidden=false;
+  const type=registry.list('block').find(c=>c.id===currentBlockType(view.state));format.querySelector('[data-cmd=formatBlock]').textContent=(type?.label||'Text')+' ⌄';
   const markNames={bold:'strong',italic:'em',underline:'underline',strikeThrough:'strike',highlight:'highlight',inlineCode:'code',link:'link',superscript:'superscript',subscript:'subscript'};
   for(const b of format.querySelectorAll('[data-cmd]')){const mark=schema.marks[markNames[b.dataset.cmd]];if(mark)b.setAttribute('aria-pressed',String(view.state.doc.rangeHasMark(from,to,mark)))}
   format.style.left=Math.max(8,Math.min((a.left+b.right-format.offsetWidth)/2,innerWidth-format.offsetWidth-8))+'px';
@@ -236,9 +244,9 @@ function updateFormat(){
 }
 document.addEventListener('selectionchange',()=>{updateFormat();updateRichBar()});
 window.addEventListener('scroll',()=>{updateRichBar();updateFormat()},{passive:true});window.addEventListener('resize',()=>{updateRichBar();updateFormat()});
-format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='formatBlock')showMenu('formatBlock',b.getBoundingClientRect());else registry.run(b.dataset.cmd)};
+format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='formatBlock')showMenu('formatBlock',b.getBoundingClientRect());else{if(!menu.hidden&&mode==='formatBlock'){const restore=restoreMenuSelection();try{registry.run(b.dataset.cmd)}finally{restore()}}else registry.run(b.dataset.cmd);requestAnimationFrame(updateFormat)}};
 format.onkeydown=e=>{if(e.key==='Escape'){format.hidden=true;view.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const buttons=[...format.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length].focus({preventScroll:true})}};
-document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!$('commands').contains(e.target))hideMenu();if(!format.contains(e.target)&&!view.dom.contains(e.target))format.hidden=true});
+document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!format.contains(e.target)&&!$('commands').contains(e.target))hideMenu();if(!format.contains(e.target)&&!menu.contains(e.target)&&!view.dom.contains(e.target))format.hidden=true});
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.isComposing||detail.open||$('help').open||panels?.isCapturing())return;
   const id=registry.match(e);if(!id)return;
