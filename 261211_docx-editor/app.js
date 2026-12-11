@@ -82,7 +82,7 @@ function imageDialog(){
   const selected=imageAt(view.state);if(!selected){tell('Select an image first.');return}
   const a=selected.node.attrs;
   detailDialog('Image',[{id:'alt',label:'Alternative text',value:a.alt},{id:'caption',label:'Caption',value:a.caption,multiline:true},{id:'width',label:'Width (px)',type:'number',min:1,max:12000,value:a.width},{id:'align',label:'Alignment',value:a.align,options:['left','center','right']}],v=>{
-    const width=Number(v.width);if(!Number.isFinite(width)||width<1||width>12000)throw Error('Enter a valid width.');
+    const width=Number(v.width);if(!Number.isFinite(width)||width<1||width>12000||width*a.height/a.width>12000)throw Error('Enter a valid width (maximum image dimension 12000 px).');
     changeImage(view,{alt:v.alt,caption:v.caption,align:v.align,width,height:Math.max(1,Math.round(width*a.height/a.width))});
   });
 }
@@ -169,7 +169,7 @@ function updateRichBar(){
   const mode=imageAt(view.state)?'image':tableContext(view.state)?'table':currentCodeLanguage(view.state)!==null?'code':null;
   richBar.hidden=!mode;if(!mode)return;
   for(const b of richBar.querySelectorAll('button'))b.hidden=b.dataset.rich!==mode;
-  const anchor=view.nodeDOM(view.state.selection.from),sel=view.state.selection;
+  const sel=view.state.selection,anchor=imageAt(view.state)?view.nodeDOM(sel.from):tableContext(view.state)?view.domAtPos(sel.from).node.parentElement?.closest('table'):null;
   const rect=anchor?.getBoundingClientRect?.()||view.coordsAtPos(sel.from);
   richBar.style.left=Math.max(8,Math.min(rect.left,innerWidth-richBar.offsetWidth-8))+'px';richBar.style.top=Math.max(50,Math.min(rect.top-32,innerHeight-richBar.offsetHeight-8))+'px';
 }

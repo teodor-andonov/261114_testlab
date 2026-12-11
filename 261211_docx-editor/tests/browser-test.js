@@ -118,7 +118,7 @@ try{
  const src=bytesToData(bytes);
  const fixture=document.createElement('template');
  fixture.innerHTML='<p>Read <a href="https://example.com/?a=1&amp;b=2"><strong>linked text</strong></a> and <code>code</code>.</p><pre data-language="python"><code></code></pre><figure data-image data-align="right"><img width="160" height="80" alt="Test image"><figcaption>Caption</figcaption></figure><table><tbody><tr><th rowspan="2" data-colwidth="100"><p>V</p></th><th colspan="2" data-colwidth="120,0"><p>H</p></th></tr><tr><td data-colwidth="120"><p>A</p></td><td><p>B</p></td></tr></tbody></table>';
- fixture.content.querySelector('img').setAttribute('src',src);
+ fixture.content.querySelector('img').setAttribute('src',src);fixture.content.querySelector('figcaption').textContent='Caption\nSecond line';
  fixture.content.querySelector('code:last-child');fixture.content.querySelector('pre code').textContent='def x():\n\treturn  1\n';
  const fd=parseContent(fixture.content),fp=makeParts(serializeContent(fd));
  const fr=parseContent(parseDoc(new Map(Object.entries(fp))));

@@ -117,7 +117,7 @@ export function richPlugin(){
       insertImages(view,images,view.richError,pos??null);return true;
     },
     handleClick(view,pos,event){
-      if(event.target.closest?.('a')){event.preventDefault();return false}
+      const a=event.target.closest?.('a');if(a){event.preventDefault();const href=safeHref(a.getAttribute('href'));if(href&&(event.ctrlKey||event.metaKey))window.open(href,'_blank','noopener,noreferrer');return false}
       return false;
     }
   }});
@@ -156,7 +156,7 @@ export function installImageView(node,view,getPos){
     e.preventDefault();e.stopPropagation();choose();handle.setPointerCapture(e.pointerId);
     const old=current.attrs,rect=img.getBoundingClientRect(),origin=e.clientX,ratio=old.height/old.width,scale=old.width/Math.max(1,rect.width);
     const direction=old.align==='right'?-1:1;let width=old.width;
-    const move=ev=>{width=Math.round(Math.max(40,Math.min(12000,old.width+(ev.clientX-origin)*scale*direction)));img.width=width;img.height=Math.max(1,Math.round(width*ratio))};
+    const move=ev=>{width=Math.round(Math.max(40,Math.min(12000,12000/ratio,old.width+(ev.clientX-origin)*scale*direction)));img.width=width;img.height=Math.max(1,Math.round(width*ratio))};
     const cleanup=()=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',up);handle.removeEventListener('pointercancel',cancel)};
     const up=()=>{cleanup();const pos=getPos();if(typeof pos==='number')view.dispatch(closeHistory(view.state.tr).setNodeMarkup(pos,null,{...old,width,height:Math.max(1,Math.round(width*ratio))}))};
     const cancel=()=>{cleanup();render(current)};

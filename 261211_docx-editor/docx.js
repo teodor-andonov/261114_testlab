@@ -176,7 +176,7 @@ export function parseDoc(files){
     for(const node of source.children){
       if(node.localName==='p'){
         const pp=child(node,'pPr'),s=attr(child(pp,'pStyle'))||'',np=child(pp,'numPr'),id=attr(child(np,'numId')),rawLevel=Number(attr(child(np,'ilvl'))||0),lev=Math.max(0,Math.min(8,rawLevel));
-        if(s==='ImageCaption'&&lastImage){const caption=document.createElement('figcaption');addRuns(node,caption);caption.textContent=caption.textContent;lastImage.append(caption);lastImage=null;continue}
+        if(s==='ImageCaption'&&lastImage){const caption=document.createElement('figcaption');addRuns(node,caption);caption.textContent=[...caption.childNodes].map(n=>n.nodeName==='BR'?'\n':n.textContent).join('');lastImage.append(caption);lastImage=null;continue}
         lastImage=null;
         const drawings=all(node,'drawing');
         if(drawings.length&&!all(node,'t').some(t=>t.textContent.trim())&&!id){
