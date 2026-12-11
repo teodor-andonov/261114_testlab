@@ -12,7 +12,7 @@
 
 - Rich content: PNG, JPEG and GIF are embedded as binary Word media parts with DrawingML, size, alt text, paragraph alignment and an optional styled caption. Other image formats and external references are not fetched; unsupported originals remain copy-only. Images have a 20 MB per-file limit. Code language is represented by a named Word paragraph style. Tables use native gridSpan/vMerge and grid widths, plus header-row metadata and header shading. Spreadsheet TSV and rich HTML tables enter the same structured editor. Full Word visual acceptance remains a release/manual check.
 
-- Settings: document font, size, line/paragraph spacing, heading sizes and paper/margins are native OOXML defaults/styles/section properties. The editor stays continuous; paper layout is not a paginated preview. Document styles are separate from local app canvas width, outline preference and shortcut mappings (only these preferences persist locally). Find/replace operates on text runs within blocks, with undo. Browser/OS-reserved shortcuts and native PWA title bar support vary; the shared shell updates theme-color metadata using an optional --testlab-window-color or computed app background.
+- Settings: font, title and heading sizes, line/paragraph spacing, canvas width, outline and shortcuts are app-wide local preferences. Appearance updates never modify content or dirty state. New documents and separately saved copies use the built-in Word output profile; verified same-file writes retain the original supported Word style profile. Find/replace operates on text runs within blocks, with undo.
 
 ## Release 0.2.0
 The release suite covers combined structured content, styles, local file writes/reopen, unsupported package copy protection, keyboard/paste/history and desktop/mobile theme metadata. Word/LibreOffice visual interoperability, pointer drag/resize and native OS window/picker appearance remain manual checks. The editor intentionally refuses lossy same-file writes; imported unsupported features may be omitted from a separately saved copy after explicit confirmation. No document data is stored remotely or in persistent app preferences.
@@ -22,3 +22,6 @@ Removed custom block selection, handles, gutter, reordering and block action com
 
 ## Release 0.2.3
 Restored keyboard/command-palette line movement (Alt+Up/Down), selection, duplication, copy, deletion and section toggle, without side handles, drag reordering or a selection gutter. Line movement operates on paragraphs or individual sibling list items, and keeps caret/selection offsets. New documents default to 12.5 pt body text, 1.5 line spacing and 9 pt paragraph spacing; existing supported DOCX styles are read from the file. The title input has extra vertical room for descenders.
+
+## Release 0.2.4
+Removed Word page layout controls from Settings. New files/copies use fixed Calibri 12.5 pt, 1.5 line spacing, 9 pt after paragraphs, A4 and 1-inch margins. Safe same-file writes preserve supported existing styles. Title and body share the chosen editor font. Preferences persist across documents and reloads; no document content is stored in preferences.

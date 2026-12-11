@@ -4,7 +4,7 @@ import {revealSection,toggleSection} from './sections.js';
 import {BlockSelection,selectedBlocks,selectRow,moveLine,duplicateBlocks,deleteBlocks,copyBlocks,asTextSelection} from './line-commands.js';
 import {linkRange,changeLink,imageAt,changeImage,insertImages,currentCodeLanguage,setCodeLanguage,tableContext,selectTable} from './rich.js';
 import {createCommands,shortcutFromEvent,formatShortcut} from './commands.js';
-import {defaultStyles,normalizeStyles,readDocumentStyles,applyDocumentStyles,loadPreferences,savePreferences,paperSizes} from './document-styles.js';
+import {defaultStyles,normalizeStyles,readDocumentStyles,defaultAppearance,normalizeAppearance,applyAppearance,loadPreferences,savePreferences} from './document-styles.js';
 import {findKey,searchDocument,navigateMatch,replaceMatches} from './find.js';
 import {installPanels} from './panels.js';
 import {readPackage,makeParts,overwriteAssessment,exportPackage,parseDoc} from './docx.js';
@@ -13,12 +13,13 @@ import 'prosemirror-tables/style/tables.css';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
 const storage=(()=>{try{return localStorage}catch{return null}})();
-const prefs=loadPreferences(storage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{}});
+const prefs=loadPreferences(storage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{},appearance:defaultAppearance});
 const registry=createCommands(prefs.shortcuts&&typeof prefs.shortcuts==='object'?prefs.shortcuts:{});
-let docStyles=normalizeStyles(),panels;
+let originalStyles=normalizeStyles(),panels;
+prefs.appearance=normalizeAppearance(prefs.appearance);
 function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
-function applyPreferences(){document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
-function styleDocument(next,dirtyChange=true){docStyles=normalizeStyles(next);applyDocumentStyles(mount,docStyles);if(dirtyChange)refresh(true)}
+function applyPreferences(){applyAppearance(document.querySelector('.paper'),prefs.appearance);document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
+function setAppearance(next){prefs.appearance=normalizeAppearance(next);applyPreferences();persistPrefs()}
 let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false;
 function tell(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,9000)}
 function status(s){$('state').textContent=s}
@@ -36,7 +37,7 @@ function clean(s){dirty=false;status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
 function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
 function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles){
-  hideMenu();panels?.closeAll();styleDocument(styles,false);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
+  hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
@@ -128,19 +129,19 @@ function download(blob,name){
   const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
   tell('Download requested. The browser controls the destination; the editor cannot verify that it was written.');
 }
-function checkedParts(){
-  const parts=makeParts(serializeContent(view.state.doc),docStyles);
+function checkedParts(doc,outputStyles){
+  const parts=makeParts(serializeContent(doc),outputStyles);
   const reconstructed=parseContent(parseDoc(new Map(Object.entries(parts))));
-  if(JSON.stringify(readDocumentStyles(new Map(Object.entries(parts))))!==JSON.stringify(docStyles))throw Error('Document styles cannot round-trip.');
-  if(!view.state.doc.eq(reconstructed))throw Error('This document structure cannot yet round-trip through DOCX. Simplify it before saving.');
+  if(JSON.stringify(readDocumentStyles(new Map(Object.entries(parts))))!==JSON.stringify(outputStyles))throw Error('Document styles cannot round-trip.');
+  if(!doc.eq(reconstructed))throw Error('This document structure cannot yet round-trip through DOCX. Simplify it before saving.');
   return parts;
 }
 const saveDoc=guard(async(as=false)=>{
   const copyOnly=!assessment.safe;
   const detached=!!baseline&&!handle;
   const name=docxName(title.value+(copyOnly||detached?' copy':''));
-  const revision=view.state.doc,revisionTitle=title.value,revisionStyles=docStyles;
-  const parts=checkedParts(),blob=exportPackage(parts);
+  const revision=view.state.doc,revisionTitle=title.value;
+  const fixedStyles=normalizeStyles(defaultStyles);
   let target=handle;
   if(as||!target||copyOnly){
     if(copyOnly&&!confirm('This document contains unsupported Word features. Save an editable copy instead? The original will remain unchanged.'))return;
@@ -148,16 +149,18 @@ const saveDoc=guard(async(as=false)=>{
     if(!target){
       if(globalThis.showSaveFilePicker)return;
       if(!confirm('Download a separate DOCX copy? Do not replace the original file.'))return;
-      download(blob,name);return;
+      download(exportPackage(checkedParts(revision,fixedStyles)),name);return;
     }
   }
   // Dropped/input files have no native handle, so avoid silently writing the
   // original name when the original cannot be identified using isSameEntry.
   if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
   const expected=await chooseDestination(target,handle,assessment,baseline);
+  const outputStyles=expected!==null?originalStyles:fixedStyles;
+  const blob=exportPackage(checkedParts(revision,outputStyles));
   await writeFile(target,blob,expected);
-  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;
-  if(revision===view.state.doc&&revisionTitle===title.value&&revisionStyles===docStyles)clean('Saved');
+  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;originalStyles=outputStyles;
+  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');
   else{dirty=true;status('Unsaved')}
   tell('Saved '+originalName);
 });
@@ -180,8 +183,8 @@ registry.validate();
 function slashTrigger(v){return !v.composing&&menu.hidden&&v.state.selection.empty&&v.state.selection.$from.parent.type===schema.nodes.paragraph&&v.state.selection.$from.parent.content.size===0}
 const seed=mount.cloneNode(true);mount.replaceChildren();view=mountEditor(mount,parseContent(seed),registry,(changed)=>{refresh(changed);updateFormat();if(typeof richBar!=='undefined')updateRichBar();panels?.updateFind()},{handleKeyDown(v,e){if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&slashTrigger(v)){e.preventDefault();showMenu('slash',v.coordsAtPos(v.state.selection.from));return true}return false},handleTextInput(v,from,to,text){if(text==='/'&&from===to&&slashTrigger(v)){v.dispatch(v.state.tr.setMeta('addToHistory',false));showMenu('slash',v.coordsAtPos(from));return true}return false},handleScrollToSelection:()=>holdScroll,onError:tell});
 const richBar=$('richBar');
-panels=installPanels({view,registry,prefs,persistPrefs,applyPreferences,getStyles:()=>docStyles,setStyles:styleDocument,hideMenu,tell});
-applyPreferences();styleDocument(docStyles,false);
+panels=installPanels({view,registry,prefs,persistPrefs,applyPreferences,getAppearance:()=>prefs.appearance,setAppearance,hideMenu,tell});
+applyPreferences();
 function updateRichBar(){
   if(!view||!menu.hidden||detail.open||panels?.active()){richBar.hidden=true;return}
   const mode=imageAt(view.state)?'image':tableContext(view.state)?'table':currentCodeLanguage(view.state)!==null?'code':null;
