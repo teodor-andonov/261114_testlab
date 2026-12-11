@@ -159,6 +159,18 @@ try{
  await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror li')].some(e=>e.textContent==='beta item')"),5000);
  if(await evaluate("!!document.querySelector('.block-tools,.block-gutter,.block-drop-line')"))throw Error('Removed block controls still mounted');
  console.log('No custom block controls mounted');
+ await evaluate("(()=>{const p=[...document.querySelectorAll('.ProseMirror li p')].find(e=>e.textContent==='beta item');p.scrollIntoView({block:'center'});document.querySelector('.ProseMirror').focus();const r=document.createRange();r.setStart(p.firstChild,2);r.collapse(true);getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
+ await delay(150);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
+ await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item')?.nextElementSibling?.textContent==='alpha item'"),5000);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40,modifiers:1});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40,modifiers:1});
+ await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item')?.previousElementSibling?.textContent==='alpha item'"),5000);
+ console.log('Production Alt+Up/Down restored without drag controls');
+ const titleMetrics=await evaluate("(()=>{const t=document.querySelector('#title'),s=getComputedStyle(t);return {height:t.getBoundingClientRect().height,font:parseFloat(s.fontSize),line:parseFloat(s.lineHeight)}})()");
+ if(titleMetrics.height<titleMetrics.font*1.4||titleMetrics.line<titleMetrics.font*1.3)throw Error('Title vertical room '+JSON.stringify(titleMetrics));
+ console.log('Title has descender clearance');
  await evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item'),p=li.querySelector('p'),ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
  await until(()=>evaluate("!document.querySelector('#format').hidden&&document.querySelector('[data-cmd=formatBlock]').textContent.includes('Bulleted list')"),5000);
  await evaluate("document.querySelector('[data-cmd=formatBlock]').click()");
