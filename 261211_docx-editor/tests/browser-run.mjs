@@ -65,6 +65,37 @@ try{
  const cancelled=await evaluate("({y:window.scrollY,text:document.querySelector('.ProseMirror').lastElementChild.textContent,focus:document.activeElement.classList.contains('ProseMirror')})");
  if(Math.abs(cancelled.y-beforeCancel)>40||cancelled.text.includes('/')||!cancelled.focus)throw Error('Slash dismissal regression: '+JSON.stringify(cancelled));
  console.log('Production slash dismissal restores focus without inserting marker');
+
+ // Exercise rich-content controls in the production UI, not only model commands.
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'k',code:'KeyK',windowsVirtualKeyCode:75,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'k',code:'KeyK',windowsVirtualKeyCode:75,modifiers:2});
+ await until(()=>evaluate("document.querySelector('#detail').open"),5000);
+ await evaluate("(()=>{const fields=document.querySelectorAll('#detailFields input');fields[0].value='https://example.com';fields[1].value='Example link';document.querySelector('#detailForm').requestSubmit();return true})()");
+ await until(()=>evaluate("!!document.querySelector('.ProseMirror a[href=\"https://example.com\"]')"),5000);
+ console.log('Production link dialog inserts link');
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror'),p=ed.querySelector('p');ed.focus();const r=document.createRange();r.selectNodeContents(p);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await delay(100);
+ await evaluate("(()=>{const d=new DataTransfer();const b=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='),c=>c.charCodeAt(0));d.items.add(new File([b],'pixel.png',{type:'image/png'}));document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));return true})()");
+ await until(()=>evaluate("!!document.querySelector('.ProseMirror figure[data-image]')"),5000);
+ await evaluate("document.querySelector('.ProseMirror figure[data-image]').click()");
+ await until(()=>evaluate("!document.querySelector('#richBar').hidden&&!document.querySelector('[data-cmd=imageOptions]').hidden"),5000);
+ await evaluate("document.querySelector('[data-cmd=imageOptions]').click()");
+ await until(()=>evaluate("document.querySelector('#detail').open"),5000);
+ await evaluate("(()=>{document.querySelector('#detailFields textarea').value='Image caption';document.querySelector('#detailFields input[type=number]').value='120';document.querySelector('#detailForm').requestSubmit();return true})()");
+ await until(()=>evaluate("document.querySelector('.ProseMirror figure figcaption')?.textContent==='Image caption'"),5000);
+ console.log('Production clipboard image and image properties dialog');
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror'),p=ed.querySelector('p');ed.focus();const r=document.createRange();r.selectNodeContents(p);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await delay(100);
+ await evaluate("(()=>{const d=new DataTransfer();d.setData('text/plain','A\\tB\\nC\\tD');document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));return true})()");
+ await until(()=>evaluate("document.querySelectorAll('.ProseMirror table td').length===4"),5000);
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror'),p=ed.querySelector('td p');ed.focus();const r=document.createRange();r.selectNodeContents(p);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await until(()=>evaluate("!document.querySelector('#richBar').hidden&&!document.querySelector('[data-cmd=tableMenu]').hidden"),5000);
+ await evaluate("document.querySelector('[data-cmd=tableMenu]').click()");
+ await until(()=>evaluate("!document.querySelector('#menu').hidden"),5000);
+ await evaluate("(()=>{const b=[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Insert row below'));if(!b)return false;b.click();return true})()");
+ await until(()=>evaluate("document.querySelectorAll('.ProseMirror table tr').length===3"),5000);
+ console.log('Production spreadsheet paste and contextual table row insertion');
+
 }finally{
  socket?.close();
  chrome.kill();
