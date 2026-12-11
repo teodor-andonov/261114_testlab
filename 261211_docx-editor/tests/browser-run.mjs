@@ -148,7 +148,7 @@ try{
  await evaluate("document.querySelector('#optionsClose').click()");
  console.log('Mobile 390px layout and popover fit viewport');
 
- // Verify pointer gutter range selection and per-item handles with actual UI events.
+ // Verify regular text selection and heading hover without block chrome.
  await evaluate("document.querySelector('#optionsClose')?.click()");
  await send('Emulation.clearDeviceMetricsOverride');
  await delay(100);
@@ -156,19 +156,8 @@ try{
  await delay(100);
  await evaluate("(()=>{const d=new DataTransfer();d.setData('text/plain','- alpha item\\n- beta item\\n- gamma item');document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));return true})()");
  await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror li')].some(e=>e.textContent==='beta item')"),5000);
- await evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item');li.scrollIntoView({block:'center'});const p=li.querySelector('p'),ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.setStart(p.firstChild,2);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
- await delay(100);
- await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
- await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
- await until(()=>evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item');return li.nextElementSibling?.textContent==='alpha item'})()"),5000);
- console.log('Production Alt+ArrowUp moves individual item');
- const coordinates=await evaluate("(()=>{const g=document.querySelector('.block-gutter').getBoundingClientRect(),a=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item').getBoundingClientRect(),b=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='alpha item').getBoundingClientRect();return{x:g.left+g.width/2,y:a.top+a.height/2,z:b.top+b.height/2,width:g.width}})()");
- if(coordinates.width<5)throw Error('Gutter too narrow '+JSON.stringify(coordinates));
- await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coordinates.x,y:coordinates.y,button:'left',buttons:1,clickCount:1});
- await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coordinates.x,y:coordinates.z,button:'left',buttons:1});
- await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:coordinates.x,y:coordinates.z,button:'left',buttons:0,clickCount:1});
- await until(()=>evaluate("document.querySelectorAll('.ProseMirror li.block-selected').length===2"),5000);
- console.log('Production gutter drag selects two individual list items');
+ if(await evaluate("!!document.querySelector('.block-tools,.block-gutter,.block-drop-line')"))throw Error('Removed block controls still mounted');
+ console.log('No custom block controls mounted');
  await evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item'),p=li.querySelector('p'),ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
  await until(()=>evaluate("!document.querySelector('#format').hidden&&document.querySelector('[data-cmd=formatBlock]').textContent.includes('Bulleted list')"),5000);
  await evaluate("document.querySelector('[data-cmd=formatBlock]').click()");
@@ -176,6 +165,22 @@ try{
  await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Checklist')).click()");
  await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror ul[data-task-list] > li')].some(e=>e.textContent.includes('beta item'))"),5000);
  console.log('Production contextual block type dropdown stays anchored and changes only selected item');
+
+
+ await evaluate("(()=>{const h=document.querySelector('.ProseMirror h2');h.scrollIntoView({block:'center'});return true})()");
+ await delay(100);
+ await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:3,y:5});
+ await delay(200);
+ const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.parentElement.getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,x:r.left+25,y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
+ if(Number(arrow.opacity)!==0)throw Error('Chevron visible outside hover');
+ await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:arrow.x,y:arrow.y});
+ await until(()=>evaluate("Number(getComputedStyle(document.querySelector('.section-toggle')).opacity)===1"),5000);
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:arrow.bx,y:arrow.by,button:'left',buttons:1,clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:arrow.bx,y:arrow.by,button:'left',buttons:0,clickCount:1});
+ await until(()=>evaluate("document.querySelector('.section-toggle').getAttribute('aria-expanded')==='false'&&!!document.querySelector('.section-collapsed')"),5000);
+ await evaluate("document.querySelector('.section-toggle').click()");
+ await until(()=>evaluate("document.querySelector('.section-toggle').getAttribute('aria-expanded')==='true'"),5000);
+ console.log('Heading chevron hidden at rest, revealed on hover, collapses and expands');
 
  // A minimal existing-style app without a root background or theme meta.
  await evaluate("(()=>{const f=document.createElement('iframe');f.id='shellFixture';f.hidden=true;f.src='/shell-fixture.html';document.body.append(f);return true})()");
