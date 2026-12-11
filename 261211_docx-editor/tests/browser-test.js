@@ -11,7 +11,7 @@ try{
  const doc=parseContent(template.content);
  const parts=makeParts(serializeContent(doc));
  const restored=parseContent(parseDoc(new Map(Object.entries(parts))));
- check(doc.eq(restored),'Model/XML round-trip');
+ check(doc.eq(restored),'Model/XML round-trip'+(doc.eq(restored)?'':'\noriginal: '+JSON.stringify(doc.toJSON())+'\nrestored: '+JSON.stringify(restored.toJSON())));
  const pkg=await readPackage(await exportPackage(parts).arrayBuffer());
  check(overwriteAssessment(pkg,makeParts(serializeContent(parseContent(pkg.fragment)))).safe,'Canonical package accepted');
  pkg.names.add('word/comments.xml');check(!overwriteAssessment(pkg,parts).safe,'Unsupported part requires copy');

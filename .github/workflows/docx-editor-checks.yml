@@ -23,16 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Resolve and install dependencies
-        run: |
-          if [ ! -f package-lock.json ]; then
-            npm install --package-lock-only --no-audit --no-fund
-          fi
-          npm ci --no-audit --no-fund
-      - uses: actions/upload-artifact@v4
-        with:
-          name: docx-editor-dependency-lock
-          path: 261211_docx-editor/package-lock.json
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - name: Chromium document-model checks
