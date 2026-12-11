@@ -51,7 +51,15 @@ function listCommand(type){
         return true;
       }
     }
-    return wrapInList(type)(state,dispatch,view);
+    const wrap=wrapInList(type);
+    if(wrap(state,dispatch,view))return true;
+    if(!setBlockType(schema.nodes.paragraph)(state))return false;
+    if(!dispatch)return true;
+    let intermediate;setBlockType(schema.nodes.paragraph)(state,tr=>{intermediate=tr},view);
+    const next=state.apply(intermediate);let transformed;
+    if(!wrap(next,tr=>{transformed=tr},view))return false;
+    for(const step of transformed.steps)intermediate.step(step);
+    intermediate.setSelection(transformed.selection.getBookmark().resolve(intermediate.doc));dispatch(intermediate);return true;
   };
 }
 function divider(state,dispatch){
@@ -89,6 +97,7 @@ export function mountEditor(element,doc,commands,onChange,options={}){
     state:stateFor(doc,commands),
     attributes:{class:'editor',role:'textbox','aria-multiline':'true','aria-label':'Document content',spellcheck:'true'},
     handleTextInput:options.handleTextInput,
+    handleKeyDown:options.handleKeyDown,
     handleScrollToSelection:options.handleScrollToSelection,
     dispatchTransaction(tr){
       const next=view.state.apply(tr);view.updateState(next);onChange(tr.docChanged);

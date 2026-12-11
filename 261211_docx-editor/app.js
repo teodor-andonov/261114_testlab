@@ -17,7 +17,7 @@ function refresh(mark=false){
   $('count').textContent=(txt?txt.split(/\s+/).length:0)+' words';
   const nav=$('headings');nav.replaceChildren();
   for(const h of view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')){
-    const b=document.createElement('button');b.textContent=h.textContent||'Untitled heading';b.style.paddingLeft=(8+(Number(h.tagName[1])-1)*12)+'px';
+    const b=document.createElement('button');b.textContent=[...h.childNodes].filter(n=>!(n.nodeType===1&&n.classList.contains('section-toggle'))).map(n=>n.textContent).join('')||'Untitled heading';b.style.paddingLeft=(8+(Number(h.tagName[1])-1)*12)+'px';
     b.onclick=()=>{try{revealSection(view,view.posAtDOM(h,0)-1)}catch{}h.scrollIntoView({behavior:'smooth',block:'center'});$('outline').classList.remove('show')};nav.append(b)
   }
   if(!nav.children.length){const x=document.createElement('div');x.className='empty';x.textContent='Headings appear here';nav.append(x)}
@@ -109,7 +109,8 @@ for(const c of [
   {id:'commands',label:'Command palette',glyph:'…',key:'Mod-p',run:()=>showMenu('all')},
   {id:'about',label:'About',glyph:'?',run:()=>$('help').showModal()}
 ])registry.add({...c,group:'action'});
-const seed=mount.cloneNode(true);mount.replaceChildren();view=mountEditor(mount,parseContent(seed),registry,(changed)=>{refresh(changed);updateFormat()},{handleTextInput(v,from,to,text){if(text==='/'&&from===to&&v.state.selection.$from.parent.type===schema.nodes.paragraph&&v.state.selection.$from.parent.content.size===0&&!v.composing){showMenu('slash',v.coordsAtPos(from));return true}return false},handleScrollToSelection:()=>holdScroll});
+function slashTrigger(v){return !v.composing&&menu.hidden&&v.state.selection.empty&&v.state.selection.$from.parent.type===schema.nodes.paragraph&&v.state.selection.$from.parent.content.size===0}
+const seed=mount.cloneNode(true);mount.replaceChildren();view=mountEditor(mount,parseContent(seed),registry,(changed)=>{refresh(changed);updateFormat()},{handleKeyDown(v,e){if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&slashTrigger(v)){e.preventDefault();showMenu('slash',v.coordsAtPos(v.state.selection.from));return true}return false},handleTextInput(v,from,to,text){if(text==='/'&&from===to&&slashTrigger(v)){v.dispatch(v.state.tr.setMeta('addToHistory',false));showMenu('slash',v.coordsAtPos(from));return true}return false},handleScrollToSelection:()=>holdScroll});
 blockControls=installBlockControls(view,{onMenu:rect=>showMenu('blockAction',rect),onInsert:()=>showMenu('slash',view.coordsAtPos(view.state.selection.from)),onError:tell});
 function hideMenu(){menu.hidden=true;slash=null;menuBookmark=null}
 function showMenu(next,rect=null){

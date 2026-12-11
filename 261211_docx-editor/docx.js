@@ -85,7 +85,7 @@ function blocksXml(parent,ctx,level=0){
       out+='</w:tbl>';continue;
     }
     if(t==='BLOCKQUOTE'){
-      for(const p of n.children)out+=p.tagName==='P'?para(contents(p,ctx),{style:'Quote'}):blocksXml({childNodes:[p]},ctx,level);
+      let first=true;for(const p of n.children){out+=p.tagName==='P'?para(contents(p,ctx),{style:first?'QuoteStart':'Quote'}):blocksXml({childNodes:[p]},ctx,level);first=false;}
       continue;
     }
     if(t==='HR'){out+=para('',{style:'Divider'});continue}
@@ -101,7 +101,7 @@ function style(id,name,pPr='',rPr='',type='paragraph'){
 function stylesXml(){
   return wrap('styles','<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'+
     [1,2,3,4,5,6].map(i=>'<w:style w:type="paragraph" w:styleId="Heading'+i+'">'+val('name','heading '+i)+val('basedOn','Normal')+val('next','Normal')+'<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/>'+val('outlineLvl',i-1)+'</w:pPr><w:rPr><w:b/>'+val('sz',[36,30,26,24,22,20][i-1])+'</w:rPr></w:style>').join('')+
-    style('Quote','Quote','<w:ind w:left="480"/>','<w:i/>')+
+    style('Quote','Quote','<w:ind w:left="480"/>','<w:i/>')+style('QuoteStart','Quote start','<w:ind w:left="480"/>','<w:i/>')+
     style('Divider','Divider','<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>')+
     style('TaskChecked','Task checked')+style('TaskUnchecked','Task unchecked')+style('ListContinuation','List continuation')+
     style('CodeBlock','Code block','<w:spacing w:before="120" w:after="120"/>','<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>')+
@@ -204,7 +204,7 @@ export function parseDoc(files){
         }
         const m=s.match(/^Heading([1-6])$/i),tag=styleTypes.get(s)||(m?'h'+m[1]:s==='Quote'?'blockquote':'p');
         const p=document.createElement(tag==='blockquote'?'p':tag);addRuns(node,p);
-        if(tag==='blockquote'){if(!quote){quote=document.createElement('blockquote');dest.append(quote)}quote.append(p)}else{quote=null;dest.append(p)}
+        if(tag==='blockquote'){if(!quote||s==='QuoteStart'){quote=document.createElement('blockquote');dest.append(quote)}quote.append(p)}else{quote=null;dest.append(p)}
       }else if(node.localName==='tbl'){
         stack=[];quote=null;const table=document.createElement('table'),tb=document.createElement('tbody');
         for(const row of [...node.children].filter(c=>c.localName==='tr')){

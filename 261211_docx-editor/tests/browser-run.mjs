@@ -35,6 +35,23 @@ try{
  await send('Page.navigate',{url:base});
  await until(()=>evaluate("!!document.querySelector('.ProseMirror')"));
  console.log('Production entry point rendered');
+ // Long document, keyboard slash menu and selection/scroll stability in production UI.
+ const initial=await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ for(let i=0;i<28;i++){await send('Input.insertText',{text:'A long line for scroll testing '+i});await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})}
+ await evaluate("window.scrollTo(0,document.body.scrollHeight)");
+ await delay(150);
+ const y=await evaluate("window.scrollY");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'/',code:'Slash',windowsVirtualKeyCode:191,text:'/'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'/',code:'Slash',windowsVirtualKeyCode:191});
+ await until(()=>evaluate("!document.querySelector('#menu').hidden"),5000);
+ await send('Input.insertText',{text:'Heading 2'});
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await until(()=>evaluate("document.querySelector('#menu').hidden"),5000);
+ await delay(100);
+ const resultUI=await evaluate("({y:window.scrollY,last:document.querySelector('.ProseMirror').lastElementChild.tagName,text:document.querySelector('.ProseMirror').lastElementChild.textContent})");
+ if(Math.abs(resultUI.y-y)>40||resultUI.last!=='H2'||resultUI.text.includes('/'))throw Error('Slash selection/scroll regression: '+JSON.stringify({before:y,after:resultUI}));
+ console.log('Production slash menu preserves scroll and transforms empty block');
 }finally{
  socket?.close();
  chrome.kill();

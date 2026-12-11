@@ -7,10 +7,11 @@ function inlineParts(text){
   const re=new RegExp(inlinePattern.source,'g'),parts=[];let end=0;
   for(const m of text.matchAll(re)){
     if(m.index>0&&text[m.index-1]==='\\')continue;
-    if(end<m.index)parts.push({text:text.slice(end,m.index)});
     // Captures: whole, bold *, bold _, strike, highlight, code, em *, em _, link label, URL.
     const kind=m[2]||m[3]?'strong':m[4]?'s':m[5]?'mark':m[6]?'code':m[7]||m[8]?'em':'a';
     if(kind==='a'&&!safeHref(m[10]))continue;
+    if((m[7]||m[8])&&m.index>0&&(text[m.index-1]===m[0][0]||(m[8]&&/\w/.test(text[m.index-1]))))continue;
+    if(end<m.index)parts.push({text:text.slice(end,m.index)});
     parts.push({tag:kind,text:m[2]||m[3]||m[4]||m[5]||m[6]||m[7]||m[8]||m[9],href:kind==='a'?safeHref(m[10]):null});
     end=m.index+m[0].length;
   }
@@ -137,7 +138,7 @@ export function markdownInput(view,from,to,text){
   const matches=[...after.matchAll(new RegExp(inlinePattern.source,'g'))];
   const m=matches.at(-1);
   if(!m||m.index+m[0].length!==after.length||(m.index>0&&after[m.index-1]==='\\'))return false;
-  if((m[7]||m[8])&&m.index>0&&/\w/.test(after[m.index-1])&&m[0][0]==='_')return false;
+  if((m[7]||m[8])&&m.index>0&&(after[m.index-1]===m[0][0]||(m[8]&&/\w/.test(after[m.index-1]))))return false;
   const mark=m[2]||m[3]?'strong':m[4]?'strike':m[5]?'highlight':m[6]?'code':m[7]||m[8]?'em':'link';
   const inner=m[2]||m[3]||m[4]||m[5]||m[6]||m[7]||m[8]||m[9];
   const href=mark==='link'?safeHref(m[10]):null;if(mark==='link'&&!href)return false;
@@ -154,7 +155,9 @@ export function markdownPlugin(){
     transformPastedHTML:sanitizeHTML,
     handlePaste(view,event){
       const data=event.clipboardData,text=data?.getData('text/plain');
-      if(!text||data.getData('text/html')||!looksLikeMarkdown(text)||view.state.selection.$from.parent.type===view.state.schema.nodes.code_block)return false;
+      if(!text||!looksLikeMarkdown(text)||view.state.selection.$from.parent.type===view.state.schema.nodes.code_block)return false;
+      const html=data.getData('text/html');
+      if(html&&/<(?:strong|b|i|em|a|h[1-6]|ul|ol|li|table|pre|code|blockquote|mark|s|u|sup|sub)\b|font-weight\s*:\s*(?:bold|[6-9]00)|font-style\s*:\s*italic/i.test(html))return false;
       const box=document.createElement('div');box.append(markdownFragment(text));
       const parsed=PMParser.fromSchema(view.state.schema).parse(box);
       if(!parsed.childCount)return false;
