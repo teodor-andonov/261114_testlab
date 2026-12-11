@@ -150,7 +150,8 @@ try{
 
  // Verify regular text selection and heading hover without block chrome.
  await evaluate("document.querySelector('#optionsClose')?.click()");
- await send('Emulation.clearDeviceMetricsOverride');
+ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ await send('Emulation.setTouchEmulationEnabled',{enabled:false});
  await delay(100);
  await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
  await delay(100);
@@ -171,8 +172,8 @@ try{
  await delay(100);
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:3,y:5});
  await delay(200);
- const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.closest('h1,h2,h3,h4,h5,h6').getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,x:r.left+Math.min(25,r.width/2),y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
- if(Number(arrow.opacity)!==0)throw Error('Chevron visible outside hover');
+ const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.closest('h1,h2,h3,h4,h5,h6').getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,hasHover:matchMedia('(hover:hover)').matches,x:r.left+Math.min(25,r.width/2),y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
+ if(Number(arrow.opacity)!==(arrow.hasHover?0:1))throw Error('Unexpected heading affordance at rest '+JSON.stringify(arrow));
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:arrow.x,y:arrow.y});
  await delay(250);
  const hover=await evaluate("(()=>{const b=document.querySelector('.section-toggle');return {opacity:getComputedStyle(b).opacity,hover:b.closest('h1,h2,h3,h4,h5,h6').matches(':hover'),target:document.elementFromPoint("+arrow.x+","+arrow.y+")?.outerHTML.slice(0,200)}})()");
