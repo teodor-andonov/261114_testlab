@@ -5,6 +5,8 @@ import {createCommands} from '../commands.js';
 import {changeLink,linkRange,insertImages,changeImage,imageAt,spreadsheetRows,pasteSpreadsheet,setCodeLanguage,selectTable} from '../rich.js';
 import {bytesToData,dataToBytes} from '../images.js';
 import {CellSelection,TableMap} from 'prosemirror-tables';
+import {normalizeStyles,readDocumentStyles,defaultStyles} from '../document-styles.js';
+import {findMatches,findKey,searchDocument,navigateMatch,replaceMatches} from '../find.js';
 import {TextSelection,NodeSelection} from 'prosemirror-state';
 import {markdownFragment,markdownInput,sanitizeHTML,looksLikeMarkdown} from '../markdown.js';
 import {BlockSelection,selectBlock,selectedBlocks,moveBlocks,duplicateBlocks,deleteBlocks,toggleSection,toggleTask,collapsedAt,topBlocks} from '../blocks.js';
@@ -181,6 +183,26 @@ try{
  check(pasteSpreadsheet(rv,[['X','Y'],['Z','W']]),'Spreadsheet paste into existing table');
  check(rv.state.doc.textContent.includes('X')&&rv.state.doc.textContent.includes('W'),'Spreadsheet cells populated');
  rv.destroy();richMount.remove();
+
+
+ // #124: native document settings, search across inline runs, undo.
+ const custom=normalizeStyles({font:'Arial',size:13.5,line:1.5,after:9,headings:[25,20,16,14,12,10],width:15840,height:12240,margins:{top:720,right:1080,bottom:900,left:1440}});
+ const styledParts=makeParts(serializeContent(fd),custom);
+ const readStyles=readDocumentStyles(new Map(Object.entries(styledParts)));
+ check(JSON.stringify(readStyles)===JSON.stringify(custom),'Native DOCX font, heading, spacing, page and margin round-trip');
+ check(styledParts['word/document.xml'].includes('w:orient="landscape"')&&styledParts['word/styles.xml'].includes('w:ascii="Arial"'),'Native Word page and font XML');
+ const stylePkg=await readPackage(await exportPackage(styledParts).arrayBuffer());
+ check(overwriteAssessment(stylePkg,makeParts(serializeContent(parseContent(stylePkg.fragment)),stylePkg.styles)).safe,'Styled DOCX remains eligible for same-file save');
+ const searchTemplate=document.createElement('template');searchTemplate.innerHTML='<p>Alpha <b>be</b>ta, BETA.</p><h2>Beta</h2><p>Other.</p>';
+ const searchDoc=parseContent(searchTemplate.content);
+ check(findMatches(searchDoc,'beta').length===3&&findMatches(searchDoc,'beta',true).length===1,'Find across marks, case insensitive and case sensitive');
+ const findMount=document.createElement('div');document.body.append(findMount);const sv=mountEditor(findMount,searchDoc,createCommands(),()=>{});
+ searchDocument(sv,'beta');navigateMatch(sv,1);
+ check(findKey.getState(sv.state).index===1&&sv.state.doc.textBetween(sv.state.selection.from,sv.state.selection.to)==='BETA','Find next selects match');
+ replaceMatches(sv,'word',true);
+ check(sv.state.doc.textContent==='Alpha word, word.wordOther.','Replace all across inline marks');
+ formatting.undo(sv.state,sv.dispatch,sv);check(sv.state.doc.eq(searchDoc),'Undo replace all restores content and formatting');
+ sv.destroy();findMount.remove();
 
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}

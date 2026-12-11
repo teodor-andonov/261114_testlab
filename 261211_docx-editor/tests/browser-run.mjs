@@ -96,6 +96,65 @@ try{
  await until(()=>evaluate("document.querySelectorAll('.ProseMirror table tr').length===3"),5000);
  console.log('Production spreadsheet paste and contextual table row insertion');
 
+ // #124: actual preferences, shortcuts, find and responsive shell.
+ await evaluate("document.querySelector('#settingsButton').click()");
+ await until(()=>evaluate("document.querySelector('#optionsPanel').dataset.panel==='settings'&&!document.querySelector('#optionsPanel').hidden"),5000);
+ await evaluate("(()=>{document.querySelector('[data-field=font]').value='Arial';document.querySelector('[data-field=size]').value='14';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Apply document styles').click();return true})()");
+ await until(()=>evaluate("getComputedStyle(document.querySelector('.ProseMirror')).fontFamily.includes('Arial')"),5000);
+ await evaluate("(()=>{const n=[...document.querySelectorAll('#optionsBody label')].find(l=>l.textContent.includes('Canvas width')).querySelector('input');n.value='920';n.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+ await until(()=>evaluate("document.documentElement.style.getPropertyValue('--canvas-width')==='920px'"),5000);
+ await evaluate("document.querySelector('#optionsClose').click()");
+ console.log('Production document styles and local canvas preference');
+ await evaluate("document.querySelector('#shortcutsButton').click()");
+ await until(()=>evaluate("!!document.querySelector('[data-command=find] .shortcut-key')"),5000);
+ await evaluate("document.querySelector('[data-command=find] .shortcut-key').click()");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'s',code:'KeyS',windowsVirtualKeyCode:83,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'s',code:'KeyS',windowsVirtualKeyCode:83,modifiers:2});
+ await until(()=>evaluate("document.querySelector('.option-error').textContent.includes('Already assigned')"),5000);
+ await evaluate("document.querySelector('[data-command=find] .shortcut-key').click()");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
+ await until(()=>evaluate("document.querySelector('[data-command=find] .shortcut-key').textContent==='Ctrl+G'"),5000);
+ await evaluate("document.querySelector('#optionsClose').click()");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
+ await until(()=>evaluate("document.querySelector('#optionsPanel').dataset.panel==='find'&&!document.querySelector('#optionsPanel').hidden"),5000);
+ await evaluate("(()=>{const n=document.querySelector('#findQuery');n.value='long line';n.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+ await until(()=>evaluate("document.querySelector('#findCount').textContent.includes('matches')"),5000);
+ await evaluate("(()=>{document.querySelector('#replaceQuery').value='short line';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Replace all').click();return true})()");
+ await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('short line')&&!document.querySelector('.ProseMirror').textContent.includes('long line')"),5000);
+ await evaluate("document.querySelector('#optionsClose').click()");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',windowsVirtualKeyCode:90,modifiers:2});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ',windowsVirtualKeyCode:90,modifiers:2});
+ await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('long line')"),5000);
+ await evaluate("document.querySelector('#shortcutsButton').click()");
+ await evaluate("[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Restore all defaults').click()");
+ await until(()=>evaluate("document.querySelector('[data-command=find] .shortcut-key').textContent==='Ctrl+F'"),5000);
+ await evaluate("document.querySelector('#optionsClose').click()");
+ console.log('Production shortcut conflicts, reassignment, find/replace and undo/reset');
+ await evaluate("(()=>{const script=document.createElement('script');script.src='/prototype-shell.js';document.head.append(script);return true})()");
+ await until(()=>evaluate("!!document.querySelector('.testlab-theme-button')"),5000);
+ const theme=await evaluate("document.documentElement.dataset.theme");
+ await evaluate("document.querySelector('.testlab-theme-button').click()");
+ await until(()=>evaluate("document.documentElement.dataset.theme!=="+JSON.stringify(theme)),5000);
+ const themeInfo=await evaluate("({color:document.querySelector('meta[name=theme-color]').content,bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),border:getComputedStyle(document.querySelector('header')).borderBottomWidth})");
+ if(themeInfo.color!==themeInfo.bg||themeInfo.border!=='0px')throw Error('Theme or header mismatch '+JSON.stringify(themeInfo));
+ console.log('Shared shell theme-color matches app palette; borderless chrome');
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+ await delay(100);
+ await evaluate("document.querySelector('#settingsButton').click()");
+ const mobile=await evaluate("(()=>{const p=document.querySelector('#optionsPanel').getBoundingClientRect(),header=document.querySelector('header').getBoundingClientRect();return {width:innerWidth,scroll:document.documentElement.scrollWidth,left:p.left,right:p.right,header:header.right}})()");
+ if(mobile.left<0||mobile.right>mobile.width+1||mobile.scroll>mobile.width+1||mobile.header>mobile.width+1)throw Error('Mobile layout overflow '+JSON.stringify(mobile));
+ await evaluate("document.querySelector('#optionsClose').click()");
+ console.log('Mobile 390px layout and popover fit viewport');
+ // A minimal existing-style app without a root background or theme meta.
+ await send('Page.navigate',{url:new URL('shell-fixture.html',base).href});
+ await until(()=>evaluate("!!document.querySelector('.testlab-theme-button')"),5000);
+ const fallback=await evaluate("({meta:document.querySelector('meta[name=theme-color]')?.content,body:getComputedStyle(document.body).backgroundColor})");
+ if(fallback.meta!==fallback.body)throw Error('Shared body-background fallback failed '+JSON.stringify(fallback));
+ console.log('Shared shell creates missing theme metadata using body background');
+
+
 }finally{
  socket?.close();
  chrome.kill();

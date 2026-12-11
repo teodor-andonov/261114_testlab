@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {sameBytes,docxName,writeFile,chooseDestination,pickOpen,pickSave} from '../files.js';
 import {zip,unzip} from '../zip.js';
 import {overwriteAssessment} from '../docx.js';
-import {createCommands} from '../commands.js';
+import {createCommands,shortcutFromEvent,formatShortcut} from '../commands.js';
 const bytes=s=>new TextEncoder().encode(s).buffer;
 function mock(value,{fail=false}={}){
   const events=[];
@@ -42,4 +42,19 @@ test('picker cancellation and unavailable native APIs',async()=>{
   await assert.rejects(pickSave('New',{showSaveFilePicker:cancel}),{name:'AbortError'});
   const denied={getFile:async()=>({arrayBuffer:async()=>bytes('original')}),createWritable:async()=>{throw new DOMException('Denied','NotAllowedError')}};
   await assert.rejects(writeFile(denied,new Blob(['next']),bytes('original')),{name:'NotAllowedError'});
+});
+
+test('shortcut assignment, conflicts, clear, reset and live lookup',()=>{
+  const r=createCommands();let invoked=0;
+  r.add({id:'open',label:'Open',key:'Mod-o',run:()=>invoked++});
+  r.add({id:'save',label:'Save',key:'Mod-s',run:()=>{}});
+  assert.throws(()=>r.assign('open','Mod-s'),/Already assigned to Save/);
+  assert.throws(()=>r.assign('open','Mod-w'),/Reserved/);
+  r.assign('open','Mod-Alt-o');assert.equal(r.key('open'),'Mod-Alt-o');
+  const e={key:'o',ctrlKey:true,altKey:true,metaKey:false,shiftKey:false};
+  assert.equal(shortcutFromEvent(e,false),'Mod-Alt-o');assert.equal(r.match(e),'open');
+  r.run(r.match(e));assert.equal(invoked,1);
+  r.assign('save',null);assert.equal(r.key('save'),null);
+  r.reset();assert.equal(r.key('save'),'Mod-s');assert.equal(r.key('open'),'Mod-o');
+  assert.equal(formatShortcut('Mod-Shift-s',false),'Ctrl+Shift+S');
 });
