@@ -59,7 +59,7 @@ function detailDialog(name,fields,onApply,{remove=null}={}){
     const label=document.createElement('label');label.textContent=f.label;
     let input;
     if(f.options){input=document.createElement('select');for(const v of f.options){const o=document.createElement('option');o.value=v;o.textContent=v;input.append(o)}}
-    else{input=document.createElement(f.multiline?'textarea':'input');input.type=f.type||'text';if(f.min!==undefined)input.min=f.min;if(f.max!==undefined)input.max=f.max;if(f.placeholder)input.placeholder=f.placeholder}
+    else{input=document.createElement(f.multiline?'textarea':'input');if(!f.multiline)input.type=f.type||'text';if(f.min!==undefined)input.min=f.min;if(f.max!==undefined)input.max=f.max;if(f.placeholder)input.placeholder=f.placeholder}
     input.value=f.value??'';label.append(input);detailFields.append(label);inputs.set(f.id,input);
   }
   const restore=()=>{
