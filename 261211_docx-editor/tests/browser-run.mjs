@@ -167,14 +167,16 @@ try{
  console.log('Production contextual block type dropdown stays anchored and changes only selected item');
 
 
- await evaluate("(()=>{const h=document.querySelector('.ProseMirror h2');h.scrollIntoView({block:'center'});return true})()");
+ await evaluate("(()=>{document.activeElement.blur();const h=document.querySelector('.section-toggle').closest('h1,h2,h3,h4,h5,h6');h.scrollIntoView({block:'center',behavior:'instant'});return true})()");
  await delay(100);
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:3,y:5});
  await delay(200);
- const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.parentElement.getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,x:r.left+25,y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
+ const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.closest('h1,h2,h3,h4,h5,h6').getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,x:r.left+Math.min(25,r.width/2),y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
  if(Number(arrow.opacity)!==0)throw Error('Chevron visible outside hover');
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:arrow.x,y:arrow.y});
- await until(()=>evaluate("Number(getComputedStyle(document.querySelector('.section-toggle')).opacity)===1"),5000);
+ await delay(250);
+ const hover=await evaluate("(()=>{const b=document.querySelector('.section-toggle');return {opacity:getComputedStyle(b).opacity,hover:b.closest('h1,h2,h3,h4,h5,h6').matches(':hover'),target:document.elementFromPoint("+arrow.x+","+arrow.y+")?.outerHTML.slice(0,200)}})()");
+ if(Number(hover.opacity)!==1)throw Error('Heading hover failed '+JSON.stringify({arrow,hover}));
  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:arrow.bx,y:arrow.by,button:'left',buttons:1,clickCount:1});
  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:arrow.bx,y:arrow.by,button:'left',buttons:0,clickCount:1});
  await until(()=>evaluate("document.querySelector('.section-toggle').getAttribute('aria-expanded')==='false'&&!!document.querySelector('.section-collapsed')"),5000);
