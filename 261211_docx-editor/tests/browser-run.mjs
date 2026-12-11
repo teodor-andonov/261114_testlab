@@ -57,9 +57,10 @@ try{
  await evaluate("document.querySelector('#optionsClose').click()");
  console.log('Global appearance survives open and reload; title font and fixed DOCX profile verified');
  // Long document, keyboard slash menu and selection/scroll stability in production UI.
- const initial=await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ const initial=await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed.lastElementChild);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await delay(150);
  for(let i=0;i<28;i++){await send('Input.insertText',{text:'A long line for scroll testing '+i});await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})}
- await evaluate("window.scrollTo(0,document.body.scrollHeight)");
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed.lastElementChild);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);window.scrollTo(0,document.body.scrollHeight);return true})()");
  await delay(150);
  const y=await evaluate("window.scrollY");
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'/',code:'Slash',windowsVirtualKeyCode:191,text:'/'});
