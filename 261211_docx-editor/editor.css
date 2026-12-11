@@ -54,3 +54,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .editor .section-toggle:hover,.editor .section-toggle:focus-visible{color:var(--ink);background:var(--hover)}
 @media(hover:none){.editor .section-toggle{opacity:1}}
 @media(max-width:520px){.paper{padding-left:25px;padding-right:8px}.editor .section-toggle{left:-22px}}
+
+.editor .section-toggle{z-index:2}.editor .section-toggle svg{pointer-events:none}

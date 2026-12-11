@@ -178,8 +178,11 @@ try{
  await delay(250);
  const hover=await evaluate("(()=>{const b=document.querySelector('.section-toggle');return {opacity:getComputedStyle(b).opacity,hover:b.closest('h1,h2,h3,h4,h5,h6').matches(':hover'),target:document.elementFromPoint("+arrow.x+","+arrow.y+")?.outerHTML.slice(0,200)}})()");
  if(Number(hover.opacity)!==1)throw Error('Heading hover failed '+JSON.stringify({arrow,hover}));
- await send('Input.dispatchMouseEvent',{type:'mousePressed',x:arrow.bx,y:arrow.by,button:'left',buttons:1,clickCount:1});
- await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:arrow.bx,y:arrow.by,button:'left',buttons:0,clickCount:1});
+ const hit=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return {x,y,hit:document.elementFromPoint(x,y)?.closest('.section-toggle')===b}})()");
+ if(!hit.hit)throw Error('Heading control not hittable '+JSON.stringify(hit));
+ await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:hit.x,y:hit.y});
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:hit.x,y:hit.y,button:'left',buttons:1,clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:hit.x,y:hit.y,button:'left',buttons:0,clickCount:1});
  await until(()=>evaluate("document.querySelector('.section-toggle').getAttribute('aria-expanded')==='false'&&!!document.querySelector('.section-collapsed')"),5000);
  await evaluate("document.querySelector('.section-toggle').click()");
  await until(()=>evaluate("document.querySelector('.section-toggle').getAttribute('aria-expanded')==='true'"),5000);

@@ -46,7 +46,7 @@ function decorations(state){
     if(!hidden&&r.node.type.name==='heading'){
       const closed=collapsed.has(r.from),end=sectionEnd(rows,r.index);
       if(end>r.to){
-        decos.push(Decoration.widget(r.from+1,(view,getPos)=>{const b=widgetButton(closed?'Expand section':'Collapse section','','section-toggle',()=>toggleSection(view,getPos()-1));b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';b.setAttribute('aria-expanded',String(!closed));return b},{side:-1,key:'heading-'+r.from+'-'+closed,ignoreSelection:true}));
+        decos.push(Decoration.widget(r.from+1,(view,getPos)=>{const b=widgetButton(closed?'Expand section':'Collapse section','','section-toggle',()=>toggleSection(view,getPos()-1));b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';b.setAttribute('aria-expanded',String(!closed));return b},{side:-1,key:'heading-'+r.from+'-'+closed,ignoreSelection:true,stopEvent:()=>true}));
         if(closed)hideUntil=end;
       }
     }
@@ -55,7 +55,7 @@ function decorations(state){
     if(node.type.name==='list_item'&&parent?.type.name==='task_list'){
       decos.push(Decoration.widget(pos+2,(view,getPos)=>{
         const b=widgetButton(node.attrs.checked?'Mark incomplete':'Mark complete',node.attrs.checked?'✓':'','task-toggle',()=>toggleTask(view,getPos()-2));b.setAttribute('role','checkbox');b.setAttribute('aria-checked',String(node.attrs.checked));return b;
-      },{side:-1,key:'task-'+pos+'-'+node.attrs.checked,ignoreSelection:true}));
+      },{side:-1,key:'task-'+pos+'-'+node.attrs.checked,ignoreSelection:true,stopEvent:()=>true}));
       if(node.attrs.checked)decos.push(Decoration.node(pos,pos+node.nodeSize,{class:'task-done'}));
     }
   });
