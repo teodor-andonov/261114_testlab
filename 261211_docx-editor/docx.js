@@ -2,6 +2,7 @@ import {zip,unzip} from './zip.js';
 import {safeHref} from './links.js';
 import {bytesToData,dataToBytes,imageAttrs,imageTypes,languageName} from './images.js';
 import {tableToWord,wordToTable} from './word-tables.js';
+import {normalizeStyles,readDocumentStyles} from './document-styles.js';
 const ns='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const rels='http://schemas.openxmlformats.org/package/2006/relationships';
 const office='http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
@@ -104,9 +105,10 @@ function blocksXml(parent,ctx,level=0){
 function style(id,name,pPr='',rPr='',type='paragraph'){
   return '<w:style w:type="'+type+'" w:styleId="'+id+'">'+val('name',name)+(pPr?'<w:pPr>'+pPr+'</w:pPr>':'')+(rPr?'<w:rPr>'+rPr+'</w:rPr>':'')+'</w:style>';
 }
-function stylesXml(languages=[]){
-  return wrap('styles','<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'+
-    [1,2,3,4,5,6].map(i=>'<w:style w:type="paragraph" w:styleId="Heading'+i+'">'+val('name','heading '+i)+val('basedOn','Normal')+val('next','Normal')+'<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/>'+val('outlineLvl',i-1)+'</w:pPr><w:rPr><w:b/>'+val('sz',[36,30,26,24,22,20][i-1])+'</w:rPr></w:style>').join('')+
+function stylesXml(languages=[],settings){
+  const s=normalizeStyles(settings);
+  return wrap('styles','<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="'+esc(s.font)+'" w:hAnsi="'+esc(s.font)+'"/><w:sz w:val="'+Math.round(s.size*2)+'"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="'+Math.round(s.after*20)+'" w:line="'+Math.round(s.line*240)+'" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'+
+    [1,2,3,4,5,6].map(i=>'<w:style w:type="paragraph" w:styleId="Heading'+i+'">'+val('name','heading '+i)+val('basedOn','Normal')+val('next','Normal')+'<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="100"/>'+val('outlineLvl',i-1)+'</w:pPr><w:rPr><w:b/>'+val('sz',Math.round(s.headings[i-1]*2))+'</w:rPr></w:style>').join('')+
     style('Quote','Quote','<w:ind w:left="480"/>','<w:i/>')+style('QuoteStart','Quote start','<w:ind w:left="480"/>','<w:i/>')+
     style('Divider','Divider','<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr>')+
     style('TaskChecked','Task checked')+style('TaskUnchecked','Task unchecked')+style('ListContinuation','List continuation')+
@@ -116,11 +118,12 @@ function stylesXml(languages=[]){
 function numberingXml(lists){
   return wrap('numbering',lists.map(({id,type,start})=>'<w:abstractNum w:abstractNumId="'+id+'">'+val('multiLevelType','multilevel')+Array.from({length:9},(_,i)=>'<w:lvl w:ilvl="'+i+'">'+val('start',start)+val('numFmt',type==='bullet'?'bullet':type==='number'?'decimal':'none')+val('lvlText',type==='bullet'?'•':type==='number'?'%'+(i+1)+'.':'')+val('lvlJc','left')+'<w:pPr><w:ind w:left="'+(720+i*360)+'" w:hanging="'+(type==='task'?0:360)+'"/></w:pPr></w:lvl>').join('')+'</w:abstractNum>').join('')+lists.map(({id})=>'<w:num w:numId="'+id+'">'+val('abstractNumId',id)+'</w:num>').join(''));
 }
-export function makeParts(ed){
+export function makeParts(ed,settings){
+  const s=normalizeStyles(settings);
   const ctx={lists:[],links:new Map(),media:new Map(),languages:new Set(),drawingId:0},body=blocksXml(ed,ctx)||'<w:p/>';
   const types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+Object.entries(imageTypes).filter(([mime])=>[...ctx.media.values()].some(m=>m.mime===mime)).map(([mime,ext])=>'<Default Extension="'+ext+'" ContentType="'+mime+'"/>').join('')+['document','styles','numbering'].map(k=>'<Override PartName="/word/'+k+'.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.'+(k==='document'?'document.main':k)+'+xml"/>').join('')+'</Types>';
   const relationships=entries=>'<Relationships xmlns="'+rels+'">'+entries.map(([id,type,target,external])=>'<Relationship Id="'+id+'" Type="'+office+type+'" Target="'+esc(target)+'"'+(external?' TargetMode="External"':'')+'/>').join('')+'</Relationships>';
-  return {'[Content_Types].xml':xmlHead+types,'_rels/.rels':xmlHead+relationships([['rId1','officeDocument','word/document.xml']]),'word/document.xml':xmlHead+wrap('document','<w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body>'),'word/_rels/document.xml.rels':xmlHead+relationships([['rId1','styles','styles.xml'],['rId2','numbering','numbering.xml'],...[...ctx.links].map(([href,id])=>[id,'hyperlink',href,true]),...[...ctx.media.values()].map(m=>[m.id,'image','media/'+m.name])]),'word/styles.xml':xmlHead+stylesXml(ctx.languages),'word/numbering.xml':xmlHead+numberingXml(ctx.lists),...Object.fromEntries([...ctx.media.values()].map(m=>['word/media/'+m.name,m.bytes]))};
+  return {'[Content_Types].xml':xmlHead+types,'_rels/.rels':xmlHead+relationships([['rId1','officeDocument','word/document.xml']]),'word/document.xml':xmlHead+wrap('document','<w:body>'+body+'<w:sectPr><w:pgSz w:w="'+s.width+'" w:h="'+s.height+'"'+(s.width>s.height?' w:orient="landscape"':'')+'/><w:pgMar w:top="'+s.margins.top+'" w:right="'+s.margins.right+'" w:bottom="'+s.margins.bottom+'" w:left="'+s.margins.left+'" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body>'),'word/_rels/document.xml.rels':xmlHead+relationships([['rId1','styles','styles.xml'],['rId2','numbering','numbering.xml'],...[...ctx.links].map(([href,id])=>[id,'hyperlink',href,true]),...[...ctx.media.values()].map(m=>[m.id,'image','media/'+m.name])]),'word/styles.xml':xmlHead+stylesXml(ctx.languages,s),'word/numbering.xml':xmlHead+numberingXml(ctx.lists),...Object.fromEntries([...ctx.media.values()].map(m=>['word/media/'+m.name,m.bytes]))};
 }
 function parse(s){const d=new DOMParser().parseFromString(s,'application/xml');if(d.querySelector('parsererror'))throw Error('Invalid Word XML');return d}
 export function parseDoc(files){
@@ -236,7 +239,7 @@ export function parseDoc(files){
 }
 export async function readPackage(buffer){
   if(buffer.byteLength>100*1024*1024)throw Error('Document exceeds 100 MB limit');
-  const {files,names}=await unzip(buffer);return {files,names,fragment:parseDoc(files)};
+  const {files,names}=await unzip(buffer);return {files,names,fragment:parseDoc(files),styles:readDocumentStyles(files)};
 }
 export function overwriteAssessment(pkg,canonical){
   const expected=Object.keys(canonical),extra=[...pkg.names].filter(n=>!expected.includes(n)),changed=expected.filter(n=>{const a=pkg.files.get(n),b=canonical[n];return b instanceof Uint8Array?!(a instanceof Uint8Array&&a.length===b.length&&a.every((x,i)=>x===b[i])):a!==b});
