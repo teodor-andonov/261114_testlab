@@ -1,7 +1,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sameBytes,docxName,writeFile,chooseDestination} from '../files.js';
+import {sameBytes,docxName,writeFile,chooseDestination,pickOpen,pickSave} from '../files.js';
 import {zip,unzip} from '../zip.js';
 import {overwriteAssessment} from '../docx.js';
 import {createCommands} from '../commands.js';
@@ -32,4 +32,14 @@ test('ZIP round trip and names',async()=>{
 test('command registry and filename helpers',()=>{
   const r=createCommands();let n=0;r.add({id:'x',key:'Mod-x',run:()=>n++});assert.equal(r.keys()['Mod-x'](),true);assert.equal(n,1);
   assert.equal(docxName('a.docx'),'a.docx');assert.equal(sameBytes(bytes('a'),bytes('b')),false);
+});
+
+test('picker cancellation and unavailable native APIs',async()=>{
+  assert.equal(await pickOpen({}),null);
+  assert.equal(await pickSave('New',{}),null);
+  const cancel=()=>{throw new DOMException('Cancelled','AbortError')};
+  await assert.rejects(pickOpen({showOpenFilePicker:cancel}),{name:'AbortError'});
+  await assert.rejects(pickSave('New',{showSaveFilePicker:cancel}),{name:'AbortError'});
+  const denied={getFile:async()=>({arrayBuffer:async()=>bytes('original')}),createWritable:async()=>{throw new DOMException('Denied','NotAllowedError')}};
+  await assert.rejects(writeFile(denied,new Blob(['next']),bytes('original')),{name:'NotAllowedError'});
 });

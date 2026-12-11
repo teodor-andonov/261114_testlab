@@ -29,5 +29,17 @@ try{
  await writeFile(mock,exportPackage(edited),original);check(closed,'Writable close commits');
  check((await readPackage(stored)).files.has('word/document.xml'),'Saved bytes reopen');
  try{await chooseDestination(mock,mock,{safe:false},stored);throw Error('unsafe overwrite allowed')}catch(e){check(e.message.includes('different file'),'Unsafe original protected')}
+ const root=await navigator.storage.getDirectory();
+ const actual=await root.getFileHandle('roundtrip.docx',{create:true});
+ try{
+   const first=exportPackage(parts);
+   await writeFile(actual,first);
+   const originalBytes=await (await actual.getFile()).arrayBuffer();
+   const expected=await chooseDestination(actual,actual,{safe:true},originalBytes);
+   await writeFile(actual,exportPackage(edited),expected);
+   const reopened=await readPackage(await (await actual.getFile()).arrayBuffer());
+   check(parseContent(reopened.fragment).eq(parseContent(parseDoc(new Map(Object.entries(edited))))),'Native browser handle: write and reopen the same file');
+   try{await writeFile(actual,first,originalBytes);throw Error('external modification allowed')}catch(e){check(e.message.includes('changed outside'),'Native browser handle: external modification protected')}
+ }finally{await root.removeEntry('roundtrip.docx')}
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}
