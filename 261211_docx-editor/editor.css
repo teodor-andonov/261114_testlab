@@ -39,4 +39,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .block-tools{background:transparent;z-index:9}.block-tools button{width:22px;height:24px;color:var(--muted);cursor:grab}.block-tools button svg{width:16px;height:16px;fill:currentColor;stroke:none}.block-gutter{position:fixed;z-index:4;touch-action:none;cursor:default;user-select:none}
 .menu{overflow:hidden;display:flex;flex-direction:column;padding:6px;width:280px;max-height:min(380px,calc(100dvh - 66px));border-radius:12px}.menu input{flex:none;border:0!important;background:var(--hover);border-radius:7px;padding:8px 10px;margin:0 0 4px}.menu input[hidden]{display:none}.menu #items{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--muted) transparent}.menu #items button{min-height:35px;padding:5px 9px}.menu.type-menu{width:220px;padding:6px;max-height:calc(100dvh - 66px)}.menu.type-menu button{min-height:34px}.type-tick{margin-left:auto;color:var(--muted)}
 .format{background:var(--panel);padding:4px;border-radius:10px;gap:1px;z-index:11}.format button[data-cmd=formatBlock]{white-space:nowrap;background:var(--hover);padding:5px 8px;min-width:60px}.format button[aria-pressed=true]{background:var(--select)}
-@media(max-width:520px){.block-gutter{width:18px!important}.block-tools button{width:17px}.format{max-width:calc(100vw - 16px)}}
+@media(max-width:520px){ .block-gutter{min-width:0}.block-tools button{width:17px}.format{max-width:calc(100vw - 16px)}}
+
+/* The document gutter stays separate from the heading toggle and grip. */
+@media(max-width:520px){.paper{padding-left:38px}.editor .section-toggle{left:-17px}.block-tools{z-index:9}}

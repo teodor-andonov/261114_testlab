@@ -226,8 +226,12 @@ function menuKey(e){
   else if(e.key==='Escape'){restoreMenuSelection()()}
 }
 search.onkeydown=menuKey;menu.onkeydown=e=>{if(e.target!==search)menuKey(e)};
+let selectingText=false;
+view.dom.addEventListener('pointerdown',e=>{if(e.button===0){selectingText=true;format.hidden=true}});
+document.addEventListener('pointerup',()=>{if(selectingText){selectingText=false;requestAnimationFrame(updateFormat)}});
+document.addEventListener('pointercancel',()=>{selectingText=false});
 function updateFormat(){
-  if(!view)return;if(!menu.hidden&&mode==='formatBlock')return;
+  if(!view)return;if(selectingText){format.hidden=true;return}if(!menu.hidden&&mode==='formatBlock')return;
   if(!menu.hidden||panels?.active()||detail.open||view.state.selection instanceof BlockSelection||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
   const {from,to}=view.state.selection;const a=view.coordsAtPos(from),b=view.coordsAtPos(to);
   if(a.bottom<48||b.top>innerHeight){format.hidden=true;return}
@@ -240,7 +244,7 @@ function updateFormat(){
 }
 document.addEventListener('selectionchange',()=>{updateFormat();updateRichBar()});
 window.addEventListener('scroll',()=>{updateRichBar();updateFormat()},{passive:true});window.addEventListener('resize',()=>{updateRichBar();updateFormat()});
-format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='formatBlock')showMenu('formatBlock',b.getBoundingClientRect());else{registry.run(b.dataset.cmd);requestAnimationFrame(updateFormat)}};
+format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='formatBlock')showMenu('formatBlock',b.getBoundingClientRect());else{if(!menu.hidden&&mode==='formatBlock'){const restore=restoreMenuSelection();try{registry.run(b.dataset.cmd)}finally{restore()}}else registry.run(b.dataset.cmd);requestAnimationFrame(updateFormat)}};
 format.onkeydown=e=>{if(e.key==='Escape'){format.hidden=true;view.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const buttons=[...format.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length].focus({preventScroll:true})}};
 document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!format.contains(e.target)&&!$('commands').contains(e.target))hideMenu();if(!format.contains(e.target)&&!menu.contains(e.target)&&!view.dom.contains(e.target))format.hidden=true});
 document.addEventListener('keydown',e=>{

@@ -147,6 +147,36 @@ try{
  if(mobile.left<0||mobile.right>mobile.width+1||mobile.scroll>mobile.width+1||mobile.header>mobile.width+1)throw Error('Mobile layout overflow '+JSON.stringify(mobile));
  await evaluate("document.querySelector('#optionsClose').click()");
  console.log('Mobile 390px layout and popover fit viewport');
+
+ // Verify pointer gutter range selection and per-item handles with actual UI events.
+ await evaluate("document.querySelector('#optionsClose')?.click()");
+ await send('Emulation.clearDeviceMetricsOverride');
+ await delay(100);
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await delay(100);
+ await evaluate("(()=>{const d=new DataTransfer();d.setData('text/plain','- alpha item\\n- beta item\\n- gamma item');document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:d}));return true})()");
+ await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror li')].some(e=>e.textContent==='beta item')"),5000);
+ await evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item');li.scrollIntoView({block:'center'});const p=li.querySelector('p'),ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.setStart(p.firstChild,2);r.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await delay(100);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowUp',code:'ArrowUp',windowsVirtualKeyCode:38,modifiers:1});
+ await until(()=>evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item');return li.nextElementSibling?.textContent==='alpha item'})()"),5000);
+ console.log('Production Alt+ArrowUp moves individual item');
+ const coordinates=await evaluate("(()=>{const g=document.querySelector('.block-gutter').getBoundingClientRect(),a=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item').getBoundingClientRect(),b=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='alpha item').getBoundingClientRect();return{x:g.left+g.width/2,y:a.top+a.height/2,z:b.top+b.height/2,width:g.width}})()");
+ if(coordinates.width<5)throw Error('Gutter too narrow '+JSON.stringify(coordinates));
+ await send('Input.dispatchMouseEvent',{type:'mousePressed',x:coordinates.x,y:coordinates.y,button:'left',buttons:1,clickCount:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:coordinates.x,y:coordinates.z,button:'left',buttons:1});
+ await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:coordinates.x,y:coordinates.z,button:'left',buttons:0,clickCount:1});
+ await until(()=>evaluate("document.querySelectorAll('.ProseMirror li.block-selected').length===2"),5000);
+ console.log('Production gutter drag selects two individual list items');
+ await evaluate("(()=>{const li=[...document.querySelectorAll('.ProseMirror li')].find(e=>e.textContent==='beta item'),p=li.querySelector('p'),ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(p);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
+ await until(()=>evaluate("!document.querySelector('#format').hidden&&document.querySelector('[data-cmd=formatBlock]').textContent.includes('Bulleted list')"),5000);
+ await evaluate("document.querySelector('[data-cmd=formatBlock]').click()");
+ await until(()=>evaluate("!document.querySelector('#format').hidden&&!document.querySelector('#menu').hidden&&document.querySelector('#search').hidden&&!!document.querySelector('.type-tick')"),5000);
+ await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Checklist')).click()");
+ await until(()=>evaluate("[...document.querySelectorAll('.ProseMirror ul[data-task-list] > li')].some(e=>e.textContent.includes('beta item'))"),5000);
+ console.log('Production contextual block type dropdown stays anchored and changes only selected item');
+
  // A minimal existing-style app without a root background or theme meta.
  await evaluate("(()=>{const f=document.createElement('iframe');f.id='shellFixture';f.hidden=true;f.src='/shell-fixture.html';document.body.append(f);return true})()");
  await until(()=>evaluate("!!document.querySelector('#shellFixture')?.contentDocument?.querySelector('.testlab-theme-button')"),5000);

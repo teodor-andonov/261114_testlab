@@ -8,7 +8,7 @@
 
 - Block interaction: top-level block selection, reorder/duplicate/delete, nested list indentation, and task checkbox edits use transactions and undo history. Heading collapse is an ephemeral view preference, not a document edit or a saved DOCX attribute.
 - Markdown: input shortcuts and structured clipboard conversion for common headings/lists/tasks, quotes, dividers, fences, links and inline marks; rich HTML is sanitised before parsing. This is a practical subset, not full CommonMark. Fenced language metadata and dedicated link editing are included.
-- DOCX mappings: native numbering and per-list start values, highlight and vertical alignment, hyperlink relationships; styled Word paragraphs for task checkboxes (visible Unicode glyphs), divider and code, and a character style for inline code. Task checkboxes are editable in this app, not native interactive Word content controls.
+- DOCX mappings: native numbering and per-list start values, highlight and vertical alignment, hyperlink relationships; normal Word bullets with literal [ ] / [x] task markers, divider and code, and a character style for inline code. Task checkboxes are editable in this app, not native interactive Word content controls.
 
 - Rich content: PNG, JPEG and GIF are embedded as binary Word media parts with DrawingML, size, alt text, paragraph alignment and an optional styled caption. Other image formats and external references are not fetched; unsupported originals remain copy-only. Images have a 20 MB per-file limit. Code language is represented by a named Word paragraph style. Tables use native gridSpan/vMerge and grid widths, plus header-row metadata and header shading. Spreadsheet TSV and rich HTML tables enter the same structured editor. Full Word visual acceptance remains a release/manual check.
 
@@ -16,3 +16,6 @@
 
 ## Release 0.2.0
 The release suite covers combined structured content, styles, local file writes/reopen, unsupported package copy protection, keyboard/paste/history and desktop/mobile theme metadata. Word/LibreOffice visual interoperability, pointer drag/resize and native OS window/picker appearance remain manual checks. The editor intentionally refuses lossy same-file writes; imported unsupported features may be omitted from a separately saved copy after explicit confirmation. No document data is stored remotely or in persistent app preferences.
+
+## Release 0.2.1
+List-item handles and edits operate on individual siblings rather than whole lists. Alt+Up/Down moves the current block or selected range and preserves the caret. Drag the left gutter to select whole blocks; ordinary text selection remains native. A range spanning distinct list containers selects enclosing top-level blocks; reorder within a list is sibling-scoped. Checklist export uses native Word bullets plus literal `[ ]` or `[x]`, with task styles for reliable reimport. Earlier glyph-based exports are still readable but may require Save As due to the changed canonical mapping.

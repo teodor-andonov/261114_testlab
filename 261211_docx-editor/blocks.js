@@ -252,7 +252,7 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
   }
   function current(){if(hover||drag||range)return;const r=selectedBlocks(view.state)[0];if(r)show(r)}
   view.dom.addEventListener('pointermove',e=>{if(drag||range)return;hover=true;const r=locate(e.target)||nearest(e.clientY);if(r)show(r)});
-  view.dom.addEventListener('pointerleave',e=>{hover=false;if(!panel.contains(e.relatedTarget))panel.hidden=true});
+  view.dom.addEventListener('pointerleave',e=>{hover=false;if(e.relatedTarget&&!panel.contains(e.relatedTarget)&&!e.relatedTarget.closest?.('.block-gutter,.paper'))panel.hidden=true});
   panel.addEventListener('pointerenter',()=>{hover=true});panel.addEventListener('pointerleave',e=>{hover=false;if(!view.dom.contains(e.relatedTarget))panel.hidden=true});
   view.dom.addEventListener('focusin',current);
   document.addEventListener('selectionchange',()=>{if(view.hasFocus())current()});
@@ -264,7 +264,7 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
   // Drag through the left gutter selects complete blocks; normal text drags remain native.
   const gutter=document.createElement('div');gutter.className='block-gutter';document.body.append(gutter);
   function positionGutter(){
-    const r=view.dom.getBoundingClientRect();Object.assign(gutter.style,{left:Math.max(0,r.left-54)+'px',top:Math.max(48,r.top)+'px',width:Math.min(54,r.left)+'px',height:Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(48,r.top))+'px'});
+    const r=view.dom.getBoundingClientRect();Object.assign(gutter.style,{left:Math.max(0,r.left-70)+'px',top:Math.max(48,r.top)+'px',width:Math.max(0,Math.min(25,r.left-45))+'px',height:Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(48,r.top))+'px'});
   }
   positionGutter();window.addEventListener('resize',positionGutter);window.addEventListener('scroll',positionGutter,{passive:true});new ResizeObserver(positionGutter).observe(view.dom);
   gutter.addEventListener('pointermove',e=>{if(!range&&!drag){hover=true;show(nearest(e.clientY))}});
@@ -279,6 +279,7 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
     view.dispatch(view.state.tr.setSelection(rangeSelection(view.state.doc,a,b)).setMeta('addToHistory',false));
   });
   const finishRange=()=>{if(range){range=null;hover=false;current()}};
+  document.addEventListener('pointermove',e=>{if(!range&&!drag&&!panel.contains(e.target)&&!view.dom.contains(e.target)&&!gutter.contains(e.target)){const r=panel.getBoundingClientRect();if(e.clientX<r.left-30||e.clientX>r.right+35||e.clientY<r.top-15||e.clientY>r.bottom+15){hover=false;panel.hidden=true}}});
   gutter.addEventListener('pointerup',finishRange);gutter.addEventListener('pointercancel',finishRange);
   grip.ondragstart=e=>{
     if(!row)return;

@@ -1,5 +1,5 @@
 
-import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor} from '../editor.js';
+import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor,currentBlockType} from '../editor.js';
 import {makeParts,parseDoc,readPackage,overwriteAssessment,exportPackage} from '../docx.js';
 import {createCommands} from '../commands.js';
 import {changeLink,linkRange,insertImages,changeImage,imageAt,spreadsheetRows,pasteSpreadsheet,setCodeLanguage,selectTable} from '../rich.js';
@@ -9,7 +9,7 @@ import {normalizeStyles,readDocumentStyles,defaultStyles} from '../document-styl
 import {findMatches,findKey,searchDocument,navigateMatch,replaceMatches} from '../find.js';
 import {TextSelection,NodeSelection} from 'prosemirror-state';
 import {markdownFragment,markdownInput,sanitizeHTML,looksLikeMarkdown} from '../markdown.js';
-import {BlockSelection,selectBlock,selectedBlocks,moveBlocks,duplicateBlocks,deleteBlocks,toggleSection,toggleTask,collapsedAt,topBlocks} from '../blocks.js';
+import {BlockSelection,selectBlock,selectRow,selectedBlocks,moveBlocks,moveLine,duplicateBlocks,deleteBlocks,toggleSection,toggleTask,collapsedAt,topBlocks} from '../blocks.js';
 import {writeFile,chooseDestination} from '../files.js';
 const out=document.querySelector('output');
 function check(condition,message){if(!condition)throw Error(message);out.textContent+=message+'\n'}
@@ -235,6 +235,31 @@ try{
    check(new Uint8Array(await (await combinedHandle.getFile()).arrayBuffer()).every((b,i)=>b===new Uint8Array(unsupportedBytes)[i]),'Save As leaves unsupported original bytes unchanged');
    check(parseContent((await readPackage(await (await copyHandle.getFile()).arrayBuffer())).fragment).eq(combinedDoc),'Saved copy reopens');
  }finally{await root.removeEntry('combined-release.docx');await root.removeEntry('combined-copy.docx')}
+
+
+ // v0.2.1: individual list items, caret movement and the new native bullet mapping.
+ const listDoc=parseContent(markdownFragment('Before\n- first\n- second\n- third\nAfter'));
+ const listMount=document.createElement('div');document.body.append(listMount);
+ const lv=mountEditor(listMount,listDoc,createCommands(),()=>{});
+ let secondPos=0;lv.state.doc.descendants((n,p)=>{if(n.type.name==='paragraph'&&n.textContent==='second')secondPos=p+3});
+ lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
+ check(selectedBlocks(lv.state).length===1&&selectedBlocks(lv.state)[0].node.textContent==='second','Individual item is the active block');
+ const caretOffset=lv.state.selection.from-selectedBlocks(lv.state)[0].from;
+ check(moveLine(lv,-1)&&lv.state.doc.child(1).firstChild.textContent==='second','Alt-up command moves only one list item');
+ check(lv.state.selection.from-selectedBlocks(lv.state)[0].from===caretOffset&&lv.state.selection.empty,'Move preserves caret offset');
+ formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo individual list item movement');
+ lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
+ check(formatting.checklist(lv.state,lv.dispatch,lv)&&lv.state.doc.child(1).type.name==='bullet_list'&&lv.state.doc.child(2).type.name==='task_list'&&lv.state.doc.child(3).type.name==='bullet_list','Convert only selected list item, preserving siblings');
+ check(currentBlockType(lv.state)==='checklist','Current block type follows item');
+ const checkParts=makeParts(serializeContent(lv.state.doc));
+ check(checkParts['word/document.xml'].includes('[ ] ')&&checkParts['word/numbering.xml'].includes('w:numFmt w:val="bullet"')&&!checkParts['word/document.xml'].includes('☐'),'Checklist exports literal Markdown marker with native Word bullet');
+ check(lv.state.doc.eq(parseContent(parseDoc(new Map(Object.entries(checkParts))))),'New checklist mapping round-trips');
+ formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo item conversion');
+ lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
+ const row=selectedBlocks(lv.state)[0];selectRow(lv,row);check(lv.state.selection instanceof BlockSelection&&selectedBlocks(lv.state)[0].node.textContent==='second','List item block selection');
+ duplicateBlocks(lv.state,lv.dispatch);check(lv.state.doc.child(1).childCount===4,'Duplicate individual list item');
+ deleteBlocks(lv.state,lv.dispatch);check(lv.state.doc.eq(listDoc),'Delete individual duplicate');
+ lv.destroy();listMount.remove();
 
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}
