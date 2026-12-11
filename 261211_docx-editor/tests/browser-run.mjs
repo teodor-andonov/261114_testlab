@@ -148,9 +148,9 @@ try{
  await evaluate("document.querySelector('#optionsClose').click()");
  console.log('Mobile 390px layout and popover fit viewport');
  // A minimal existing-style app without a root background or theme meta.
- await send('Page.navigate',{url:new URL('shell-fixture.html',base).href});
- await until(()=>evaluate("!!document.querySelector('.testlab-theme-button')"),5000);
- const fallback=await evaluate("({meta:document.querySelector('meta[name=theme-color]')?.content,body:getComputedStyle(document.body).backgroundColor})");
+ await evaluate("(()=>{const f=document.createElement('iframe');f.id='shellFixture';f.hidden=true;f.src='/shell-fixture.html';document.body.append(f);return true})()");
+ await until(()=>evaluate("!!document.querySelector('#shellFixture')?.contentDocument?.querySelector('.testlab-theme-button')"),5000);
+ const fallback=await evaluate("(()=>{const f=document.querySelector('#shellFixture'),d=f.contentDocument;return {meta:d.querySelector('meta[name=theme-color]')?.content,body:f.contentWindow.getComputedStyle(d.body).backgroundColor}})()");
  if(fallback.meta!==fallback.body)throw Error('Shared body-background fallback failed '+JSON.stringify(fallback));
  console.log('Shared shell creates missing theme metadata using body background');
 
