@@ -164,7 +164,8 @@ export function markdownPlugin(){
       const html=data.getData('text/html');
       if(html&&/<(?:strong|b|i|em|a|h[1-6]|ul|ol|li|table|pre|code|blockquote|mark|s|u|sup|sub)\b|font-weight\s*:\s*(?:bold|[6-9]00)|font-style\s*:\s*italic/i.test(html))return false;
       const box=document.createElement('div');box.append(markdownFragment(text));
-      const parsed=PMParser.fromSchema(view.state.schema).parse(box);
+      const singleParagraph=box.childNodes.length===1&&box.firstChild?.nodeName==='P'&&!/[\r\n]/.test(text);
+      const parsed=PMParser.fromSchema(view.state.schema).parse(box,singleParagraph?{preserveWhitespace:true}:{});
       if(!parsed.childCount)return false;
       const inline=parsed.childCount===1&&parsed.firstChild.type===view.state.schema.nodes.paragraph&&!/[\r\n]/.test(text)&&view.state.selection.$from.parent.isTextblock;
       const content=inline?parsed.firstChild.content:parsed.content;
