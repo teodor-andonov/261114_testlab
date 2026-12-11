@@ -2,6 +2,7 @@ import {Plugin,TextSelection,Selection} from 'prosemirror-state';
 import {DOMParser as PMParser,Slice} from 'prosemirror-model';
 import {closeHistory} from 'prosemirror-history';
 import {safeHref} from './links.js';
+import {languageName,dataToBytes} from './images.js';
 const inlinePattern=/(\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|==([^=\n]+)==|`([^`\n]+)`|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(([^)\s]+)\))/g;
 function inlineParts(text){
   const re=new RegExp(inlinePattern.source,'g'),parts=[];let end=0;
@@ -64,7 +65,7 @@ export function markdownFragment(text){
       i++;const code=[];
       while(i<lines.length&&!/^\s*\x60{3,}\s*$/.test(lines[i]))code.push(lines[i++]);
       if(i<lines.length)i++;
-      const pre=document.createElement('pre'),c=document.createElement('code');c.textContent=code.join('\n');pre.append(c);root.append(pre);
+      const pre=document.createElement('pre'),c=document.createElement('code');pre.setAttribute('data-language',languageName(line.trim().replace(/^\x60+/,'')));c.textContent=code.join('\n');pre.append(c);root.append(pre);
     }else if(h){root.append(p(h[2],'h'+h[1].length));i++}
     else if(divider.test(line)){root.append(document.createElement('hr'));i++}
     else if(m){parseList(root,indentation(m[1]))}
@@ -76,7 +77,7 @@ export function markdownFragment(text){
   }
   return root;
 }
-const allowed=new Set('P DIV SPAN H1 H2 H3 H4 H5 H6 B STRONG I EM U S STRIKE DEL MARK CODE PRE SUP SUB A BR HR UL OL LI BLOCKQUOTE TABLE TBODY THEAD TFOOT TR TD TH'.split(' '));
+const allowed=new Set('P DIV SPAN H1 H2 H3 H4 H5 H6 B STRONG I EM U S STRIKE DEL MARK CODE PRE SUP SUB A BR HR UL OL LI BLOCKQUOTE FIGURE FIGCAPTION IMG TABLE TBODY THEAD TFOOT TR TD TH'.split(' '));
 export function sanitizeHTML(html){
   const template=document.createElement('template');template.innerHTML=html;
   for(const node of [...template.content.querySelectorAll('*')]){
@@ -85,6 +86,8 @@ export function sanitizeHTML(html){
       else node.replaceWith(...node.childNodes);
       continue;
     }
+    if(node.tagName==='IMG'&&(!node.closest('figure[data-image]')||!dataToBytes(node.getAttribute('src')))){node.remove();continue}
+    if(node.tagName==='FIGURE'&&!node.hasAttribute('data-image')){node.replaceWith(...node.childNodes);continue}
     const href=node.tagName==='A'?safeHref(node.getAttribute('href')):null;
     const style=node.style;const styles=[];
     if(style.fontWeight==='bold'||Number(style.fontWeight)>=600)styles.push('font-weight:bold');
@@ -93,6 +96,9 @@ export function sanitizeHTML(html){
     if(/line-through/.test(style.textDecoration))styles.push('text-decoration:line-through');
     if(style.backgroundColor&&style.backgroundColor!=='transparent')styles.push('background-color:yellow');
     const attrs={};
+    if(node.tagName==='PRE')attrs['data-language']=languageName(node.getAttribute('data-language')||node.querySelector('code')?.className.replace(/^language-/,''));
+    if(node.tagName==='FIGURE'){attrs['data-image']='';attrs['data-align']=node.getAttribute('data-align')||'center'}
+    if(node.tagName==='IMG')for(const k of ['src','width','height','alt'])if(node.hasAttribute(k))attrs[k]=node.getAttribute(k);
     for(const name of ['start','colspan','rowspan','data-task-list','data-checked'])if(node.hasAttribute(name)){
       const value=node.getAttribute(name);
       if(['colspan','rowspan'].includes(name)){const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=100)attrs[name]=String(n)}

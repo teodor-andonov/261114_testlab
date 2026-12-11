@@ -3,14 +3,19 @@ import {EditorState,Selection} from 'prosemirror-state';
 import {EditorView} from 'prosemirror-view';
 import {schema as basic} from 'prosemirror-schema-basic';
 import {addListNodes,wrapInList,splitListItem,liftListItem,sinkListItem} from 'prosemirror-schema-list';
-import {tableNodes,tableEditing,goToNextCell} from 'prosemirror-tables';
+import {tableNodes,tableEditing,goToNextCell,columnResizing,addRowBefore,addRowAfter,deleteRow,addColumnBefore,addColumnAfter,deleteColumn,mergeCells,splitCell,toggleHeaderRow,deleteTable} from 'prosemirror-tables';
 import {history,undo,redo} from 'prosemirror-history';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,toggleMark,setBlockType,wrapIn,lift,chainCommands} from 'prosemirror-commands';
 import {safeHref} from './links.js';
 import {markdownPlugin} from './markdown.js';
 import {blockPlugin} from './blocks.js';
+import {imageSpec,languageName} from './images.js';
+import {richPlugin,installImageView} from './rich.js';
 let nodes=addListNodes(basic.spec.nodes.remove('image'),'paragraph block*','block');
+nodes=nodes.append({image_block:imageSpec});
+const originalCode=nodes.get('code_block');
+nodes=nodes.update('code_block',{...originalCode,attrs:{language:{default:''}},parseDOM:[{tag:'pre',preserveWhitespace:'full',getAttrs:dom=>({language:languageName(dom.getAttribute('data-language')||dom.querySelector('code')?.className.replace(/^language-/,''))})}],toDOM:node=>['pre',{'data-language':node.attrs.language},['code',0]]});
 nodes=nodes.update('bullet_list',{...nodes.get('bullet_list'),parseDOM:[{tag:'ul:not([data-task-list])'}]});
 nodes=nodes.update('list_item',{...nodes.get('list_item'),attrs:{checked:{default:false}},parseDOM:[{tag:'li',getAttrs:dom=>({checked:dom.getAttribute('data-checked')==='true'})}],toDOM:node=>['li',node.attrs.checked?{'data-checked':'true'}:{},0]});
 nodes=nodes.append({task_list:{content:'list_item+',group:'block',parseDOM:[{tag:'ul[data-task-list]'}],toDOM:()=>['ul',{'data-task-list':''},0]}}).append(tableNodes({tableGroup:'block',cellContent:'block+'}));
@@ -81,21 +86,23 @@ export const formatting={
   quote:chainCommands(wrapIn(schema.nodes.blockquote),lift),
   bullet:listCommand(schema.nodes.bullet_list),number:listCommand(schema.nodes.ordered_list),checklist:listCommand(schema.nodes.task_list),
   divider,codeBlock:setBlockType(schema.nodes.code_block),table:addTable,undo,redo,
+  addRowBefore,addRowAfter,deleteRow,addColumnBefore,addColumnAfter,deleteColumn,mergeCells,splitCell,toggleHeaderRow,deleteTable,
   indent:sinkListItem(schema.nodes.list_item),outdent:chainCommands(liftListItem(schema.nodes.list_item),lift)
 };
 export function stateFor(doc,commands){
   return EditorState.create({schema,doc,plugins:[
-    history(),markdownPlugin(),blockPlugin(),keymap(commands.keys()),keymap({
+    history(),richPlugin(),markdownPlugin(),blockPlugin(),keymap(commands.keys()),keymap({
       'Enter':splitListItem(schema.nodes.list_item,{checked:false}),
       'Tab':chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
       'Shift-Tab':chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))
-    }),keymap(baseKeymap),tableEditing()
+    }),keymap(baseKeymap),columnResizing({cellMinWidth:40}),tableEditing()
   ]});
 }
 export function mountEditor(element,doc,commands,onChange,options={}){
   const view=new EditorView(element,{
     state:stateFor(doc,commands),
     attributes:{class:'editor',role:'textbox','aria-multiline':'true','aria-label':'Document content',spellcheck:'true'},
+    nodeViews:{image_block:installImageView},
     handleTextInput:options.handleTextInput,
     handleKeyDown:options.handleKeyDown,
     handleScrollToSelection:options.handleScrollToSelection,
@@ -103,5 +110,6 @@ export function mountEditor(element,doc,commands,onChange,options={}){
       const next=view.state.apply(tr);view.updateState(next);onChange(tr.docChanged);
     }
   });
+  view.richError=options.onError||(()=>{});
   return view;
 }
