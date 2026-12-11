@@ -35,6 +35,27 @@ try{
  await send('Page.navigate',{url:base});
  await until(()=>evaluate("!!document.querySelector('.ProseMirror')"));
  console.log('Production entry point rendered');
+ const initialState=await evaluate("document.querySelector('#state').textContent");
+ await evaluate("document.querySelector('#settingsButton').click()");
+ await evaluate("(()=>{const f=document.querySelector('[data-field=font]');f.value='Courier New';f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+ await until(()=>evaluate("getComputedStyle(document.querySelector('.ProseMirror')).fontFamily.includes('Courier New')&&getComputedStyle(document.querySelector('#title')).fontFamily.includes('Courier New')"),5000);
+ if(await evaluate("document.querySelector('#state').textContent")!==initialState)throw Error('Appearance changed dirty state');
+ if(await evaluate("document.querySelector('#optionsBody').textContent.includes('Word page layout')"))throw Error('Document layout settings remain');
+ await evaluate("document.querySelector('#optionsClose').click()");
+ await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__appearanceHandle=await root.getFileHandle('appearance-test.docx',{create:true});window.showSaveFilePicker=async()=>window.__appearanceHandle;window.showOpenFilePicker=async()=>[window.__appearanceHandle];return true})()",awaitPromise:true,returnByValue:true});
+ await evaluate("document.querySelector('#save').click()");
+ await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),5000);
+ const savedProfile=await send('Runtime.evaluate',{expression:"(async()=>new TextDecoder().decode(await (await window.__appearanceHandle.getFile()).arrayBuffer()))()",awaitPromise:true,returnByValue:true});
+ if(!savedProfile.result.value.includes('w:ascii="Calibri"')||savedProfile.result.value.includes('w:ascii="Courier New"'))throw Error('Editor font leaked into DOCX');
+ await evaluate("document.querySelector('#open').click()");
+ await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),5000);
+ if(!await evaluate("getComputedStyle(document.querySelector('#title')).fontFamily.includes('Courier New')"))throw Error('Opening DOCX reset appearance');
+ await send('Page.reload');
+ await until(()=>evaluate("!!document.querySelector('.ProseMirror')&&getComputedStyle(document.querySelector('#title')).fontFamily.includes('Courier New')"),5000);
+ await evaluate("document.querySelector('#settingsButton').click()");
+ await evaluate("[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Reset appearance').click()");
+ await evaluate("document.querySelector('#optionsClose').click()");
+ console.log('Global appearance survives open and reload; title font and fixed DOCX profile verified');
  // Long document, keyboard slash menu and selection/scroll stability in production UI.
  const initial=await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
  for(let i=0;i<28;i++){await send('Input.insertText',{text:'A long line for scroll testing '+i});await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13})}
@@ -99,12 +120,12 @@ try{
  // #124: actual preferences, shortcuts, find and responsive shell.
  await evaluate("document.querySelector('#settingsButton').click()");
  await until(()=>evaluate("document.querySelector('#optionsPanel').dataset.panel==='settings'&&!document.querySelector('#optionsPanel').hidden"),5000);
- await evaluate("(()=>{document.querySelector('[data-field=font]').value='Arial';document.querySelector('[data-field=size]').value='14';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Apply document styles').click();return true})()");
+ await evaluate("(()=>{const f=document.querySelector('[data-field=font]'),s=document.querySelector('[data-field=size]');f.value='Arial';s.value='14';s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
  await until(()=>evaluate("getComputedStyle(document.querySelector('.ProseMirror')).fontFamily.includes('Arial')"),5000);
  await evaluate("(()=>{const n=[...document.querySelectorAll('#optionsBody label')].find(l=>l.textContent.includes('Canvas width')).querySelector('input');n.value='920';n.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
  await until(()=>evaluate("document.documentElement.style.getPropertyValue('--canvas-width')==='920px'"),5000);
  await evaluate("document.querySelector('#optionsClose').click()");
- console.log('Production document styles and local canvas preference');
+ console.log('Production editor appearance and local canvas preference');
  await evaluate("document.querySelector('#shortcutsButton').click()");
  await until(()=>evaluate("!!document.querySelector('[data-command=find] .shortcut-key')"),5000);
  await evaluate("document.querySelector('[data-command=find] .shortcut-key').click()");

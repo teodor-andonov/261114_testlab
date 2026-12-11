@@ -65,3 +65,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .editor .section-toggle{top:.03em;height:1.35em}
 .editor .line-selected{background:var(--select);border-radius:3px}
 @media(max-width:520px){.title{font-size:32px;min-height:1.5em}}
+
+/* Editor-only font and title sizing. */
+.paper .title{font-family:var(--doc-font,Calibri,system-ui,sans-serif);font-size:var(--title-size,31.5pt)}

@@ -29,12 +29,20 @@ export function readDocumentStyles(files){
   for(const k of Object.keys(defaultStyles.margins))s.margins[k]=number(mar,k);
   return normalizeStyles(s);
 }
-export function applyDocumentStyles(element,s){
+export const defaultAppearance={font:'Calibri',size:12.5,line:1.5,after:9,headings:[24,19,16,14,13,12.5],titleSize:31.5};
+export function normalizeAppearance(value){
+  const s=value&&typeof value==='object'?value:{},d=defaultAppearance;
+  const {font,size,line,after,headings}=normalizeStyles({...d,...s});
+  return {font,size,line,after,headings,titleSize:num(s.titleSize,d.titleSize,12,72,2)};
+}
+export function applyAppearance(element,value){
+  const s=normalizeAppearance(value);
   const style=element.style;
   style.setProperty('--doc-font',JSON.stringify(s.font)+', system-ui, sans-serif');
   style.setProperty('--doc-size',s.size+'pt');
   style.setProperty('--doc-line',String(s.line));
   style.setProperty('--doc-after',s.after+'pt');
+  style.setProperty('--title-size',s.titleSize+'pt');
   s.headings.forEach((v,i)=>style.setProperty('--doc-h'+(i+1),v+'pt'));
 }
 export function loadPreferences(storage,key,defaults){
