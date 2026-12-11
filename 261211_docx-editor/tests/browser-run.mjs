@@ -168,8 +168,9 @@ try{
  console.log('Production contextual block type dropdown stays anchored and changes only selected item');
 
 
- await evaluate("(()=>{document.activeElement.blur();const h=document.querySelector('.section-toggle').closest('h1,h2,h3,h4,h5,h6');h.scrollIntoView({block:'center',behavior:'instant'});return true})()");
- await delay(100);
+ await delay(300);
+ await evaluate("(()=>{document.activeElement.blur();getSelection()?.removeAllRanges();const h=document.querySelector('.section-toggle').closest('h1,h2,h3,h4,h5,h6');window.scrollTo({top:Math.max(0,window.scrollY+h.getBoundingClientRect().top-180),behavior:'instant'});return true})()");
+ await until(()=>evaluate("(()=>{const r=document.querySelector('.section-toggle').getBoundingClientRect();return r.top>50&&r.bottom<innerHeight})()"),5000);
  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:3,y:5});
  await delay(200);
  const arrow=await evaluate("(()=>{const b=document.querySelector('.section-toggle'),r=b.closest('h1,h2,h3,h4,h5,h6').getBoundingClientRect(),a=b.getBoundingClientRect();return {opacity:getComputedStyle(b).opacity,hasHover:matchMedia('(hover:hover)').matches,x:r.left+Math.min(25,r.width/2),y:r.top+r.height/2,bx:a.left+a.width/2,by:a.top+a.height/2}})()");
