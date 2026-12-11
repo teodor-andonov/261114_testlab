@@ -52,6 +52,19 @@ try{
  const resultUI=await evaluate("({y:window.scrollY,last:document.querySelector('.ProseMirror').lastElementChild.tagName,text:document.querySelector('.ProseMirror').lastElementChild.textContent})");
  if(Math.abs(resultUI.y-y)>40||resultUI.last!=='H2'||resultUI.text.includes('/'))throw Error('Slash selection/scroll regression: '+JSON.stringify({before:y,after:resultUI}));
  console.log('Production slash menu preserves scroll and transforms empty block');
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await delay(50);
+ const beforeCancel=await evaluate("window.scrollY");
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'/',code:'Slash',windowsVirtualKeyCode:191,text:'/'});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'/',code:'Slash',windowsVirtualKeyCode:191});
+ await until(()=>evaluate("!document.querySelector('#menu').hidden"),5000);
+ await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await delay(100);
+ const cancelled=await evaluate("({y:window.scrollY,text:document.querySelector('.ProseMirror').lastElementChild.textContent,focus:document.activeElement.classList.contains('ProseMirror')})");
+ if(Math.abs(cancelled.y-beforeCancel)>40||cancelled.text.includes('/')||!cancelled.focus)throw Error('Slash dismissal regression: '+JSON.stringify(cancelled));
+ console.log('Production slash dismissal restores focus without inserting marker');
 }finally{
  socket?.close();
  chrome.kill();

@@ -97,6 +97,15 @@ try{
  const paste=new ClipboardEvent('paste',{clipboardData:clipboard});
  iv.someProp('handlePaste',f=>f(iv,paste,null));
  check(iv.state.doc.firstChild.type.name==='heading'&&iv.state.doc.child(1).type.name==='task_list','Structured Markdown clipboard paste');
+
+ iv.updateState(stateFor(schema.topNodeType.create(null,schema.nodes.paragraph.create(null,schema.text('before after'))),createCommands()));
+ iv.dispatch(iv.state.tr.setSelection(TextSelection.create(iv.state.doc,8)));
+ const inlineData=new DataTransfer();inlineData.setData('text/plain','**bold** ');
+ iv.someProp('handlePaste',f=>f(iv,new ClipboardEvent('paste',{clipboardData:inlineData}),null));
+ check(iv.state.doc.childCount===1&&iv.state.doc.textContent==='before bold after'&&iv.state.doc.firstChild.child(1).marks.some(m=>m.type.name==='strong'),'Inline Markdown paste stays within paragraph');
+ iv.updateState(stateFor(schema.topNodeType.create(null,schema.nodes.heading.create({level:2},schema.text('Transform me'))),createCommands()));
+ check(formatting.bullet(iv.state,iv.dispatch,iv)&&iv.state.doc.firstChild.type.name==='bullet_list'&&iv.state.doc.textContent==='Transform me','Transform heading into bullet list');
+ check(formatting.checklist(iv.state,iv.dispatch,iv)&&iv.state.doc.firstChild.type.name==='task_list','Transform existing list into checklist');
  iv.destroy();inputMount.remove();
 
  document.body.dataset.testResult='pass';

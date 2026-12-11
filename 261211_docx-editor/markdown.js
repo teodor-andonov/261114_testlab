@@ -93,7 +93,12 @@ export function sanitizeHTML(html){
     if(/line-through/.test(style.textDecoration))styles.push('text-decoration:line-through');
     if(style.backgroundColor&&style.backgroundColor!=='transparent')styles.push('background-color:yellow');
     const attrs={};
-    for(const name of ['start','colspan','rowspan','data-task-list','data-checked'])if(node.hasAttribute(name))attrs[name]=node.getAttribute(name);
+    for(const name of ['start','colspan','rowspan','data-task-list','data-checked'])if(node.hasAttribute(name)){
+      const value=node.getAttribute(name);
+      if(['colspan','rowspan'].includes(name)){const n=Number(value);if(Number.isInteger(n)&&n>=1&&n<=100)attrs[name]=String(n)}
+      else if(name==='start'){const n=Number(value);if(Number.isSafeInteger(n)&&n>=1)attrs[name]=String(n)}
+      else attrs[name]=value;
+    }
     for(const at of [...node.attributes])node.removeAttribute(at.name);
     if(href)node.setAttribute('href',href);
     if(styles.length)node.setAttribute('style',styles.join(';'));
@@ -161,7 +166,9 @@ export function markdownPlugin(){
       const box=document.createElement('div');box.append(markdownFragment(text));
       const parsed=PMParser.fromSchema(view.state.schema).parse(box);
       if(!parsed.childCount)return false;
-      view.dispatch(closeHistory(view.state.tr).replaceSelection(new Slice(parsed.content,0,0)).scrollIntoView());
+      const inline=parsed.childCount===1&&parsed.firstChild.type===view.state.schema.nodes.paragraph&&!/[\r\n]/.test(text)&&view.state.selection.$from.parent.isTextblock;
+      const content=inline?parsed.firstChild.content:parsed.content;
+      view.dispatch(closeHistory(view.state.tr).replaceSelection(new Slice(content,0,0)).scrollIntoView());
       return true;
     }
   }});

@@ -179,9 +179,11 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
     return topBlocks(view.state.doc).findIndex(r=>{const n=view.nodeDOM(r.from);return n===el||el.contains(n)||n?.contains?.(el)});
   }
   function show(i){
-    const row=topBlocks(view.state.doc)[i],el=row&&view.nodeDOM(row.from);if(!el?.getBoundingClientRect)return;
+    const row=topBlocks(view.state.doc)[i],el=row&&view.nodeDOM(row.from);if(!el?.getBoundingClientRect){panel.hidden=true;return}
     const rect=el.getBoundingClientRect();if(rect.height===0||rect.bottom<50||rect.top>innerHeight-30){panel.hidden=true;return}
-    index=i;panel.hidden=false;panel.style.left=Math.max(2,rect.left-panel.offsetWidth-7)+'px';panel.style.top=Math.max(55,rect.top+Math.min(8,rect.height/4))+'px';
+    index=i;panel.hidden=false;const gap=row.node.type.name==='heading'?25:7;
+    const left=rect.left-panel.offsetWidth-gap;
+    panel.style.left=Math.max(2,left<2&&row.node.type.name==='heading'?rect.right-panel.offsetWidth:left)+'px';panel.style.top=Math.max(55,rect.top+(left<2&&row.node.type.name==='heading'?-panel.offsetHeight:Math.min(8,rect.height/4)))+'px';
   }
   function current(){const s=selectedBlocks(view.state);if(s.length)show(s[0].index)}
   view.dom.addEventListener('pointerover',e=>{const i=locate(e.target);if(i>=0&&!drag)show(i)});
@@ -190,6 +192,7 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
   window.addEventListener('scroll',()=>{if(!panel.hidden&&!drag)show(index)},{passive:true});
   window.addEventListener('resize',()=>{if(!panel.hidden)show(index)});
   document.addEventListener('pointerdown',e=>{if(!panel.contains(e.target)&&!view.dom.contains(e.target))panel.hidden=true});
+  document.addEventListener('pointermove',e=>{if(!drag&&!panel.hidden&&!panel.contains(e.target)&&!view.dom.contains(e.target)&&!view.hasFocus())panel.hidden=true});
   panel.addEventListener('mousedown',e=>{if(e.target===plus)e.preventDefault()});
   plus.onclick=()=>{insertBlockAfter(view,index);onInsert(plus.getBoundingClientRect());};
   grip.onclick=e=>{selectBlock(view,index,e.shiftKey);view.focus();if(!e.shiftKey)onMenu(grip.getBoundingClientRect())};
