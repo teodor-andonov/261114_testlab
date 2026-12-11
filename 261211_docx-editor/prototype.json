@@ -1,0 +1,13 @@
+{
+  "title": "DOCX Editor",
+  "description": "Minimal, Notion-inspired local document editor with Word import and export.",
+  "category": "Web app",
+  "status": "Active",
+  "tags": [
+    "Documents",
+    "Local-first",
+    "Editor"
+  ],
+  "icon": "notebook-pen",
+  "version": "0.1.0"
+}
