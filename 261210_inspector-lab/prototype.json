@@ -1,12 +1,12 @@
 {
-  "title": "Archbook Inspector Lab",
-  "description": "Compare Celerex and a lightweight native JSON inspector against linked Archbook sample records.",
-  "version": "0.1.0",
+  "title": "JSON Visual Editor",
+  "description": "Schema-free native JSON editor with raw code mode, local files and linked Archbook examples.",
+  "version": "0.2.0",
   "icon": "panels-top-left",
   "tags": [
     "Test",
-    "Archbook",
-    "JSON"
+    "JSON",
+    "Archbook"
   ],
   "shellPages": [
     "index.html"
