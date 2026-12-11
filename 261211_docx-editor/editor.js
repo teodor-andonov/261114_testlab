@@ -30,7 +30,7 @@ const marks=basic.spec.marks.update('link',{attrs:{href:{}},inclusive:false,pars
 export const schema=new Schema({nodes,marks});
 export function parseContent(fragment){
   const box=document.createElement('div');box.append(fragment.cloneNode(true));
-  return PMParser.fromSchema(schema).parse(box);
+  return PMParser.fromSchema(schema).parse(box,{preserveWhitespace:true});
 }
 export function serializeContent(doc){
   const box=document.createElement('div');

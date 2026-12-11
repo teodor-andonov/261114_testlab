@@ -204,5 +204,37 @@ try{
  formatting.undo(sv.state,sv.dispatch,sv);check(sv.state.doc.eq(searchDoc),'Undo replace all restores content and formatting');
  sv.destroy();findMount.remove();
 
+
+ // Integrated release fixture: all supported feature families in one file.
+ const combinedDoc=schema.topNodeType.create(null,[...richDoc.content.content,...fd.content.content,schema.nodes.paragraph.create(null,schema.text('Two  spaces, Unicode café 日本語.'))]);
+ const combinedParts=makeParts(serializeContent(combinedDoc),custom);
+ const combinedBlob=exportPackage(combinedParts);
+ const combinedHandle=await root.getFileHandle('combined-release.docx',{create:true});
+ const copyHandle=await root.getFileHandle('combined-copy.docx',{create:true});
+ try{
+   await writeFile(combinedHandle,combinedBlob);
+   const sourceBytes=await (await combinedHandle.getFile()).arrayBuffer(),opened=await readPackage(sourceBytes),openedDoc=parseContent(opened.fragment);
+   check(combinedDoc.eq(openedDoc),'Integrated fixture preserves all feature families and whitespace');
+   check(JSON.stringify(opened.styles)===JSON.stringify(custom),'Integrated fixture document styles');
+   const cv=mountEditor(document.createElement('div'),openedDoc,createCommands(),()=>{});
+   cv.dispatch(cv.state.tr.insertText('Edited ',1));const changed=cv.state.doc;
+   const nextParts=makeParts(serializeContent(changed),opened.styles);
+   const expected=await chooseDestination(combinedHandle,combinedHandle,overwriteAssessment(opened,combinedParts),sourceBytes);
+   await writeFile(combinedHandle,exportPackage(nextParts),expected);
+   const saved=await readPackage(await (await combinedHandle.getFile()).arrayBuffer());
+   check(parseContent(saved.fragment).eq(changed)&&JSON.stringify(saved.styles)===JSON.stringify(custom),'Integrated same-file edit, save and reopen');
+   cv.destroy();
+   const unsupported=exportPackage({...combinedParts,'word/comments.xml':'<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'});
+   await writeFile(combinedHandle,unsupported);
+   const unsupportedBytes=await (await combinedHandle.getFile()).arrayBuffer(),foreignPkg=await readPackage(unsupportedBytes);
+   const safety=overwriteAssessment(foreignPkg,makeParts(serializeContent(parseContent(foreignPkg.fragment)),foreignPkg.styles));
+   check(!safety.safe&&safety.extra.includes('word/comments.xml'),'Actual unsupported package is copy-only');
+   let refused=false;try{await chooseDestination(combinedHandle,combinedHandle,safety,unsupportedBytes)}catch{refused=true}
+   check(refused,'Unsupported package cannot overwrite original');
+   await writeFile(copyHandle,combinedBlob,await chooseDestination(copyHandle,combinedHandle,safety,unsupportedBytes));
+   check(new Uint8Array(await (await combinedHandle.getFile()).arrayBuffer()).every((b,i)=>b===new Uint8Array(unsupportedBytes)[i]),'Save As leaves unsupported original bytes unchanged');
+   check(parseContent((await readPackage(await (await copyHandle.getFile()).arrayBuffer())).fragment).eq(combinedDoc),'Saved copy reopens');
+ }finally{await root.removeEntry('combined-release.docx');await root.removeEntry('combined-copy.docx')}
+
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}
