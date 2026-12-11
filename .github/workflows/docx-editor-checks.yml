@@ -32,7 +32,7 @@ jobs:
           set -euo pipefail
           ./node_modules/.bin/esbuild tests/browser-test.js --bundle --format=esm --outfile=build/browser-test.js
           cp tests/browser.html build/browser.html
-          cp ../../prototype-shell.js build/prototype-shell.js
+          cp ../prototype-shell.js build/prototype-shell.js
           printf '%s\n' '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#e0e0e0}html[data-theme=dark] body{background:#202020}</style><body><script src="./prototype-shell.js"></script>' > build/shell-fixture.html
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build >/tmp/docx-http.log 2>&1 &
           server=$!
