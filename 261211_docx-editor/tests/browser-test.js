@@ -9,7 +9,7 @@ import {normalizeStyles,readDocumentStyles,defaultStyles} from '../document-styl
 import {findMatches,findKey,searchDocument,navigateMatch,replaceMatches} from '../find.js';
 import {TextSelection,NodeSelection} from 'prosemirror-state';
 import {markdownFragment,markdownInput,sanitizeHTML,looksLikeMarkdown} from '../markdown.js';
-import {BlockSelection,selectBlock,selectRow,selectedBlocks,moveBlocks,moveLine,duplicateBlocks,deleteBlocks,toggleSection,toggleTask,collapsedAt,topBlocks} from '../blocks.js';
+import {toggleSection,toggleTask,collapsedAt,topBlocks} from '../sections.js';
 import {writeFile,chooseDestination} from '../files.js';
 const out=document.querySelector('output');
 function check(condition,message){if(!condition)throw Error(message);out.textContent+=message+'\n'}
@@ -71,19 +71,13 @@ try{
  const testMount=document.createElement('div');document.body.append(testMount);
  const bv=mountEditor(testMount,richDoc,createCommands(),()=>{});
  const rows=topBlocks(bv.state.doc),head=rows[0].from;
- toggleSection(bv,head);check(collapsedAt(bv.state,head)&&bv.dom.querySelector('.block-collapsed'),'Heading section collapses');
- toggleSection(bv,head);check(!collapsedAt(bv.state,head)&&!bv.dom.querySelector('.block-collapsed'),'Heading section expands');
+ toggleSection(bv,head);check(collapsedAt(bv.state,head)&&bv.dom.querySelector('.section-collapsed'),'Heading section collapses');
+ toggleSection(bv,head);check(!collapsedAt(bv.state,head)&&!bv.dom.querySelector('.section-collapsed'),'Heading section expands');
  let taskPos=null;
  bv.state.doc.descendants((n,pos,parent)=>{if(taskPos===null&&n.type.name==='list_item'&&parent?.type.name==='task_list')taskPos=pos});
  const checked=bv.state.doc.nodeAt(taskPos).attrs.checked;
  toggleTask(bv,taskPos);check(bv.state.doc.nodeAt(taskPos).attrs.checked!==checked,'Checklist toggles via transaction');
  formatting.undo(bv.state,bv.dispatch,bv);check(bv.state.doc.nodeAt(taskPos).attrs.checked===checked,'Checklist undo');
- const beforeMove=bv.state.doc;
- selectBlock(bv,0);selectBlock(bv,1,true);check(bv.state.selection instanceof BlockSelection&&selectedBlocks(bv.state).length===2,'Multiple block selection');
- moveBlocks(bv.state,bv.dispatch,bv.state.doc.childCount);check(bv.state.doc.lastChild.type.name==='heading'&&selectedBlocks(bv.state).length===2,'Move selected blocks');
- formatting.undo(bv.state,bv.dispatch,bv);check(bv.state.doc.eq(beforeMove),'Undo block move');
- selectBlock(bv,0);duplicateBlocks(bv.state,bv.dispatch);check(bv.state.doc.childCount===beforeMove.childCount+1,'Duplicate block');
- deleteBlocks(bv.state,bv.dispatch);check(bv.state.doc.eq(beforeMove),'Delete selected duplicate');
  bv.destroy();testMount.remove();
  const inputMount=document.createElement('div');document.body.append(inputMount);
  const iv=mountEditor(inputMount,schema.topNodeType.createAndFill(),createCommands(),()=>{});
@@ -237,17 +231,11 @@ try{
  }finally{await root.removeEntry('combined-release.docx');await root.removeEntry('combined-copy.docx')}
 
 
- // v0.2.1: individual list items, caret movement and the new native bullet mapping.
+ // Native text selection preserves per-item formatting and Word checklist mapping.
  const listDoc=parseContent(markdownFragment('Before\n- first\n- second\n- third\nAfter'));
  const listMount=document.createElement('div');document.body.append(listMount);
  const lv=mountEditor(listMount,listDoc,createCommands(),()=>{});
  let secondPos=0;lv.state.doc.descendants((n,p)=>{if(n.type.name==='paragraph'&&n.textContent==='second')secondPos=p+3});
- lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
- check(selectedBlocks(lv.state).length===1&&selectedBlocks(lv.state)[0].node.textContent==='second','Individual item is the active block');
- const caretOffset=lv.state.selection.from-selectedBlocks(lv.state)[0].from;
- check(moveLine(lv,-1)&&lv.state.doc.child(1).firstChild.textContent==='second','Alt-up command moves only one list item');
- check(lv.state.selection.from-selectedBlocks(lv.state)[0].from===caretOffset&&lv.state.selection.empty,'Move preserves caret offset');
- formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo individual list item movement');
  lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
  check(formatting.checklist(lv.state,lv.dispatch,lv)&&lv.state.doc.child(1).type.name==='bullet_list'&&lv.state.doc.child(2).type.name==='task_list'&&lv.state.doc.child(3).type.name==='bullet_list','Convert only selected list item, preserving siblings');
  check(currentBlockType(lv.state)==='checklist','Current block type follows item');
@@ -255,10 +243,6 @@ try{
  check(checkParts['word/document.xml'].includes('[ ] ')&&checkParts['word/numbering.xml'].includes('w:numFmt w:val="bullet"')&&!checkParts['word/document.xml'].includes('☐'),'Checklist exports literal Markdown marker with native Word bullet');
  check(lv.state.doc.eq(parseContent(parseDoc(new Map(Object.entries(checkParts))))),'New checklist mapping round-trips');
  formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo item conversion');
- lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
- const row=selectedBlocks(lv.state)[0];selectRow(lv,row);check(lv.state.selection instanceof BlockSelection&&selectedBlocks(lv.state)[0].node.textContent==='second','List item block selection');
- duplicateBlocks(lv.state,lv.dispatch);check(lv.state.doc.child(1).childCount===4,'Duplicate individual list item');
- deleteBlocks(lv.state,lv.dispatch);check(lv.state.doc.eq(listDoc),'Delete individual duplicate');
  lv.destroy();listMount.remove();
 
  document.body.dataset.testResult='pass';

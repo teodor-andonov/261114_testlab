@@ -9,7 +9,7 @@ import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,toggleMark,setBlockType,wrapIn,lift,chainCommands} from 'prosemirror-commands';
 import {safeHref} from './links.js';
 import {markdownPlugin} from './markdown.js';
-import {blockPlugin,selectedBlocks,BlockSelection} from './blocks.js';
+import {sectionsPlugin} from './sections.js';
 import {imageSpec,languageName} from './images.js';
 import {richPlugin,installImageView} from './rich.js';
 import {findPlugin} from './find.js';
@@ -50,12 +50,35 @@ export function currentBlockType(state){
     if(t==='ordered_list')return 'number';
     if(t==='task_list')return 'checklist';
   }
-  const r=selectedBlocks(state)[0]?.node||$from.parent;
+  for(let d=$from.depth;d>0;d--)if($from.node(d).type.name==='blockquote')return 'quote';
+  const r=$from.parent;
   return r.type.name==='heading'?'h'+r.attrs.level:({paragraph:'p',blockquote:'quote',code_block:'codeBlock',horizontal_rule:'divider',table:'table',image_block:'image'})[r.type.name]||'p';
+}
+const listNames=new Set(['bullet_list','ordered_list','task_list']);
+function childrenOf(doc,parentPos=null){
+  const parent=parentPos===null?doc:doc.nodeAt(parentPos),start=parentPos===null?0:parentPos+1;
+  if(!parent)return [];
+  const rows=[];parent.forEach((node,offset,index)=>rows.push({node,from:start+offset,to:start+offset+node.nodeSize,index,parentPos}));
+  return rows;
+}
+function listScope(doc,from,to=from){
+  // The innermost common list owns independently editable list-item blocks.
+  const a=doc.resolve(Math.min(from,doc.content.size)),b=doc.resolve(Math.min(to,doc.content.size));
+  for(let d=a.depth;d>0;d--){
+    if(!listNames.has(a.node(d).type.name))continue;
+    if(to<=a.end(d)&&from>=a.start(d))return a.before(d);
+  }
+  return null;
+}
+function rowsFor(doc,from,to=from){return childrenOf(doc,listScope(doc,from,to))}
+
+function selectedListItems(state){
+  const {from,to}=state.selection;if(listScope(state.doc,from,to)===null)return [];
+  return rowsFor(state.doc,from,to).filter(r=>from===to?r.from<=from&&from<r.to:r.to>from&&r.from<to);
 }
 function convertListItems(id){
   return (state,dispatch)=>{
-    const rows=selectedBlocks(state),first=rows[0],last=rows.at(-1);
+    const rows=selectedListItems(state),first=rows[0],last=rows.at(-1);
     if(!first||first.parentPos===null||first.parentPos===undefined||first.node.type.name!=='list_item')return false;
     const parent=state.doc.nodeAt(first.parentPos),n=schema.nodes;
     const target={bullet:n.bullet_list,number:n.ordered_list,checklist:n.task_list}[id];
@@ -85,15 +108,10 @@ function convertListItems(id){
     if(!dispatch)return true;
     const tr=closeHistory(state.tr).replaceWith(first.parentPos,first.parentPos+parent.nodeSize,Fragment.fromArray(out));
     const pos=first.parentPos+offset;
-    if(state.selection instanceof BlockSelection){
-      const a=pos+(target?1:0),size=target?middle[0].content.size:middle.reduce((v,x)=>v+x.nodeSize,0);
-      tr.setSelection(BlockSelection.create(tr.doc,a,a+size));
-    }else{
       const oldStart=first.from+2,newStart=pos+(target?3:id==='quote'?2:1),delta=Math.max(0,state.selection.from-oldStart);
       const end=newStart+(items[0].firstChild?.content.size||0),caret=Math.min(newStart+delta,end);
       if(rows.length===1&&state.selection instanceof TextSelection){const a=Math.max(newStart,Math.min(end,newStart+state.selection.anchor-oldStart)),b=Math.max(newStart,Math.min(end,newStart+state.selection.head-oldStart));tr.setSelection(TextSelection.create(tr.doc,a,b))}
       else tr.setSelection(Selection.near(tr.doc.resolve(Math.min(caret,tr.doc.content.size)),1));
-    }
     dispatch(tr);return true;
   };
 }
@@ -150,7 +168,7 @@ export const formatting={
 };
 export function stateFor(doc,commands){
   return EditorState.create({schema,doc,plugins:[
-    history(),richPlugin(),markdownPlugin(),blockPlugin(),findPlugin(),keymap({
+    history(),richPlugin(),markdownPlugin(),sectionsPlugin(),findPlugin(),keymap({
       'Enter':splitListItem(schema.nodes.list_item,{checked:false}),
       'Tab':chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
       'Shift-Tab':chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))

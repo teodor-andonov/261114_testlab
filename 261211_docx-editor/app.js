@@ -1,6 +1,6 @@
 
 import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor,currentBlockType} from './editor.js';
-import {BlockSelection,selectedBlocks,selectBlock,selectRow,moveBlocks,moveLine,duplicateBlocks,deleteBlocks,copyBlocks,asTextSelection,revealSection,installBlockControls,toggleSection} from './blocks.js';
+import {revealSection} from './sections.js';
 import {linkRange,changeLink,imageAt,changeImage,insertImages,currentCodeLanguage,setCodeLanguage,tableContext,selectTable} from './rich.js';
 import {createCommands,shortcutFromEvent,formatShortcut} from './commands.js';
 import {defaultStyles,normalizeStyles,readDocumentStyles,applyDocumentStyles,loadPreferences,savePreferences,paperSizes} from './document-styles.js';
@@ -18,7 +18,7 @@ let docStyles=normalizeStyles(),panels;
 function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
 function applyPreferences(){document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
 function styleDocument(next,dirtyChange=true){docStyles=normalizeStyles(next);applyDocumentStyles(mount,docStyles);if(dirtyChange)refresh(true)}
-let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false,blockControls;
+let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false;
 function tell(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,9000)}
 function status(s){$('state').textContent=s}
 function refresh(mark=false){
@@ -35,29 +35,19 @@ function clean(s){dirty=false;status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
 function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
 function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles){
-  hideMenu();panels?.closeAll();blockControls?.hide();styleDocument(styles,false);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
+  hideMenu();panels?.closeAll();styleDocument(styles,false);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
-function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo','p','h1','h2','h3','h4','h5','h6','bullet','number','checklist','quote','codeBlock'].includes(id))asTextSelection(view);else if(view.state.selection instanceof BlockSelection&&selectedBlocks(view.state)[0]?.node.type.name!=='list_item'&&!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
+function apply(id){const fn=formatting[id];if(!fn)return false;const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
 const blockDefs=[['p','Text','¶','Plain paragraph'],['h1','Heading 1','H1','Large heading'],['h2','Heading 2','H2','Section heading'],['h3','Heading 3','H3','Subheading'],['h4','Heading 4','H4','Subheading'],['h5','Heading 5','H5','Subheading'],['h6','Heading 6','H6','Subheading'],['bullet','Bulleted list','•','Unordered list'],['number','Numbered list','1.','Ordered list'],['checklist','Checklist','☐','Task list'],['divider','Divider','—','Horizontal rule'],['codeBlock','Code block','<>','Monospace block'],['quote','Quote','“','Indented quote'],['table','Table','▦','Two columns']];
 const markDefs=[['bold','Bold','B','Mod-b'],['italic','Italic','I','Mod-i'],['underline','Underline','U','Mod-u'],['strikeThrough','Strikethrough','S',null],['highlight','Highlight','▧',null],['inlineCode','Inline code','<>',null],['superscript','Superscript','x²',null],['subscript','Subscript','x₂',null]];
 for(const [id,label,glyph,detail] of blockDefs)registry.add({id,label,glyph,detail,group:'block',run:()=>apply(id)});
 for(const [id,label,glyph,key] of markDefs)registry.add({id,label,glyph,key,group:'mark',run:()=>apply(id)});
-for(const c of [
-  {id:'selectBlock',label:'Select block',glyph:'□',run:()=>{const r=selectedBlocks(view.state)[0];if(r)selectRow(view,r)}},
-  {id:'moveUp',label:'Move block up',glyph:'↑',key:'Alt-ArrowUp',run:()=>moveLine(view,-1)},
-  {id:'moveDown',label:'Move block down',glyph:'↓',key:'Alt-ArrowDown',run:()=>moveLine(view,1)},
-  {id:'duplicateBlock',label:'Duplicate block',glyph:'⧉',run:()=>duplicateBlocks(view.state,view.dispatch)},
-  {id:'copyBlock',label:'Copy block',glyph:'▤',run:()=>copyBlocks(view).then(()=>tell('Block copied')).catch(e=>tell(e.message))},
-  {id:'deleteBlock',label:'Delete block',glyph:'×',run:()=>deleteBlocks(view.state,view.dispatch)},
-  {id:'indent',label:'Indent',glyph:'→',run:()=>apply('indent')},
-  {id:'outdent',label:'Outdent',glyph:'←',run:()=>apply('outdent')},
-  {id:'collapse',label:'Collapse / expand section',glyph:'⌄',run:()=>{const r=selectedBlocks(view.state)[0];if(r)toggleSection(view,r.from)}}
-])registry.add({...c,group:'blockAction'});
+for(const c of [{id:'indent',label:'Indent list',glyph:'→',run:()=>apply('indent')},{id:'outdent',label:'Outdent list',glyph:'←',run:()=>apply('outdent')}])registry.add({...c,group:'action'});
 const imagePicker=document.createElement('input');imagePicker.type='file';imagePicker.accept='image/png,image/jpeg,image/gif';imagePicker.multiple=true;imagePicker.hidden=true;document.body.append(imagePicker);
 imagePicker.onchange=()=>{const files=[...imagePicker.files];imagePicker.value='';if(files.length)insertImages(view,files,tell)};
-function insertImage(){asTextSelection(view);imagePicker.click()}
+function insertImage(){imagePicker.click()}
 const detail=$('detail'),detailFields=$('detailFields');
 function detailDialog(name,fields,onApply,{remove=null}={}){
   const bookmark=view.state.selection.getBookmark(),doc=view.state.doc,y=window.scrollY;
@@ -83,7 +73,7 @@ function detailDialog(name,fields,onApply,{remove=null}={}){
   detail.showModal();inputs.values().next().value?.focus({preventScroll:true});
 }
 function linkDialog(){
-  asTextSelection(view);const range=linkRange(view.state);
+  const range=linkRange(view.state);
   detailDialog('Link',[{id:'url',label:'URL',value:range.href,placeholder:'https://example.com'},...(range.from===range.to?[{id:'label',label:'Text (optional)',value:''}]:[])],v=>changeLink(view,v.url,v.label),{remove:range.href?()=>changeLink(view,''):null});
 }
 function imageDialog(){
@@ -191,7 +181,6 @@ function updateRichBar(){
   richBar.style.left=Math.max(8,Math.min(rect.left,innerWidth-richBar.offsetWidth-8))+'px';richBar.style.top=Math.max(50,Math.min(rect.top-32,innerHeight-richBar.offsetHeight-8))+'px';
 }
 richBar.onmousedown=e=>e.preventDefault();richBar.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.cmd==='tableMenu')showMenu('tableAction',b.getBoundingClientRect());else registry.run(b.dataset.cmd)};
-blockControls=installBlockControls(view,{onMenu:rect=>showMenu('blockAction',rect),onInsert:()=>showMenu('slash',view.coordsAtPos(view.state.selection.from)),onError:tell});
 function hideMenu(){menu.hidden=true;slash=null;menuBookmark=null;menu.classList.remove('type-menu')}
 function showMenu(next,rect=null){
   panels?.closeAll();mode=next;richBar.hidden=true;scrollAtMenu=window.scrollY;menuBookmark=view.state.selection.getBookmark();format.hidden=next!=='formatBlock';menu.hidden=false;menu.classList.toggle('type-menu',next==='formatBlock');search.hidden=next==='formatBlock';search.value='';active=0;renderMenu();$('items').scrollTop=0;
@@ -201,7 +190,7 @@ function showMenu(next,rect=null){
 }
 function renderMenu(){
   const q=search.value.toLowerCase();
-  visible=(mode==='slash'?registry.list('block'):mode==='blockAction'?[...registry.list('blockAction'),...registry.list('block')]:mode==='tableAction'?registry.list('tableAction'):mode==='formatBlock'?registry.list('block').filter(c=>!['divider','image','table'].includes(c.id)):registry.list()).filter(c=>(c.label+' '+(c.detail||'')).toLowerCase().includes(q));
+  visible=(mode==='slash'?registry.list('block'):mode==='tableAction'?registry.list('tableAction'):mode==='formatBlock'?registry.list('block').filter(c=>!['divider','image','table'].includes(c.id)):registry.list()).filter(c=>(c.label+' '+(c.detail||'')).toLowerCase().includes(q));
   active=Math.min(active,Math.max(0,visible.length-1));$('items').replaceChildren();
   visible.forEach((c,i)=>{const b=document.createElement('button');b.className=i===active?'active':'';const icon=document.createElement('span');icon.className='glyph';icon.textContent=c.glyph;const label=document.createElement('span');label.textContent=c.label;if(mode!=='formatBlock')b.append(icon);b.append(label);if(mode==='formatBlock'&&c.id===currentBlockType(view.state)){const tick=document.createElement('span');tick.className='type-tick';tick.textContent='✓';b.append(tick)}if(c.key){const k=document.createElement('small');k.textContent=formatShortcut(c.key);b.append(k)}b.onclick=()=>choose(i);$('items').append(b)});
   if(!visible.length)$('items').textContent='No commands';
@@ -215,7 +204,7 @@ function restoreMenuSelection(){
 }
 function choose(i){
   const c=visible[i];if(!c)return;
-  const preserve=mode==='slash'||mode==='blockAction'||mode==='tableAction'||mode==='formatBlock';
+  const preserve=mode==='slash'||mode==='tableAction'||mode==='formatBlock';
   if(preserve){const restore=restoreMenuSelection();try{registry.run(c.id)}finally{restore()}}
   else{hideMenu();registry.run(c.id)}
 }
@@ -232,7 +221,7 @@ document.addEventListener('pointerup',()=>{if(selectingText){selectingText=false
 document.addEventListener('pointercancel',()=>{selectingText=false});
 function updateFormat(){
   if(!view)return;if(selectingText){format.hidden=true;return}if(!menu.hidden&&mode==='formatBlock')return;
-  if(!menu.hidden||panels?.active()||detail.open||view.state.selection instanceof BlockSelection||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
+  if(!menu.hidden||panels?.active()||detail.open||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
   const {from,to}=view.state.selection;const a=view.coordsAtPos(from),b=view.coordsAtPos(to);
   if(a.bottom<48||b.top>innerHeight){format.hidden=true;return}
   format.hidden=false;

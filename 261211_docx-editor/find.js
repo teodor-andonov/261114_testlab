@@ -1,7 +1,7 @@
 import {Plugin,PluginKey,TextSelection} from 'prosemirror-state';
 import {Decoration,DecorationSet} from 'prosemirror-view';
 import {closeHistory} from 'prosemirror-history';
-import {revealSection} from './blocks.js';
+import {revealSection} from './sections.js';
 export const findKey=new PluginKey('find-replace');
 export function findMatches(doc,query,matchCase=false){
   if(!query)return [];
