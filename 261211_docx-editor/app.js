@@ -1,6 +1,7 @@
 
 import {schema,parseContent,serializeContent,formatting,stateFor,mountEditor,currentBlockType} from './editor.js';
-import {revealSection} from './sections.js';
+import {revealSection,toggleSection} from './sections.js';
+import {BlockSelection,selectedBlocks,selectRow,moveLine,duplicateBlocks,deleteBlocks,copyBlocks,asTextSelection} from './line-commands.js';
 import {linkRange,changeLink,imageAt,changeImage,insertImages,currentCodeLanguage,setCodeLanguage,tableContext,selectTable} from './rich.js';
 import {createCommands,shortcutFromEvent,formatShortcut} from './commands.js';
 import {defaultStyles,normalizeStyles,readDocumentStyles,applyDocumentStyles,loadPreferences,savePreferences,paperSizes} from './document-styles.js';
@@ -39,15 +40,25 @@ function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
-function apply(id){const fn=formatting[id];if(!fn)return false;const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
+function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo','p','h1','h2','h3','h4','h5','h6','bullet','number','checklist','quote','codeBlock'].includes(id))asTextSelection(view);else if(view.state.selection instanceof BlockSelection&&selectedBlocks(view.state)[0]?.node.type.name!=='list_item'&&!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
 const blockDefs=[['p','Text','¶','Plain paragraph'],['h1','Heading 1','H1','Large heading'],['h2','Heading 2','H2','Section heading'],['h3','Heading 3','H3','Subheading'],['h4','Heading 4','H4','Subheading'],['h5','Heading 5','H5','Subheading'],['h6','Heading 6','H6','Subheading'],['bullet','Bulleted list','•','Unordered list'],['number','Numbered list','1.','Ordered list'],['checklist','Checklist','☐','Task list'],['divider','Divider','—','Horizontal rule'],['codeBlock','Code block','<>','Monospace block'],['quote','Quote','“','Indented quote'],['table','Table','▦','Two columns']];
 const markDefs=[['bold','Bold','B','Mod-b'],['italic','Italic','I','Mod-i'],['underline','Underline','U','Mod-u'],['strikeThrough','Strikethrough','S',null],['highlight','Highlight','▧',null],['inlineCode','Inline code','<>',null],['superscript','Superscript','x²',null],['subscript','Subscript','x₂',null]];
 for(const [id,label,glyph,detail] of blockDefs)registry.add({id,label,glyph,detail,group:'block',run:()=>apply(id)});
 for(const [id,label,glyph,key] of markDefs)registry.add({id,label,glyph,key,group:'mark',run:()=>apply(id)});
-for(const c of [{id:'indent',label:'Indent list',glyph:'→',run:()=>apply('indent')},{id:'outdent',label:'Outdent list',glyph:'←',run:()=>apply('outdent')}])registry.add({...c,group:'action'});
+for(const c of [
+  {id:'selectBlock',label:'Select block',glyph:'□',run:()=>{const r=selectedBlocks(view.state)[0];if(r)selectRow(view,r)}},
+  {id:'moveUp',label:'Move line up',glyph:'↑',key:'Alt-ArrowUp',run:()=>moveLine(view,-1)},
+  {id:'moveDown',label:'Move line down',glyph:'↓',key:'Alt-ArrowDown',run:()=>moveLine(view,1)},
+  {id:'duplicateBlock',label:'Duplicate block',glyph:'⧉',run:()=>duplicateBlocks(view.state,view.dispatch)},
+  {id:'copyBlock',label:'Copy block',glyph:'▤',run:()=>copyBlocks(view).then(()=>tell('Block copied')).catch(e=>tell(e.message))},
+  {id:'deleteBlock',label:'Delete block',glyph:'×',run:()=>deleteBlocks(view.state,view.dispatch)},
+  {id:'indent',label:'Indent',glyph:'→',run:()=>apply('indent')},
+  {id:'outdent',label:'Outdent',glyph:'←',run:()=>apply('outdent')},
+  {id:'collapse',label:'Collapse / expand section',glyph:'⌄',run:()=>{const r=selectedBlocks(view.state)[0];if(r)toggleSection(view,r.from)}}
+])registry.add({...c,group:'action'});
 const imagePicker=document.createElement('input');imagePicker.type='file';imagePicker.accept='image/png,image/jpeg,image/gif';imagePicker.multiple=true;imagePicker.hidden=true;document.body.append(imagePicker);
 imagePicker.onchange=()=>{const files=[...imagePicker.files];imagePicker.value='';if(files.length)insertImages(view,files,tell)};
-function insertImage(){imagePicker.click()}
+function insertImage(){asTextSelection(view);imagePicker.click()}
 const detail=$('detail'),detailFields=$('detailFields');
 function detailDialog(name,fields,onApply,{remove=null}={}){
   const bookmark=view.state.selection.getBookmark(),doc=view.state.doc,y=window.scrollY;
@@ -73,7 +84,7 @@ function detailDialog(name,fields,onApply,{remove=null}={}){
   detail.showModal();inputs.values().next().value?.focus({preventScroll:true});
 }
 function linkDialog(){
-  const range=linkRange(view.state);
+  asTextSelection(view);const range=linkRange(view.state);
   detailDialog('Link',[{id:'url',label:'URL',value:range.href,placeholder:'https://example.com'},...(range.from===range.to?[{id:'label',label:'Text (optional)',value:''}]:[])],v=>changeLink(view,v.url,v.label),{remove:range.href?()=>changeLink(view,''):null});
 }
 function imageDialog(){
@@ -221,7 +232,7 @@ document.addEventListener('pointerup',()=>{if(selectingText){selectingText=false
 document.addEventListener('pointercancel',()=>{selectingText=false});
 function updateFormat(){
   if(!view)return;if(selectingText){format.hidden=true;return}if(!menu.hidden&&mode==='formatBlock')return;
-  if(!menu.hidden||panels?.active()||detail.open||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
+  if(!menu.hidden||panels?.active()||detail.open||view.state.selection instanceof BlockSelection||view.state.selection.empty||(!view.hasFocus()&&!format.contains(document.activeElement))){format.hidden=true;return}
   const {from,to}=view.state.selection;const a=view.coordsAtPos(from),b=view.coordsAtPos(to);
   if(a.bottom<48||b.top>innerHeight){format.hidden=true;return}
   format.hidden=false;

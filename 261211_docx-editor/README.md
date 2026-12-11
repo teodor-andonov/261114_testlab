@@ -19,3 +19,6 @@ The release suite covers combined structured content, styles, local file writes/
 
 ## Release 0.2.2
 Removed custom block selection, handles, gutter, reordering and block action commands. Ordinary text selection and contextual formatting, including individual list-item conversion, remain. Heading chevrons are revealed on hover or keyboard focus; touch devices retain visible chevrons. The checklist mapping from 0.2.1 remains unchanged.
+
+## Release 0.2.3
+Restored keyboard/command-palette line movement (Alt+Up/Down), selection, duplication, copy, deletion and section toggle, without side handles, drag reordering or a selection gutter. Line movement operates on paragraphs or individual sibling list items, and keeps caret/selection offsets. New documents default to 12.5 pt body text, 1.5 line spacing and 9 pt paragraph spacing; existing supported DOCX styles are read from the file. The title input has extra vertical room for descenders.

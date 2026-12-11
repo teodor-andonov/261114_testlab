@@ -1,4 +1,4 @@
-export const defaultStyles={font:'Calibri',size:11,line:1.15,after:6,headings:[18,15,13,12,11,10],width:11906,height:16838,margins:{top:1440,right:1440,bottom:1440,left:1440}};
+export const defaultStyles={font:'Calibri',size:12.5,line:1.5,after:9,headings:[24,19,16,14,13,12.5],width:11906,height:16838,margins:{top:1440,right:1440,bottom:1440,left:1440}};
 export const paperSizes={A4:[11906,16838],A3:[16838,23811],Letter:[12240,15840],Legal:[12240,20160]};
 const num=(v,d,min,max,step=1)=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?d:Math.round(Math.min(max,Math.max(min,Number(v)))*step)/step;
 export function normalizeStyles(s={}){

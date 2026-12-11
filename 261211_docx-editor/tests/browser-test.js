@@ -9,6 +9,7 @@ import {normalizeStyles,readDocumentStyles,defaultStyles} from '../document-styl
 import {findMatches,findKey,searchDocument,navigateMatch,replaceMatches} from '../find.js';
 import {TextSelection,NodeSelection} from 'prosemirror-state';
 import {markdownFragment,markdownInput,sanitizeHTML,looksLikeMarkdown} from '../markdown.js';
+import {moveLine,selectedBlocks,selectRow,duplicateBlocks,deleteBlocks,BlockSelection} from '../line-commands.js';
 import {toggleSection,toggleTask,collapsedAt,topBlocks} from '../sections.js';
 import {writeFile,chooseDestination} from '../files.js';
 const out=document.querySelector('output');
@@ -237,12 +238,22 @@ try{
  const lv=mountEditor(listMount,listDoc,createCommands(),()=>{});
  let secondPos=0;lv.state.doc.descendants((n,p)=>{if(n.type.name==='paragraph'&&n.textContent==='second')secondPos=p+3});
  lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
+ const caret=lv.state.selection.from-selectedBlocks(lv.state)[0].from;
+ check(moveLine(lv,-1)&&lv.state.doc.child(1).firstChild.textContent==='second','Move line up keeps individual list item');
+ check(lv.state.selection.from-selectedBlocks(lv.state)[0].from===caret&&lv.state.selection.empty,'Move line keeps caret');
+ check(moveLine(lv,1)&&lv.state.doc.eq(listDoc),'Move line down restores order');
+ formatting.undo(lv.state,lv.dispatch,lv);formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo restores original list');
+ lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
  check(formatting.checklist(lv.state,lv.dispatch,lv)&&lv.state.doc.child(1).type.name==='bullet_list'&&lv.state.doc.child(2).type.name==='task_list'&&lv.state.doc.child(3).type.name==='bullet_list','Convert only selected list item, preserving siblings');
  check(currentBlockType(lv.state)==='checklist','Current block type follows item');
  const checkParts=makeParts(serializeContent(lv.state.doc));
  check(checkParts['word/document.xml'].includes('[ ] ')&&checkParts['word/numbering.xml'].includes('w:numFmt w:val="bullet"')&&!checkParts['word/document.xml'].includes('☐'),'Checklist exports literal Markdown marker with native Word bullet');
  check(lv.state.doc.eq(parseContent(parseDoc(new Map(Object.entries(checkParts))))),'New checklist mapping round-trips');
  formatting.undo(lv.state,lv.dispatch,lv);check(lv.state.doc.eq(listDoc),'Undo item conversion');
+ lv.dispatch(lv.state.tr.setSelection(TextSelection.create(lv.state.doc,secondPos)));
+ selectRow(lv,selectedBlocks(lv.state)[0]);check(lv.state.selection instanceof BlockSelection,'Palette block selection available');
+ duplicateBlocks(lv.state,lv.dispatch);check(lv.state.doc.child(1).childCount===4,'Duplicate line');
+ deleteBlocks(lv.state,lv.dispatch);check(lv.state.doc.eq(listDoc),'Delete selected duplicate');
  lv.destroy();listMount.remove();
 
  document.body.dataset.testResult='pass';
