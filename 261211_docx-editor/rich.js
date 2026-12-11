@@ -52,10 +52,7 @@ export async function insertImages(view,files,onError=()=>{},position=null){
     const tr=closeHistory(view.state.tr);
     if(position!==null)tr.setSelection(Selection.near(tr.doc.resolve(Math.min(position,tr.doc.content.size)),1));
     else tr.setSelection(bookmark.resolve(tr.doc));
-    for(const a of attrs){
-      const node=state.schema.nodes.image_block.create(a);
-      tr.replaceSelectionWith(node);
-    }
+    tr.replaceSelection(new Slice(Fragment.fromArray(attrs.map(a=>state.schema.nodes.image_block.create(a))),0,0));
     view.dispatch(tr.scrollIntoView());view.focus();return true;
   }catch(e){onError(e.message||String(e));return false}
 }

@@ -23,7 +23,7 @@ export function tableToWord(table,{blocks,attr,esc}){
   if(active.some(x=>x.left>0))throw Error('Invalid table rowspan');
   const twips=px=>Math.round(px*15);
   const headerCell=cell=>cell.tagName==='TH';
-  let xml='<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="B0B0B0"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from(grid,x=>'<w:gridCol w:w="'+(x?twips(x):1440)+'"/>').join('')+'</w:tblGrid>';
+  let xml='<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'+['top','left','bottom','right','insideH','insideV'].map(k=>'<w:'+k+' w:val="single" w:sz="4" w:color="B0B0B0"/>').join('')+'</w:tblBorders></w:tblPr><w:tblGrid>'+Array.from(grid,x=>'<w:gridCol w:w="'+(x?twips(x):0)+'"/>').join('')+'</w:tblGrid>';
   for(const line of layout){
     const fullHeader=line.length&&line.every(x=>headerCell(x.cell));
     xml+='<w:tr>'+(fullHeader?'<w:trPr><w:tblHeader/></w:trPr>':'');
@@ -53,7 +53,7 @@ export function wordToTable(node,{child,attr,fill}){
       const td=document.createElement(header&&!['0','false','off'].includes(attr(header))||shade==='E9E9E9'?'th':'td');
       if(span>1)td.colSpan=span;
       if(attr(child(pr,'tcW'),'type')==='dxa'&&grid.length>=col+span){
-        const widths=grid.slice(col,col+span);if(widths.every(x=>x>0))td.setAttribute('data-colwidth',widths.join(','));
+        const widths=grid.slice(col,col+span);if(widths.some(x=>x>0))td.setAttribute('data-colwidth',widths.join(','));
       }
       fill(cell,td);if(!td.childNodes.length)td.append(document.createElement('p'));
       tr.append(td);
