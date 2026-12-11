@@ -11,10 +11,11 @@ import {pickOpen,pickSave,docxName,writeFile,chooseDestination} from './files.js
 import 'prosemirror-tables/style/tables.css';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
-const prefs=loadPreferences(localStorage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{}});
-const registry=createCommands(prefs.shortcuts);
+const storage=(()=>{try{return localStorage}catch{return null}})();
+const prefs=loadPreferences(storage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{}});
+const registry=createCommands(prefs.shortcuts&&typeof prefs.shortcuts==='object'?prefs.shortcuts:{});
 let docStyles=normalizeStyles(),panels;
-function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(localStorage,PREF_KEY,prefs)}
+function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
 function applyPreferences(){document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
 function styleDocument(next,dirtyChange=true){docStyles=normalizeStyles(next);applyDocumentStyles(mount,docStyles);if(dirtyChange)refresh(true)}
 let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false,blockControls;
@@ -247,7 +248,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();e.stopPropagation();registry.run(id);
 },true);
 title.oninput=()=>refresh(true);
-$('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=toggleOutline;$('settingsButton').onclick=()=>registry.run('settings');$('shortcutsButton').onclick=()=>registry.run('shortcuts');
+$('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=toggleOutline;$('findButton').onclick=()=>registry.run('find');$('settingsButton').onclick=()=>registry.run('settings');$('shortcutsButton').onclick=()=>registry.run('shortcuts');
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)openFile(f)};
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(f.type.startsWith('image/')){if(!view.dom.contains(e.target))insertImages(view,[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/')),tell);return}if(!/\.docx$/i.test(f.name)){tell('Choose a .docx file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
