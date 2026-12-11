@@ -12,6 +12,7 @@ import {markdownPlugin} from './markdown.js';
 import {blockPlugin} from './blocks.js';
 import {imageSpec,languageName} from './images.js';
 import {richPlugin,installImageView} from './rich.js';
+import {findPlugin} from './find.js';
 let nodes=addListNodes(basic.spec.nodes.remove('image'),'paragraph block*','block');
 nodes=nodes.append({image_block:imageSpec});
 const originalCode=nodes.get('code_block');
@@ -91,7 +92,7 @@ export const formatting={
 };
 export function stateFor(doc,commands){
   return EditorState.create({schema,doc,plugins:[
-    history(),richPlugin(),markdownPlugin(),blockPlugin(),keymap(commands.keys()),keymap({
+    history(),richPlugin(),markdownPlugin(),blockPlugin(),findPlugin(),keymap({
       'Enter':splitListItem(schema.nodes.list_item,{checked:false}),
       'Tab':chainCommands(goToNextCell(1),sinkListItem(schema.nodes.list_item)),
       'Shift-Tab':chainCommands(goToNextCell(-1),liftListItem(schema.nodes.list_item))
