@@ -8,7 +8,7 @@ import {tableNodes,tableEditing,goToNextCell} from 'prosemirror-tables';
 import {history,undo,redo} from 'prosemirror-history';
 import {keymap} from 'prosemirror-keymap';
 import {baseKeymap,toggleMark,setBlockType,wrapIn,lift,chainCommands} from 'prosemirror-commands';
-const nodes=addListNodes(basic.spec.nodes.remove('image').remove('code_block'),'paragraph block*','block').append(tableNodes({tableGroup:'block',cellContent:'block+'}));
+const nodes=addListNodes(basic.spec.nodes.remove('image').remove('code_block').remove('horizontal_rule'),'paragraph block*','block').append(tableNodes({tableGroup:'block',cellContent:'block+'}));
 const marks=basic.spec.marks.remove('link').remove('code').append({
   underline:{parseDOM:[{tag:'u'},{style:'text-decoration=underline'}],toDOM:()=>['u',0]},
   strike:{parseDOM:[{tag:'s'},{tag:'strike'},{tag:'del'},{style:'text-decoration=line-through'}],toDOM:()=>['s',0]}

@@ -24,8 +24,8 @@ function refresh(mark=false){
 function clean(s){dirty=false;status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
 function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
-function reset(doc,name,newHandle=null,bytes=null,check={safe:true}){
-  hideMenu();view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=newHandle?.name||'';
+function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName=''){
+  hideMenu();view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
@@ -36,9 +36,11 @@ for(const [id,label,glyph,detail] of blockDefs)registry.add({id,label,glyph,deta
 for(const [id,label,glyph,key] of markDefs)registry.add({id,label,glyph,key,group:'mark',run:()=>apply(id)});
 const openFile=guard(async(file,newHandle=null)=>{
   if(!file||!canReplace())return;
+  const before=view.state.doc, beforeTitle=title.value;
   const bytes=await file.arrayBuffer(),pkg=await readPackage(bytes),doc=parseContent(pkg.fragment);
+  if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
   const check=overwriteAssessment(pkg,makeParts(serializeContent(doc)));
-  reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check);
+  reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name);
   if(!newHandle&&check.safe)clean('Opened copy');
   if(!check.safe)tell('This Word file includes XML or package parts outside the verified subset. Editing is available, but save a separate copy.');
 });
@@ -60,8 +62,11 @@ function checkedParts(){
   return parts;
 }
 const saveDoc=guard(async(as=false)=>{
-  const name=docxName(title.value);
   const copyOnly=!assessment.safe;
+  const detached=!!baseline&&!handle;
+  const name=docxName(title.value+(copyOnly||detached?' copy':''));
+  const revision=view.state.doc,revisionTitle=title.value;
+  const parts=checkedParts(),blob=exportPackage(parts);
   let target=handle;
   if(as||!target||copyOnly){
     if(copyOnly&&!confirm('This document contains unsupported Word features. Save an editable copy instead? The original will remain unchanged.'))return;
@@ -69,14 +74,12 @@ const saveDoc=guard(async(as=false)=>{
     if(!target){
       if(globalThis.showSaveFilePicker)return;
       if(!confirm('Download a separate DOCX copy? Do not replace the original file.'))return;
-      download(exportPackage(checkedParts()),name);return;
+      download(blob,name);return;
     }
   }
   // Dropped/input files have no native handle, so avoid silently writing the
   // original name when the original cannot be identified using isSameEntry.
-  if(!handle&&baseline&&!assessment.safe&&target.name.toLowerCase()===docxName(title.value).toLowerCase())throw Error('Choose a different filename for the copy.');
-  const revision=view.state.doc,revisionTitle=title.value;
-  const parts=checkedParts(),blob=exportPackage(parts);
+  if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
   const expected=await chooseDestination(target,handle,assessment,baseline);
   await writeFile(target,blob,expected);
   handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;
@@ -144,6 +147,6 @@ title.oninput=()=>refresh(true);
 $('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=()=>$('outline').classList.toggle('show');
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)openFile(f)};
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(/\.docx$/i.test(f.name))openFile(f);else tell('Choose a .docx file.')}});
+document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(!/\.docx$/i.test(f.name)){tell('Choose a .docx file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 refresh();
