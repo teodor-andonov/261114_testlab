@@ -90,8 +90,9 @@ function convertListItems(id){
       tr.setSelection(BlockSelection.create(tr.doc,a,a+size));
     }else{
       const oldStart=first.from+2,newStart=pos+(target?3:id==='quote'?2:1),delta=Math.max(0,state.selection.from-oldStart);
-      const caret=Math.min(newStart+delta,newStart+(items[0].firstChild?.content.size||0));
-      tr.setSelection(Selection.near(tr.doc.resolve(Math.min(caret,tr.doc.content.size)),1));
+      const end=newStart+(items[0].firstChild?.content.size||0),caret=Math.min(newStart+delta,end);
+      if(rows.length===1&&state.selection instanceof TextSelection){const a=Math.max(newStart,Math.min(end,newStart+state.selection.anchor-oldStart)),b=Math.max(newStart,Math.min(end,newStart+state.selection.head-oldStart));tr.setSelection(TextSelection.create(tr.doc,a,b))}
+      else tr.setSelection(Selection.near(tr.doc.resolve(Math.min(caret,tr.doc.content.size)),1));
     }
     dispatch(tr);return true;
   };

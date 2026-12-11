@@ -43,3 +43,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* The document gutter stays separate from the heading toggle and grip. */
 @media(max-width:520px){.paper{padding-left:38px}.editor .section-toggle{left:-17px}.block-tools{z-index:9}}
+
+@media(max-width:900px){.paper{padding-left:58px}}@media(max-width:520px){.paper{padding-left:54px;padding-right:8px}}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{box-shadow:none;color:var(--ink);background:var(--select)}

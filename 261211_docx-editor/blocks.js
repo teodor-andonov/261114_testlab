@@ -264,7 +264,7 @@ export function installBlockControls(view,{onMenu,onInsert,onError}){
   // Drag through the left gutter selects complete blocks; normal text drags remain native.
   const gutter=document.createElement('div');gutter.className='block-gutter';document.body.append(gutter);
   function positionGutter(){
-    const r=view.dom.getBoundingClientRect();Object.assign(gutter.style,{left:Math.max(0,r.left-70)+'px',top:Math.max(48,r.top)+'px',width:Math.max(0,Math.min(25,r.left-45))+'px',height:Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(48,r.top))+'px'});
+    const r=view.dom.getBoundingClientRect();Object.assign(gutter.style,{left:Math.max(0,r.left-70)+'px',top:Math.max(48,r.top)+'px',width:Math.max(0,Math.min(25,Math.max(12,r.left-45),r.left))+'px',height:Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(48,r.top))+'px'});
   }
   positionGutter();window.addEventListener('resize',positionGutter);window.addEventListener('scroll',positionGutter,{passive:true});new ResizeObserver(positionGutter).observe(view.dom);
   gutter.addEventListener('pointermove',e=>{if(!range&&!drag){hover=true;show(nearest(e.clientY))}});
