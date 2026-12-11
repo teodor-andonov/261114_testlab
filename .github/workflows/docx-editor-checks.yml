@@ -39,8 +39,4 @@ jobs:
             sleep 1
           done
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          timeout 60s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --virtual-time-budget=15000 --dump-dom http://127.0.0.1:8080/browser.html > /tmp/docx-browser.html
-          cat /tmp/docx-browser.html
-          grep -q 'data-test-result="pass"' /tmp/docx-browser.html
-          timeout 60s "$browser" --headless=new --no-sandbox --disable-dev-shm-usage --virtual-time-budget=15000 --dump-dom http://127.0.0.1:8080/ > /tmp/docx-app.html
-          grep -q 'class="ProseMirror' /tmp/docx-app.html
+          timeout 90s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/
