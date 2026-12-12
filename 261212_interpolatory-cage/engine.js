@@ -599,8 +599,9 @@ const Cage = (function cageEngine(RS){
   });
  }
  function build(m,res=12,samples=12){
-  const v=m.v,E=topology(m),errors=[],warnings=[],normals=[],edges=[],patches=[],flat=m.flat||{},creaseTangents=new Map(),endpointTangents=new Map();
+  const v=m.v,E=topology(m),errors=[],warnings=[],normals=[],edges=[],patches=[],flat=m.flat||{},creaseTangents=new Map(),boundaryTangents=new Map(),endpointTangents=new Map();
   for(let i=0;i<v.length;i++){const incident=E.filter(e=>e.sharp&&(e.a===i||e.b===i));if(flat[i])continue;if(incident.length===2){const [a,b]=incident.map(e=>v[e.a===i?e.b:e.a]);try{creaseTangents.set(i,polyTangents([a,v[i],b])[1]);}catch(e){warnings.push("Vertex "+(i+1)+": "+e.message);}}else if(incident.length>2)warnings.push("Vertex "+(i+1)+": crease junction has no unique tangent; use G0 vertex.");}
+  if(m.faces.length)for(let i=0;i<v.length;i++){if(flat[i])continue;const incident=E.filter(e=>e.faces.length===1&&(e.a===i||e.b===i));if(incident.length===2){const [a,b]=incident.map(e=>v[e.a===i?e.b:e.a]);try{boundaryTangents.set(i,polyTangents([a,v[i],b])[1]);}catch(e){warnings.push("Boundary vertex "+(i+1)+": "+e.message);}}}
   const fn=m.faces.map((f,i)=>{try{return faceNormal(v,f)}catch(e){errors.push("Face "+(i+1)+": "+e.message);return null}});
   const corners=new Map(),cornerKey=(i,f)=>i+":"+f;
   for(let i=0;i<v.length;i++){
@@ -609,7 +610,7 @@ const Cage = (function cageEngine(RS){
     const group=[remaining.values().next().value];remaining.delete(group[0]);
     for(let j=0;j<group.length;j++)for(const e of E)if(!e.sharp&&(e.a===i||e.b===i)&&e.faces.includes(group[j]))for(const f of e.faces)if(remaining.delete(f))group.push(f);
     let n=[0,0,0];for(const j of group){const f=m.faces[j],k=f.indexOf(i),u=unit(sub(v[f[(k+f.length-1)%f.length]],v[i])),w=unit(sub(v[f[(k+1)%f.length]],v[i]));n=add(n,mul(fn[j],Math.acos(clamp(dot(u,w)))));}
-    if(len(n)<eps){errors.push("Vertex "+(i+1)+": undefined normal");continue;}n=unit(n);const ct=creaseTangents.get(i);if(ct&&len(project(n,ct))>eps)n=unit(project(n,ct));for(const j of group)corners.set(cornerKey(i,j),n);normals.push({i,n});
+    if(len(n)<eps){errors.push("Vertex "+(i+1)+": undefined normal");continue;}n=unit(n);const ct=creaseTangents.get(i),bt=boundaryTangents.get(i);if(ct&&bt&&len(cross(ct,bt))>eps){const q=unit(cross(ct,bt));n=dot(q,n)<0?mul(q,-1):q;}else{const t=ct||bt;if(t&&len(project(n,t))>eps)n=unit(project(n,t));}for(const j of group)corners.set(cornerKey(i,j),n);normals.push({i,n});
    }
   }
   let tangents=null;
@@ -619,7 +620,7 @@ const Cage = (function cageEngine(RS){
   for(const e of E)try{
    if(e.faces.length>2)throw Error("Non-manifold edge");
    const A=v[e.a],B=v[e.b],D=checked(sub(B,A),"Zero-length edge"),get=(i,f)=>corners.get(cornerKey(i,f));
-   function tangent(i){if(flat[i])return D;if(tangents)return tangents[i];const ct=e.sharp&&creaseTangents.get(i);if(ct)return dot(ct,D)<0?mul(ct,-1):ct;
+   function tangent(i){if(flat[i])return D;if(tangents)return tangents[i];const ct=(e.faces.length===1&&boundaryTangents.get(i))||(e.sharp&&creaseTangents.get(i));if(ct)return dot(ct,D)<0?mul(ct,-1):ct;
     const ns=e.faces.map(f=>get(i,f));if(ns.some(n=>!n))throw Error("Missing vertex normal");
     if(e.sharp&&ns.length===2){let x=cross(ns[0],ns[1]);if(len(x)>eps){x=unit(x);return dot(x,D)<0?mul(x,-1):x;}}
     return checked(project(D,ns[0]),"Chord perpendicular to tangent plane");
@@ -629,8 +630,9 @@ const Cage = (function cageEngine(RS){
    for(const f of e.faces){const a=get(e.a,f),b=get(e.b,f);ribbons[f]=p.map((_,i)=>{const t=i/samples;return checked(project(mix(a,b,t),c.tan(t)),"Undefined edge normal");});}
    edges.push({...e,p,ribbons,radii:c.radii.map(x=>Number.isFinite(x)?x:null),joinError:c.tangentError});
   }catch(err){errors.push("Edge "+e.key+": "+err.message);edges.push({...e,p:[v[e.a],v[e.b]],error:err.message});}
-  let boundaryError=0,seamError=0,normalError=0,valid=0,referenceError=null,creaseError=null;
+  let boundaryError=0,seamError=0,normalError=0,valid=0,referenceError=null,creaseError=null,boundaryTangentError=null;
   for(const [i] of creaseTangents){const inc=E.filter(e=>e.sharp&&(e.a===i||e.b===i));if(inc.every(e=>endpointTangents.has(e.key))){const a=inc.map(e=>{const t=endpointTangents.get(e.key);return e.a===i?t[0]:mul(t[1],-1)});creaseError=Math.max(creaseError??0,Math.acos(clamp(-dot(a[0],a[1])))*180/Math.PI);}}
+  for(const [i] of boundaryTangents){const inc=E.filter(e=>e.faces.length===1&&(e.a===i||e.b===i));if(inc.every(e=>endpointTangents.has(e.key))){const a=inc.map(e=>{const t=endpointTangents.get(e.key);return e.a===i?t[0]:mul(t[1],-1)});boundaryTangentError=Math.max(boundaryTangentError??0,Math.acos(clamp(-dot(a[0],a[1])))*180/Math.PI);}}
   // Reconcile each face corner using the two actual boundary tangents. At a G0 vertex the corner normal is determined by the incident chords, not a smooth fan average.
   const edgeMap=new Map(edges.map(e=>[e.key,e]));
   for(let j=0;j<m.faces.length;j++){const f=m.faces[j];for(let k=0;k<f.length;k++){const i=f[k],prev=f[(k+f.length-1)%f.length],next=f[(k+1)%f.length],a=edgeMap.get(key(prev,i)),b=edgeMap.get(key(i,next));if(a.error||b.error)continue;const ta=endpointTangents.get(a.key),tb=endpointTangents.get(b.key),u=a.a===i?ta[0]:mul(ta[1],-1),w=b.a===i?tb[0]:mul(tb[1],-1),raw=cross(w,u);if(len(raw)<eps)continue;let n=unit(raw);if(dot(n,fn[j])<0)n=mul(n,-1);const ai=a.a===i?0:a.p.length-1,bi=b.a===i?0:b.p.length-1;if(RS.angle(a.ribbons[j][ai],n)>.01||RS.angle(b.ribbons[j][bi],n)>.01){if(!flat[i])warnings.push("Face "+(j+1)+", vertex "+(i+1)+": incompatible endpoint tangent planes.");}a.ribbons[j][ai]=n;b.ribbons[j][bi]=n;}}
@@ -651,7 +653,7 @@ const Cage = (function cageEngine(RS){
    for(const p of e.p){let a=built.get(e.faces[0]).atWorld(p).n,b=built.get(e.faces[1]).atWorld(p).n;if(a&&b)seamError=Math.max(seamError,RS.angle(a,b));}
   }
   if(m.reference&&patches.length){const pts=patches.flatMap(p=>p.v);referenceError=Math.max(...pts.map(p=>Math.abs((m.reference==="sphere"?len(p):Math.hypot(p[0],p[1]))-1)))*100;}
-  return {v,faces:m.faces,edges,normals,patches,errors,warnings:[...new Set(warnings)],metrics:{valid,total:m.faces.length,boundaryError,normalError,seamError,referenceError,creaseError}};
+  return {v,faces:m.faces,edges,normals,patches,errors,warnings:[...new Set(warnings)],metrics:{valid,total:m.faces.length,boundaryError,normalError,seamError,referenceError,creaseError,boundaryTangentError}};
  }
  function demo(id){
   let v=[],faces=[],sharp={},flat={},reference=null;
