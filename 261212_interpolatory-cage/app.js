@@ -25,7 +25,7 @@
  function report(ms){
   lastMs=ms;let m=result.metrics;$("status").textContent=model.v.length+" vertices · "+result.edges.length+" edges · "+m.valid+"/"+m.total+" faces · "+ms.toFixed(0)+" ms";
   const format=x=>x===null?"—":x.toFixed(4),rows=[["Valid faces",m.valid+" / "+m.total],["Boundary residual (pre-snap)",format(m.boundaryError)],["Boundary normal max",format(m.normalError)+"°"],["Smooth seam normal max",format(m.seamError)+"°"],["Analytic radial max (samples)",m.referenceError===null?"—":format(m.referenceError)+"%"]];
-  if(m.creaseError!==null)rows.push(["Crease chain tangent max",format(m.creaseError)+"°"]);const r=result.edges[edge];if(r?.radii)rows.push(["Selected edge radii",r.radii.map(x=>x===null?"line":format(x)).join(" / ")]);
+  if(m.boundaryTangentError!=null)rows.push(["Boundary chain tangent max",format(m.boundaryTangentError)+"°"]);if(m.creaseError!==null)rows.push(["Crease chain tangent max",format(m.creaseError)+"°"]);const r=result.edges[edge];if(r?.radii)rows.push(["Selected edge radii",r.radii.map(x=>x===null?"line":format(x)).join(" / ")]);
   $("metrics").replaceChildren(...rows.map(([name,value])=>{const a=document.createElement("div"),s=document.createElement("span"),b=document.createElement("b");a.className="metric";s.textContent=name;b.textContent=value;a.append(s,b);return a}));
   $("errors").textContent=result.errors.join("\n");$("warnings").textContent=(result.warnings||[]).join("\n");$("patches").replaceChildren(...result.patches.map(p=>{let el=document.createElement("div");el.className="patch";el.textContent="Face "+(p.face+1)+" · "+p.kind+(p.kind.includes("fallback")?" (approximate)":"");return el}));
  }
