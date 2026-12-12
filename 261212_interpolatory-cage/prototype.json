@@ -1,7 +1,7 @@
 {
   "title": "Interpolatory Cage",
   "description": "Editable interpolating cages, computed normals, circular biarcs and independent ribbon patches.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "icon": "box",
   "category": "Geometry",
   "tags": [
