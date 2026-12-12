@@ -631,7 +631,7 @@ const Cage = (function cageEngine(RS){
    }
   }
   let tangents=null;
-  if(!m.faces.length){tangents=polyTangents(v);for(let i=0;i<v.length;i++){const inc=incidentAt(i),t=chainTangent(i,inc);if(t&&inc.some(e=>e.straight)){const forward=i===v.length-1?sub(v[i],v[i-1]):sub(v[i+1],v[i]);tangents[i]=dot(t,forward)<0?mul(t,-1):t;}
+  if(!m.faces.length){tangents=polyTangents(v);for(let i=0;i<v.length;i++){const inc=incidentAt(i),t=inc.length===1&&inc[0].straight?unit(chord(inc[0],i)):chainTangent(i,inc);if(t&&inc.some(e=>e.straight)){const forward=i===v.length-1?sub(v[i],v[i-1]):sub(v[i+1],v[i]);tangents[i]=dot(t,forward)<0?mul(t,-1):t;}
    let j=Math.max(0,Math.min(i-1,v.length-3)),n=v.length>2?unit(cross(sub(v[j+1],v[j]),sub(v[j+2],v[j]))):[0,0,0];if(len(n)>eps)normals.push({i,n:unit(cross(tangents[i],n))});
   }}
   for(const e of E)try{
@@ -647,9 +647,10 @@ const Cage = (function cageEngine(RS){
    for(const f of e.faces){const a=get(e.a,f),b=get(e.b,f);ribbons[f]=p.map((_,i)=>{const t=i/samples;return checked(project(mix(a,b,t),c.tan(t)),"Undefined edge normal");});}
    edges.push({...e,p,ribbons,radii:c.radii.map(x=>Number.isFinite(x)?x:null),joinError:c.tangentError});
   }catch(err){errors.push("Edge "+e.key+": "+err.message);edges.push({...e,p:[v[e.a],v[e.b]],error:err.message});}
-  let boundaryError=0,seamError=0,normalError=0,valid=0,referenceError=null,creaseError=null,boundaryTangentError=null;
+  let boundaryError=0,seamError=0,normalError=0,valid=0,referenceError=null,creaseError=null,boundaryTangentError=null,polylineTangentError=null;
   for(const [i] of creaseTangents){const inc=E.filter(e=>e.sharp&&(e.a===i||e.b===i));if(inc.every(e=>endpointTangents.has(e.key))){const a=inc.map(e=>{const t=endpointTangents.get(e.key);return e.a===i?t[0]:mul(t[1],-1)});creaseError=Math.max(creaseError??0,Math.acos(clamp(-dot(a[0],a[1])))*180/Math.PI);}}
   for(const [i] of boundaryTangents){const inc=E.filter(e=>e.faces.length===1&&(e.a===i||e.b===i));if(inc.every(e=>endpointTangents.has(e.key))){const a=inc.map(e=>{const t=endpointTangents.get(e.key);return e.a===i?t[0]:mul(t[1],-1)});boundaryTangentError=Math.max(boundaryTangentError??0,Math.acos(clamp(-dot(a[0],a[1])))*180/Math.PI);}}
+  if(!m.faces.length)for(let i=1;i<v.length-1;i++){const inc=incidentAt(i);if(inc.length===2&&!inc.every(e=>e.straight)&&inc.every(e=>endpointTangents.has(e.key))){const a=inc.map(e=>{const t=endpointTangents.get(e.key);return e.a===i?t[0]:mul(t[1],-1)});polylineTangentError=Math.max(polylineTangentError??0,Math.acos(clamp(-dot(a[0],a[1])))*180/Math.PI);}}
   // Reconcile each face corner using the two actual boundary tangents. Straight-edge constraints may imply a corner; vertices have no continuity flags.
   const edgeMap=new Map(edges.map(e=>[e.key,e]));
   for(let j=0;j<m.faces.length;j++){const f=m.faces[j];for(let k=0;k<f.length;k++){const i=f[k],prev=f[(k+f.length-1)%f.length],next=f[(k+1)%f.length],a=edgeMap.get(key(prev,i)),b=edgeMap.get(key(i,next));if(a.error||b.error)continue;const ta=endpointTangents.get(a.key),tb=endpointTangents.get(b.key),u=a.a===i?ta[0]:mul(ta[1],-1),w=b.a===i?tb[0]:mul(tb[1],-1),raw=cross(w,u);if(len(raw)<eps)continue;let n=unit(raw);if(dot(n,fn[j])<0)n=mul(n,-1);const ai=a.a===i?0:a.p.length-1,bi=b.a===i?0:b.p.length-1;if(RS.angle(a.ribbons[j][ai],n)>.01||RS.angle(b.ribbons[j][bi],n)>.01){warnings.push("Face "+(j+1)+", vertex "+(i+1)+": incompatible endpoint tangent planes.");}a.ribbons[j][ai]=n;b.ribbons[j][bi]=n;}}
@@ -669,8 +670,9 @@ const Cage = (function cageEngine(RS){
   for(const e of edges)if(!e.sharp&&!e.error&&e.faces.length===2&&e.faces.every(f=>built.has(f))){
    for(const p of e.p){let a=built.get(e.faces[0]).atWorld(p).n,b=built.get(e.faces[1]).atWorld(p).n;if(a&&b)seamError=Math.max(seamError,RS.angle(a,b));}
   }
+  if(seamError>1)warnings.push("Smooth seam residual "+seamError.toFixed(2)+"° exceeds 1°; G1 not achieved.");
   if(m.reference&&patches.length){const pts=patches.flatMap(p=>p.v);referenceError=Math.max(...pts.map(p=>Math.abs((m.reference==="sphere"?len(p):Math.hypot(p[0],p[1]))-1)))*100;}
-  return {v,faces:m.faces,edges,normals,patches,errors,warnings:[...new Set(warnings)],metrics:{valid,total:m.faces.length,boundaryError,normalError,seamError,referenceError,creaseError,boundaryTangentError}};
+  return {v,faces:m.faces,edges,normals,patches,errors,warnings:[...new Set(warnings)],metrics:{valid,total:m.faces.length,boundaryError,normalError,seamError,referenceError,creaseError,boundaryTangentError,polylineTangentError}};
  }
  function demo(id){
   let v=[],faces=[],sharp={},straight={},reference=null;
