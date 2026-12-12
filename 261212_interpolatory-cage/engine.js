@@ -640,7 +640,7 @@ const Cage = (function cageEngine(RS){
    function tangent(i){if(e.straight)return D;if(tangents)return tangents[i];const ct=(e.faces.length===1&&boundaryTangents.get(i))||(e.sharp&&creaseTangents.get(i));if(ct)return dot(ct,D)<0?mul(ct,-1):ct;
     const ns=e.faces.map(f=>get(i,f));if(ns.some(n=>!n))throw Error("Missing vertex normal");
     if(e.sharp&&ns.length===2){let x=cross(ns[0],ns[1]);if(len(x)>eps){x=unit(x);return dot(x,D)<0?mul(x,-1):x;}}
-    return checked(project(D,ns[0]),"Chord perpendicular to tangent plane");
+    let t=project(D,ns[0]);if(len(t)<eps){const straight=incidentAt(i).find(q=>q.straight&&len(project(chord(q,i),ns[0]))>eps);if(straight)t=project(mul(chord(straight,i),i===e.a?-1:1),ns[0]);if(len(t)<eps)throw Error("Chord perpendicular to tangent plane");warnings.push("Edge "+e.key+": tangent derived from adjoining straight edge.");}return unit(t);
    }
    const T0=tangent(e.a),T1=tangent(e.b),c=biarc(A,B,T0,T1);endpointTangents.set(e.key,[T0,T1]);const p=Array.from({length:samples+1},(_,i)=>c.at(i/samples));
    p[0]=A.slice();p[samples]=B.slice();const ribbons={};
