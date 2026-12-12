@@ -5,3 +5,5 @@ Source data: vertices, oriented polygon faces and per-edge sharp flags. No norma
 Examples: quarter-circle, spatial polyline, sphere, cylinder, sharp cube, concave planar face and freeform two-patch cage. Edit mode supports axis gumballs, numeric vertex positions, undo and crease toggling. Rendering is a lightweight canvas preview.
 
 v0.2.0: independent G0/G1 vertices, G0/G1 face seams, smooth tangent along degree-two crease chains, direct viewport selection, mixed polyline and crease-loop benchmarks. G0 vertices impose chord tangents; both G0 endpoints imply straightness. Incompatible corner planes are diagnosed, not silently certified as G1. Studio shading interpolates vertex lighting.
+
+v0.2.1: open surface boundaries now use the same shared three-point circumcircle tangent rule as degree-two crease chains at G1 vertices. Vertex normals are reconciled with the chain tangents. Boundary-chain tangent error is reported separately. All nine examples build; both end loops of the crease example are planar circles of radius 0.7 to floating-point precision.
