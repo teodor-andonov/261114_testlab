@@ -57,14 +57,16 @@ jobs:
           MIGRATIONS: ${{ needs.changes.outputs.migrations }}
         run: python3 .github/scripts/check_migrated_apps.py --folders $MIGRATIONS
       - name: Test incremental CI infrastructure
-        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+        run: |
+          python3 .github/scripts/test_incremental_ci.py
+          python3 -m unittest discover -s .github/scripts -p 'test_publication.py' -k test_reject_manifest_and_overlap
       - name: Build gallery and validate generated metadata and chrome
         run: |
           python3 .github/scripts/build_site.py --skip-migration-checks
           python3 - <<'PY'
           import json
           from pathlib import Path
-          catalog = json.loads(Path('dist/catalog.json').read_text())['projects']
+          catalog = json.loads(Path('dist/apps/catalog.json').read_text())['projects']
           assert len(catalog) >= 3
           for project in catalog:
               folder = project['folder']
@@ -72,13 +74,13 @@ jobs:
               assert project['createdAt'], f'{folder} has no first commit'
               assert project['updatedAt'], f'{folder} has no last commit'
               assert project['updatedAt'] >= project['createdAt']
-              page = Path('dist') / folder / 'index.html'
+              page = Path('dist') / project['path'] / 'index.html'
               html = page.read_text()
               assert 'prototype-shell.css' in html, folder
               assert 'prototype-shell.js' in html, folder
               assert 'testlab-theme.css' in html, folder
               assert 'appVersion' not in html and 'buildSha' not in html, folder
-          assert 'card-facts' in Path('dist/site.js').read_text()
+          assert 'card-facts' in Path('dist/apps/site.js').read_text()
           print('Validated', len(catalog), 'prototype cards and shared controls')
           PY
 

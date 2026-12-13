@@ -55,6 +55,8 @@ jobs:
           node --check prototype-shell.js
       - name: Assemble landing page and self-contained prototypes
         run: python3 .github/scripts/build_site.py --prepared
+      - name: Verify assembled publication routes and release metadata
+        run: python3 .github/scripts/test_publication.py
       - name: Save tested prototype builds
         if: steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
