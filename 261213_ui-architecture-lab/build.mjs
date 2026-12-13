@@ -11,7 +11,7 @@ const packages=[
  {name:"franken-ui",version:"2.1.0",folder:"franken-ui",files:["dist/css/core.min.css","dist/js/core.iife.js"]}
 ];
 await rm("build",{recursive:true,force:true});await mkdir("build");
-for(const path of ["index.html","lab.mjs","lab.css","catalog.mjs","model.mjs","testlab-theme.css","assets","vendor","docs","README.md","REFERENCE.md","WEB_COMPONENTS.md"]){await cp(path,join("build",path),{recursive:true});}
+for(const path of ["index.html","lab.mjs","lab.css","learning.mjs","catalog.mjs","model.mjs","testlab-theme.css","assets","vendor","docs","README.md","REFERENCE.md","WEB_COMPONENTS.md"]){await cp(path,join("build",path),{recursive:true});}
 const scratch=await mkdtemp(join(tmpdir(),"ui-lab-pack-")),manifest=[];
 try{
  for(const item of packages){
