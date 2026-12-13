@@ -31,3 +31,6 @@ The app publishes at `/261114_testlab/docx-editor/` with its own manifest identi
 
 ## Markdown files (v0.3.0)
 Local Marked (MIT) lexer with schema-based CommonMark/GFM parsing; raw HTML is inert and external images are never fetched. Open/edit `.md`; Save retains source format. Export embedded raster images in Markdown or ZIP with relative assets. Separate DOCX export is available. Unsupported formatting, table structures and custom image dimensions trigger conversion warnings and protect the original. Data URLs are not supported by every Markdown renderer.
+
+## PDF export (v0.3.0)
+Use Commands → Print / Save as PDF, then choose the browser's PDF destination. The print representation is generated from the whole document model, not the screen DOM; collapsed content is included and controls/filename are excluded. A fixed A4 profile (1-inch margins, 12.5 pt body, standard heading sizes) is independent of theme and appearance settings. Browser print options can override the page size/margins; disable browser-added headers/footers if desired. Long tables and large images use pragmatic browser pagination, not Word layout fidelity.

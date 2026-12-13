@@ -1,5 +1,5 @@
 
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -83,6 +83,33 @@ try{
   const exported=await send('Runtime.evaluate',{expression:"Promise.all([window.__mdExport.getFile().then(f=>f.text()),window.__zipExport.getFile().then(f=>f.arrayBuffer()).then(b=>new TextDecoder().decode(b))])",awaitPromise:true,returnByValue:true});
   if(!exported.result.value[0].includes('Edited offline')||!exported.result.value[1].includes('offline.md'))throw Error('Offline exports failed');
   console.log('Offline embedded Markdown and Markdown ZIP export commands wrote actual local files');
+  // Real multi-page print-to-PDF while offline. Verify text and geometry with Poppler.
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory(),h=await root.getFileHandle('filename-only-print.docx.md',{create:true});const w=await h.createWritable();const text='# Print heading\\n\\n## Collapsed section\\n\\nHidden section must print.\\n\\n# Next section\\n\\n| Header A | Header B |\\n| --- | --- |\\n| Cell value | Table text |\\n\\n![Pixel](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=)\\n\\n'+Array.from({length:75},(_,i)=>'Paragraph '+i+' contains publication test text.').join('\\n\\n');await w.write(text);await w.close();window.showOpenFilePicker=async()=>[h]})()",awaitPromise:true});
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('.ProseMirror h1')?.textContent.includes('Print heading')"),10000);
+  await evaluate("document.querySelector('.ProseMirror h2 .section-toggle').click()");
+  await until(()=>evaluate("!!document.querySelector('.section-collapsed')"),5000);
+  const stateBefore=await evaluate("document.querySelector('#state').textContent");
+  const printFile=join(profile,'publication.pdf');
+  async function renderPDF(){
+    const r=await send('Page.printToPDF',{preferCSSPageSize:true,printBackground:true,displayHeaderFooter:false});
+    await writeFile(printFile,Buffer.from(r.data,'base64'));
+    const text=execFileSync('pdftotext',['-layout',printFile,'-'],{encoding:'utf8'});
+    const info=execFileSync('pdfinfo',[printFile],{encoding:'utf8'});
+    if(!/Page size:\s+595(?:\.\d+)? x 841(?:\.\d+)? pts/.test(info)&&!info.includes('(A4)'))throw Error('Unexpected PDF page size '+info);
+    const pages=Number(info.match(/Pages:\s+(\d+)/)?.[1]);if(pages<2)throw Error('Expected multipage PDF');
+    if(!text.includes('Hidden section must print')||!text.includes('Cell value')||!text.includes('Paragraph 74')||text.includes('filename-only-print')||text.includes('Outline'))throw Error('Printed content incorrect '+text.slice(0,500));
+    return {text,pages};
+  }
+  const originalPrint=await renderPDF();
+  await evaluate("document.querySelector('#settingsButton').click()");
+  await evaluate("(()=>{const f=document.querySelector('[data-field=font]');f.value='Courier New';f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await evaluate("document.querySelector('#optionsClose').click()");
+  await evaluate("document.querySelector('.testlab-theme-button').click()");
+  const changedPrint=await renderPDF();
+  if(originalPrint.text!==changedPrint.text||originalPrint.pages!==changedPrint.pages)throw Error('Print depends on editor appearance');
+  if(await evaluate("document.querySelector('#state').textContent")!==stateBefore||!await evaluate("!!document.querySelector('.section-collapsed')"))throw Error('Printing changed editor state');
+  console.log('Offline PDF: A4 multipage, selectable text, table, collapsed content, independent of appearance and theme');
   await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   console.log('Offline PWA: assembled app and shared UI load, native local DOCX save and reopen work without network');
   console.log('Chromium migration: old root worker retired, new gallery worker active, legacy URL preserves query/hash, editor and Home link resolve');

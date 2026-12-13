@@ -1,0 +1,32 @@
+/* Independent fixed publication profile; no live editor appearance is inherited. */
+#printDocument{display:none}
+@page{size:A4;margin:25.4mm}
+@media print{
+ html,body{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;width:auto!important;overflow:visible!important;background:white!important;color:black!important}
+ body>*:not(#printDocument){display:none!important}
+ #printDocument{display:block!important;box-sizing:border-box;width:auto;margin:0;padding:0;font:12.5pt/1.5 Calibri,Arial,sans-serif;letter-spacing:normal;color:#111;background:white;overflow:visible;overflow-wrap:anywhere;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #printDocument p{margin:0 0 9pt;orphans:3;widows:3}
+ #printDocument :is(h1,h2,h3,h4,h5,h6){color:#111;font-weight:650;line-height:1.35;margin:16pt 0 6pt;break-after:avoid;page-break-after:avoid;orphans:2;widows:2}
+ #printDocument h1{font-size:24pt}#printDocument h2{font-size:19pt}#printDocument h3{font-size:16pt}#printDocument h4{font-size:14pt}#printDocument h5{font-size:13pt}#printDocument h6{font-size:12.5pt}
+ #printDocument> :first-child{margin-top:0}
+ #printDocument ul,#printDocument ol{padding-left:22pt;margin:0 0 9pt}
+ #printDocument li>p{margin:0 0 3pt}#printDocument li>ul,#printDocument li>ol{margin:3pt 0}
+ #printDocument ul[data-task-list]>li>p:first-child::before{content:'[ ] ';font-family:monospace}
+ #printDocument ul[data-task-list]>li[data-checked=true]>p:first-child::before{content:'[x] '}
+ #printDocument blockquote{margin:0 0 9pt 0;padding-left:14pt;border-left:2pt solid #aaa;color:#333}
+ #printDocument a{color:#111;text-decoration:underline}
+ #printDocument mark{color:#111;background:#fff29a}
+ #printDocument hr{border:0;border-top:1pt solid #aaa;margin:12pt 0}
+ #printDocument code{font-family:Consolas,'Liberation Mono',monospace;font-size:.9em}
+ #printDocument pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;background:#f5f5f5;padding:8pt;margin:0 0 9pt;font:10pt/1.45 Consolas,'Liberation Mono',monospace}
+ #printDocument pre code{font:inherit}
+ #printDocument figure{margin:9pt 0;break-inside:avoid;page-break-inside:avoid;text-align:center}
+ #printDocument figure[data-align=left]{text-align:left}#printDocument figure[data-align=right]{text-align:right}
+ #printDocument img{display:inline-block;max-width:100%;max-height:225mm;height:auto;object-fit:contain;vertical-align:top}
+ #printDocument figcaption{font-size:10pt;line-height:1.4;color:#444;margin-top:4pt;white-space:pre-wrap}
+ #printDocument table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 9pt;font-size:11pt;overflow-wrap:anywhere}
+ #printDocument thead{display:table-header-group}#printDocument tr{break-inside:avoid;page-break-inside:avoid}
+ #printDocument th,#printDocument td{border:.6pt solid #aaa;padding:5pt;vertical-align:top;text-align:left;min-width:0}
+ #printDocument th{background:#eee;font-weight:600}
+ #printDocument :is(td,th)> :last-child{margin-bottom:0}
+}

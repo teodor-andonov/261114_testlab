@@ -8,7 +8,7 @@ await build({entryPoints:['app.js'],bundle:true,format:'esm',outfile:'build/app.
 let html=await readFile('index.html','utf8');
 html=html.replace('<link rel="stylesheet" href="./editor.css">','<link rel="stylesheet" href="./editor.css"><link rel="stylesheet" href="./app.css">');
 await writeFile('build/index.html',html);
-for(const name of ['editor.css','testlab-theme.css','prototype.json','manifest.webmanifest','sw.js','icon.svg'])await copyFile(name,join('build',name));
+for(const name of ['editor.css','print.css','testlab-theme.css','prototype.json','manifest.webmanifest','sw.js','icon.svg'])await copyFile(name,join('build',name));
 await buildIcons();
 const notices=[],runtimeLicenses=[];
 const lock=JSON.parse(await readFile('package-lock.json','utf8'));

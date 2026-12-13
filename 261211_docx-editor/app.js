@@ -12,6 +12,7 @@ import {pickOpen,pickSave,docxName,writeFile,chooseDestination,fileFormat,baseNa
 import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
+import {installPrint} from './print.js';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
 const storage=(()=>{try{return localStorage}catch{return null}})();
@@ -197,6 +198,7 @@ for(const c of [
   {id:'exportMarkdown',label:'Export Markdown (embedded images)',glyph:'↓',run:()=>exportMd()},
   {id:'exportMarkdownAssets',label:'Export Markdown + images (ZIP)',glyph:'↓',run:()=>exportMd('assets')},
   {id:'exportDOCX',label:'Export DOCX copy',glyph:'↓',run:exportWord},
+  {id:'exportPDF',label:'Print / Save as PDF',glyph:'↓',run:()=>printDocument()},
   {id:'undo',label:'Undo',glyph:'↶',key:'Mod-z',run:()=>apply('undo')},
   {id:'redo',label:'Redo',glyph:'↷',key:'Mod-Shift-z',run:()=>apply('redo')},
   {id:'commands',label:'Command palette',glyph:'…',key:'Mod-p',run:()=>showMenu('all')},
@@ -217,6 +219,7 @@ panels=installPanels({view,registry,prefs,persistPrefs,applyPreferences,getAppea
 applyPreferences();
 const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline,open:openFile,notify:tell});
 registerOfflineShell();
+const printDocument=installPrint(()=>view.state.doc,tell);
 function updateRichBar(){
   if(!view||!menu.hidden||detail.open||panels?.active()){richBar.hidden=true;return}
   const mode=imageAt(view.state)?'image':tableContext(view.state)?'table':currentCodeLanguage(view.state)!==null?'code':null;

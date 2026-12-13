@@ -38,9 +38,10 @@ jobs:
       - run: python3 .github/scripts/build_site.py --prepared
       - run: python3 .github/scripts/test_incremental_ci.py
       - run: python3 .github/scripts/test_publication.py
-      - name: Browser migration check
+      - name: Browser migration and offline checks
         run: |
           set -euo pipefail
+          if ! command -v pdftotext >/dev/null || ! command -v pdfinfo >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y poppler-utils; fi
           python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/tmp/testlab-http.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
