@@ -51,7 +51,10 @@ jobs:
           timeout 120s node tests/franken-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/F F || failed=1
           timeout 120s node tests/sdk-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/G G || failed=1
           timeout 120s node tests/react-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/H H || failed=1
-          for variant in D E F G H; do
+          for variant in I J; do
+            timeout 120s node tests/shadcn-react-browser.mjs "$browser" http://127.0.0.1:8080/ "/tmp/ui-lab-reference/$variant" "$variant" || failed=1
+          done
+          for variant in D E F G H I J; do
             python3 tests/compare_screenshots.py /tmp/ui-lab-reference "$variant" || failed=1
           done
           exit "$failed"
@@ -72,7 +75,7 @@ jobs:
           assert 'data-version="0.1.0"' in markup
           assert release['projectCommits'][folder] in markup
           assert 'prototype-shell.js' in markup
-          for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css', 'assets/basecoat.html', 'assets/basecoat-ide.mjs', 'vendor/basecoat/all.min.js', 'vendor/basecoat/basecoat.cdn.min.css', 'vendor/franken-ui/core.iife.js', 'assets/franken.html', 'assets/franken-ide.mjs', 'assets/sdk.html', 'assets/sdk.mjs', 'vendor/ui-sdk/web.js', 'assets/react.html', 'assets/react.bundle.mjs', 'assets/react.jsx']:
+          for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css', 'assets/basecoat.html', 'assets/basecoat-ide.mjs', 'vendor/basecoat/all.min.js', 'vendor/basecoat/basecoat.cdn.min.css', 'vendor/franken-ui/core.iife.js', 'assets/franken.html', 'assets/franken-ide.mjs', 'assets/sdk.html', 'assets/sdk.mjs', 'vendor/ui-sdk/web.js', 'assets/react.html', 'assets/react.bundle.mjs', 'assets/react.jsx', 'assets/react-base.bundle.mjs', 'assets/react-sdk.bundle.mjs', 'vendor/shadcn/PROVENANCE.md']:
               assert (target / file).is_file(), file
           assert 'prototype-shell.js' not in (target / 'assets/native.html').read_text()
           print('Assembled UI Lab route:', release['projectPaths'][folder])
