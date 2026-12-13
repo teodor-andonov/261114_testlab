@@ -1,0 +1,111 @@
+import {marked} from 'marked';
+import {schema} from './editor.js';
+import {safeHref} from './links.js';
+import {dataToBytes,fileImage,imageTypes,languageName} from './images.js';
+import {zip} from './zip.js';
+const N=schema.nodes,M=schema.marks;
+const kids=n=>Array.from({length:n.childCount},(_,i)=>n.child(i));
+const txt=(s,marks=[])=>s?schema.text(s,marks):null;
+const para=(nodes=[])=>N.paragraph.create(null,nodes.filter(Boolean));
+function entities(s){const box=document.createElement('textarea');box.innerHTML=String(s||'').replace(/</g,'&lt;');return box.value}
+function inline(tokens,w,marks=[]){
+ const out=[],add=(s,ms=marks)=>{if(s)out.push(schema.text(s,ms))};
+ for(const t of tokens||[]){
+  const inner=k=>out.push(...inline(t.tokens,w,M[k].create().addToSet(marks)));
+  switch(t.type){
+   case 'strong':inner('strong');break;
+   case 'em':inner('em');break;
+   case 'del':inner('strike');break;
+   case 'codespan':add(entities(t.text),M.code.create().addToSet(marks));break;
+   case 'br':out.push(N.hard_break.create());break;
+   case 'link':{const href=safeHref(entities(t.href));if(t.title)w.add('Link titles are not represented.');
+    if(!href){w.add('Unsupported link target kept as text.');add(t.raw);break}
+    out.push(...inline(t.tokens||[{type:'text',text:t.text}],w,M.link.create({href}).addToSet(marks)));break}
+   case 'text':if(t.tokens)out.push(...inline(t.tokens,w,marks));else add(entities(t.text));break;
+   case 'escape':add(entities(t.text));break;
+   default:w.add(t.type==='html'?'Raw HTML is kept as inert text.':t.type==='image'?'Inline or unresolved images are kept as Markdown text.':'Unsupported inline syntax is kept as text.');add(t.raw||t.text||'');
+  }
+ }return out;
+}
+async function embedded(t,w){
+ const data=dataToBytes(entities(t.href));
+ if(data)try{const a=await fileImage(new File([data.bytes],'image.'+imageTypes[data.mime],{type:data.mime}));return N.image_block.create({...a,alt:entities(t.text),caption:entities(t.title||'')})}catch{}
+ w.add('Relative, external or invalid images are kept as text; no image is fetched.');return para([txt(t.raw)]);
+}
+async function blocks(tokens,w){
+ const out=[];
+ for(const t of tokens||[]){
+  switch(t.type){
+   case 'space':case 'def':break;
+   case 'heading':out.push(N.heading.create({level:t.depth},inline(t.tokens,w)));break;
+   case 'paragraph':case 'text':{const ts=t.tokens||[{type:'text',text:t.text}],nonempty=ts.filter(x=>x.type!=='text'||x.text.trim());
+    out.push(nonempty.length===1&&nonempty[0].type==='image'?await embedded(nonempty[0],w):para(inline(ts,w)));break}
+   case 'code':out.push(N.code_block.create({language:languageName(t.lang)},txt(t.text)));if(t.lang&&languageName(t.lang)!==t.lang)w.add('Code language metadata normalised.');break;
+   case 'hr':out.push(N.horizontal_rule.create());break;
+   case 'blockquote':{const c=await blocks(t.tokens,w);out.push(N.blockquote.create(null,c.length?c:[para()]));break}
+   case 'list':{let type=null,items=[],start=Number(t.start)||1;const flush=()=>{if(items.length)out.push(type.create(type===N.ordered_list?{order:start}:null,items));items=[]};
+    for(let i=0;i<t.items.length;i++){const item=t.items[i],kind=item.task?N.task_list:t.ordered?N.ordered_list:N.bullet_list;
+     if(kind!==type){flush();type=kind;start=(Number(t.start)||1)+i}if(item.task&&t.ordered)w.add('Numbered tasks become a checklist.');
+     const c=await blocks(item.tokens,w);if(!c.length||c[0].type!==N.paragraph)c.unshift(para());items.push(N.list_item.create({checked:!!item.checked},c))}
+    flush();break}
+   case 'table':{if(t.align?.some(Boolean))w.add('Table alignment is not represented.');
+    const row=(cells,kind)=>N.table_row.create(null,cells.map(c=>kind.createAndFill(null,para(inline(c.tokens,w)))));
+    out.push(N.table.create(null,[row(t.header,N.table_header),...t.rows.map(r=>row(r,N.table_cell))]));break}
+   default:w.add(t.type==='html'?'Raw HTML is kept as inert text.':'Unsupported Markdown syntax is kept as text.');out.push(para([txt((t.raw||t.text||'').trimEnd())]));
+  }
+ }return out;
+}
+export async function readMarkdown(text){
+ if(typeof text!=='string'||text.length>100*1024*1024)throw Error('Markdown exceeds 100 MB limit.');
+ const w=new Set(),nodes=await blocks(marked.lexer(text,{gfm:true,breaks:false}),w);
+ const doc=N.doc.createAndFill(null,nodes.length?nodes:[para()]);if(!doc)throw Error('Markdown cannot be represented.');doc.check();return {doc,warnings:[...w]};
+}
+function escapeText(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/([\\*_~\x60\[\]#!|>+\-.])/g,'\\$1')}
+function ticks(s,min=1){return '\x60'.repeat(Math.max(min,...Array.from(s.matchAll(/\x60+/g),m=>m[0].length+1)))}
+function inlineOut(node,w){
+ return kids(node).map(n=>{
+  if(n.type===N.hard_break)return '  \n';
+  if(!n.isText){w.add('Unsupported inline content exported as text.');return escapeText(n.textContent)}
+  const raw=n.text,marks=n.marks,code=marks.some(m=>m.type===M.code),leading=raw.match(/^\s*/)[0],trailing=raw.slice(leading.length).match(/\s*$/)[0],core=raw.slice(leading.length,raw.length-trailing.length);
+  if(!core&&!code)return raw;
+  let s=escapeText(core);
+  if(code){const fence=ticks(raw),pad=/^[\x60 ]|[\x60 ]$/.test(raw)?' ':'';s=fence+pad+raw+pad+fence}
+  for(const m of marks.filter(m=>m.type!==M.code&&m.type!==M.link).reverse()){
+   if(m.type===M.strong)s='**'+s+'**';else if(m.type===M.em)s='*'+s+'*';else if(m.type===M.strike)s='~~'+s+'~~';else w.add('Underline, highlight, superscript and subscript are not standard Markdown; exported as text.');
+  }
+  const link=marks.find(m=>m.type===M.link);if(link)s='['+s+'](<'+link.attrs.href.replace(/>/g,'%3E').replace(/</g,'%3C')+'>)';
+  return code?s:leading+s+trailing;
+ }).join('');
+}
+function documentText(doc,mode,w,assets){
+ let imageIndex=0;
+ const write=n=>{
+  switch(n.type.name){
+   case 'paragraph':return inlineOut(n,w);
+   case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w);
+   case 'horizontal_rule':return '---';
+   case 'code_block':{const f=ticks(n.textContent,3);return f+languageName(n.attrs.language)+'\n'+n.textContent+'\n'+f}
+   case 'blockquote':return kids(n).map(write).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
+   case 'bullet_list':case 'ordered_list':case 'task_list':
+    return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+'. ':n.type===N.task_list?'- ['+(li.attrs.checked?'x':' ')+'] ':'- ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
+     for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
+   case 'image_block':{const a=n.attrs,data=dataToBytes(a.src);if(!data){w.add('Invalid embedded image omitted.');return escapeText(a.alt||'[Image]')}
+    let href=a.src;if(mode==='assets'){href='assets/image-'+String(++imageIndex).padStart(3,'0')+'.'+imageTypes[data.mime];assets[href]=data.bytes}
+    if(a.align!=='center')w.add('Custom image alignment is not standard Markdown.');
+    const title=a.caption?' "'+a.caption.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ')+'"':'';
+    return '!['+escapeText(a.alt)+']('+href+title+')'}
+   case 'table':{const rows=kids(n),width=Math.max(...rows.map(r=>r.childCount));if(rows[0]&&kids(rows[0]).some(c=>c.type!==N.table_header))w.add('Markdown requires a header row; first row becomes header.');
+    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(write).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
+    return rows.length?[line(rows[0]),'| '+Array(width).fill('---').join(' | ')+' |',...rows.slice(1).map(line)].join('\n'):''}
+   default:w.add('Unsupported block exported as text.');return escapeText(n.textContent);
+  }
+ };
+ return kids(doc).map(write).join('\n\n').trimEnd()+'\n';
+}
+function equivalent(a,b){const norm=doc=>{const nodes=kids(doc);while(nodes.length>1&&nodes.at(-1).type===N.paragraph&&!nodes.at(-1).content.size)nodes.pop();return N.doc.create(null,nodes)};return norm(a).eq(norm(b))}
+export async function exportMarkdown(doc,mode='embedded',name='Document'){
+ const w=new Set(),assets={},text=documentText(doc,mode,w,assets),reopened=await readMarkdown(mode==='embedded'?text:documentText(doc,'embedded',w,{}));
+ reopened.warnings.forEach(x=>w.add(x));if(!equivalent(doc,reopened.doc))w.add('Some formatting, blank lines, image sizing or structure cannot round-trip through standard Markdown.');
+ const blob=mode==='assets'?new Blob([zip({[name+'.md']:text,...assets})],{type:'application/zip'}):new Blob([text],{type:'text/markdown;charset=utf-8'});
+ return {text,blob,warnings:[...w],safe:w.size===0};
+}

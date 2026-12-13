@@ -266,5 +266,21 @@ try{
  await consumer({files:[handleB]});check(opened.length===1&&launch.count()===1&&notice.includes('waiting'),'Dirty/reused window retains queued file');
  await launch.next();check(opened[1]==='launch-b.docx'&&launch.count()===0,'Explicit queued launch opens next file');
  await root.removeEntry('launch-a.docx');await root.removeEntry('launch-b.docx');
+ // Markdown file adapter: CommonMark/GFM and two image export modes.
+ {
+ const {readMarkdown,exportMarkdown}=await import('../markdown-file.js');
+ const mdSource='# Title\n\nPlain **bold** *italic* ~~strike~~ [link](https://example.com) and \x60code\x60.\n\n- outer\n  - nested\n- second\n\n3. numbered\n4. next\n\n- [ ] todo\n- [x] done\n\n> quote\n\n\x60\x60\x60js\nconst x = 1;\n\x60\x60\x60\n\n| A | B |\n| --- | --- |\n| one | two |\n\n---\n';
+ const mdParsed=await readMarkdown(mdSource);
+ check(mdParsed.warnings.length===0&&mdParsed.doc.textContent.includes('nested')&&mdParsed.doc.content.content.some(n=>n.type.name==='task_list'),'Markdown imports headings, marks, nested lists, tasks, code and table');
+ const mdExport=await exportMarkdown(mdParsed.doc);
+ check(mdExport.safe&&mdParsed.doc.eq((await readMarkdown(mdExport.text)).doc),'Markdown supported semantics round-trip '+JSON.stringify(mdExport.warnings));
+ const sampleImage=richDoc.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
+ const mdImageDoc=schema.nodes.doc.create(null,[sampleImage]),embedded=await exportMarkdown(mdImageDoc),reopenedImage=(await readMarkdown(embedded.text)).doc.firstChild;
+ check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src,'Self-contained Markdown image bytes round-trip');
+ const assets=await exportMarkdown(mdImageDoc,'assets','Fixture'),zipText=new TextDecoder().decode(await assets.blob.arrayBuffer());
+ check(assets.blob.type==='application/zip'&&zipText.includes('Fixture.md')&&zipText.includes('assets/image-001.'),'Asset ZIP includes Markdown and binary image entries');
+ const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
+ check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
+ }
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}

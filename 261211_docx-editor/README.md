@@ -28,3 +28,6 @@ Removed Word page layout controls from Settings. New files/copies use fixed Cali
 
 ## Independent installation (v0.3.0)
 The app publishes at `/261114_testlab/docx-editor/` with its own manifest identity, `navigate-new` launch handler and `.docx` file handler (`multiple-clients`). Install via Chrome/Edge; choose Open with in the OS. Unsupported browsers retain file picker/download fallback. A reused dirty/busy client queues incoming files rather than replacing work. The assembled worker precaches the app shell and shared controls by content hash, waits for old windows to close before replacing its active cache, and never caches user documents. OS installation and file association are manual acceptance checks.
+
+## Markdown files (v0.3.0)
+Local Marked (MIT) lexer with schema-based CommonMark/GFM parsing; raw HTML is inert and external images are never fetched. Open/edit `.md`; Save retains source format. Export embedded raster images in Markdown or ZIP with relative assets. Separate DOCX export is available. Unsupported formatting, table structures and custom image dimensions trigger conversion warnings and protect the original. Data URLs are not supported by every Markdown renderer.

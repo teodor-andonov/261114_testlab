@@ -1,6 +1,12 @@
 
 export const DOCX_TYPE='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-const pickerTypes=[{description:'Word document',accept:{[DOCX_TYPE]:['.docx']}}];
+const docxType={description:'Word document',accept:{[DOCX_TYPE]:['.docx']}};
+const markdownType={description:'Markdown document',accept:{'text/markdown':['.md','.markdown']}};
+const zipType={description:'Markdown with assets (ZIP)',accept:{'application/zip':['.zip']}};
+const pickerTypes=[docxType,markdownType];
+export function fileFormat(name){return /\.(?:md|markdown)$/i.test(name)?'md':/\.docx$/i.test(name)?'docx':null}
+export function baseName(title){return title.trim().replace(/\.(?:docx|md|markdown|zip)$/i,'').replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}
+export function exportName(title,format='docx'){return baseName(title)+'.'+format}
 export function sameBytes(a,b) {
   const x=new Uint8Array(a),y=new Uint8Array(b);
   return x.length===y.length&&x.every((v,i)=>v===y[i]);
@@ -13,9 +19,9 @@ export async function pickOpen(api=globalThis){
   const [handle]=await api.showOpenFilePicker({types:pickerTypes,multiple:false});
   return handle?{handle,file:await handle.getFile()}:null;
 }
-export async function pickSave(name,api=globalThis){
+export async function pickSave(name,api=globalThis,format='docx'){
   if(!api.showSaveFilePicker)return null;
-  return api.showSaveFilePicker({types:pickerTypes,suggestedName:docxName(name)});
+  return api.showSaveFilePicker({types:[format==='md'?markdownType:format==='zip'?zipType:docxType],suggestedName:exportName(name,format)});
 }
 export async function assertUnchanged(handle,baseline){
   const actual=await (await handle.getFile()).arrayBuffer();
@@ -30,7 +36,7 @@ export async function writeFile(handle,blob,baseline=null){
 export async function chooseDestination(handle,original,assessment,baseline){
   if(!handle)return null;
   if(original&&(handle===original||await handle.isSameEntry(original))){
-    if(!assessment.safe)throw Error('This document contains unsupported Word content. Choose a different file for the copy.');
+    if(!assessment.safe)throw Error('This document cannot be safely overwritten. Choose a different file for the copy.');
     await assertUnchanged(original,baseline);return baseline;
   }
   return null;

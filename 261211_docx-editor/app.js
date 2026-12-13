@@ -8,15 +8,16 @@ import {defaultStyles,normalizeStyles,readDocumentStyles,defaultAppearance,norma
 import {findKey,searchDocument,navigateMatch,replaceMatches} from './find.js';
 import {installPanels} from './panels.js';
 import {readPackage,makeParts,overwriteAssessment,exportPackage,parseDoc} from './docx.js';
-import {pickOpen,pickSave,docxName,writeFile,chooseDestination} from './files.js';
+import {pickOpen,pickSave,docxName,writeFile,chooseDestination,fileFormat,baseName,exportName} from './files.js';
 import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
+import {readMarkdown,exportMarkdown} from './markdown-file.js';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
 const storage=(()=>{try{return localStorage}catch{return null}})();
 const prefs=loadPreferences(storage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{},appearance:defaultAppearance});
 const registry=createCommands(prefs.shortcuts&&typeof prefs.shortcuts==='object'?prefs.shortcuts:{});
-let originalStyles=normalizeStyles(),panels;
+let originalStyles=normalizeStyles(),panels,sourceFormat='docx';
 prefs.appearance=normalizeAppearance(prefs.appearance);
 function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
 function applyPreferences(){applyAppearance(document.querySelector('.paper'),prefs.appearance);document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
@@ -37,8 +38,8 @@ function refresh(mark=false){
 function clean(s){dirty=false;status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
 function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{return await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
-function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles){
-  hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
+function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles,sourceType='docx'){
+  sourceFormat=sourceType;hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
@@ -112,7 +113,19 @@ registry.add({id:'selectTable',label:'Select table cells',glyph:'▦',group:'tab
 const openFile=guard(async(file,newHandle=null)=>{
   if(!file||!canReplace())return;
   const before=view.state.doc, beforeTitle=title.value;
-  const bytes=await file.arrayBuffer(),pkg=await readPackage(bytes),doc=parseContent(pkg.fragment);
+  const kind=fileFormat(file.name);if(!kind)throw Error('Choose a .docx or .md file.');
+  if(file.size>100*1024*1024)throw Error('Document exceeds 100 MB limit.');
+  const bytes=await file.arrayBuffer();
+  if(kind==='md'){
+    const parsed=await readMarkdown(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),roundtrip=await exportMarkdown(parsed.doc);
+    if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
+    const warnings=[...new Set([...parsed.warnings,...roundtrip.warnings])];
+    reset(parsed.doc,baseName(file.name),newHandle,bytes,{safe:!warnings.length,warnings},file.name,defaultStyles,'md');
+    if(!newHandle&&!warnings.length)clean('Opened copy');
+    if(warnings.length)tell('Markdown is copy-only: '+warnings.join(' '));
+    return true;
+  }
+  const pkg=await readPackage(bytes),doc=parseContent(pkg.fragment);
   if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
   const check=overwriteAssessment(pkg,makeParts(serializeContent(doc),pkg.styles));
   reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name,pkg.styles);
@@ -139,38 +152,51 @@ function checkedParts(doc,outputStyles){
   return parts;
 }
 const saveDoc=guard(async(as=false)=>{
-  const copyOnly=!assessment.safe;
-  const detached=!!baseline&&!handle;
-  const name=docxName(title.value+(copyOnly||detached?' copy':''));
-  const revision=view.state.doc,revisionTitle=title.value;
-  const fixedStyles=normalizeStyles(defaultStyles);
+  const revision=view.state.doc,revisionTitle=title.value,format=sourceFormat;
+  const md=format==='md'?await exportMarkdown(revision):null,copyOnly=!assessment.safe||!!md&&!md.safe,detached=!!baseline&&!handle;
+  const name=exportName(title.value+(copyOnly||detached?' copy':''),format),fixedStyles=normalizeStyles(defaultStyles);
   let target=handle;
   if(as||!target||copyOnly){
-    if(copyOnly&&!confirm('This document contains unsupported Word features. Save an editable copy instead? The original will remain unchanged.'))return;
-    target=await pickSave(name);
+    if(copyOnly&&!confirm((md?'Markdown conversion may omit unsupported features. '+[...new Set([...(assessment.warnings||[]),...md.warnings])].join(' '):'This document contains unsupported Word features.')+'\nSave a separate editable copy? The original will remain unchanged.'))return;
+    target=await pickSave(name,globalThis,format);
     if(!target){
       if(globalThis.showSaveFilePicker)return;
-      if(!confirm('Download a separate DOCX copy? Do not replace the original file.'))return;
-      download(exportPackage(checkedParts(revision,fixedStyles)),name);return;
+      if(!confirm('Download a separate copy? Do not replace the original file.'))return;
+      download(md?.blob||exportPackage(checkedParts(revision,fixedStyles)),name);return;
     }
   }
-  // Dropped/input files have no native handle, so avoid silently writing the
-  // original name when the original cannot be identified using isSameEntry.
+  if(fileFormat(target.name)!==format)throw Error('Choose a .'+format+' filename.');
   if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
-  const expected=await chooseDestination(target,handle,assessment,baseline);
-  const outputStyles=expected!==null?originalStyles:fixedStyles;
-  const blob=exportPackage(checkedParts(revision,outputStyles));
+  const expected=await chooseDestination(target,handle,{...assessment,safe:!copyOnly},baseline),outputStyles=expected!==null?originalStyles:fixedStyles,blob=md?.blob||exportPackage(checkedParts(revision,outputStyles));
   await writeFile(target,blob,expected);
+  if(md&&copyOnly){tell('Saved separate Markdown copy. Current document remains unchanged.');return}
   handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;originalStyles=outputStyles;
-  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');
-  else{dirty=true;status('Unsaved')}
+  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');else{dirty=true;status('Unsaved')}
   tell('Saved '+originalName);
+});
+const exportMd=guard(async(mode='embedded')=>{
+  const name=baseName(title.value),format=mode==='assets'?'zip':'md',result=await exportMarkdown(view.state.doc,mode,name);
+  if(result.warnings.length&&!confirm('Markdown export limitations:\n'+result.warnings.join('\n')+'\nExport a separate copy?'))return;
+  const target=await pickSave(exportName(name,format),globalThis,format);
+  if(!target){if(!globalThis.showSaveFilePicker)download(result.blob,exportName(name,format));return}
+  if(!target.name.toLowerCase().endsWith('.'+format))throw Error('Choose a .'+format+' filename.');
+  if(handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Export to a different file; use Save for the current document.');
+  await writeFile(target,result.blob);tell('Exported '+target.name);
+});
+const exportWord=guard(async()=>{
+  const name=exportName(title.value,'docx'),blob=exportPackage(checkedParts(view.state.doc,normalizeStyles(defaultStyles))),target=await pickSave(name);
+  if(!target){if(!globalThis.showSaveFilePicker)download(blob,name);return}
+  if(fileFormat(target.name)!=='docx'||handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a separate .docx file.');
+  await writeFile(target,blob);tell('Exported '+target.name);
 });
 for(const c of [
   {id:'new',label:'New document',glyph:'+',run:fresh},
-  {id:'open',label:'Open DOCX',glyph:'↗',key:'Mod-o',run:requestOpen},
-  {id:'save',label:'Save DOCX',glyph:'↓',key:'Mod-s',run:()=>saveDoc()},
+  {id:'open',label:'Open document',glyph:'↗',key:'Mod-o',run:requestOpen},
+  {id:'save',label:'Save document',glyph:'↓',key:'Mod-s',run:()=>saveDoc()},
   {id:'saveAs',label:'Save As',glyph:'↘',key:'Mod-Shift-s',run:()=>saveDoc(true)},
+  {id:'exportMarkdown',label:'Export Markdown (embedded images)',glyph:'↓',run:()=>exportMd()},
+  {id:'exportMarkdownAssets',label:'Export Markdown + images (ZIP)',glyph:'↓',run:()=>exportMd('assets')},
+  {id:'exportDOCX',label:'Export DOCX copy',glyph:'↓',run:exportWord},
   {id:'undo',label:'Undo',glyph:'↶',key:'Mod-z',run:()=>apply('undo')},
   {id:'redo',label:'Redo',glyph:'↷',key:'Mod-Shift-z',run:()=>apply('redo')},
   {id:'commands',label:'Command palette',glyph:'…',key:'Mod-p',run:()=>showMenu('all')},
@@ -268,6 +294,6 @@ title.oninput=()=>refresh(true);
 $('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=toggleOutline;$('findButton').onclick=()=>registry.run('find');$('settingsButton').onclick=()=>registry.run('settings');$('shortcutsButton').onclick=()=>registry.run('shortcuts');
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)openFile(f)};
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(f.type.startsWith('image/')){if(!view.dom.contains(e.target))insertImages(view,[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/')),tell);return}if(!/\.docx$/i.test(f.name)){tell('Choose a .docx file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
+document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(f.type.startsWith('image/')){if(!view.dom.contains(e.target))insertImages(view,[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/')),tell);return}if(!fileFormat(f.name)){tell('Choose a .docx or .md file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 refresh();
