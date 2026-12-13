@@ -179,7 +179,14 @@ def main():
         icon["src"] = "./apps/" + icon["src"].removeprefix("./")
     (OUTPUT / "manifest.webmanifest").write_text(json.dumps(legacy_manifest, indent=2) + "\n")
     redirect_page(OUTPUT / "index.html", gallery, manifest=True)
-    (OUTPUT / "sw.js").write_text(RETIRE_WORKER, encoding="utf-8")
+    # Only delete the old gallery cache family, never prototype or new gallery caches.
+    legacy_worker = RETIRE_WORKER.replace("self.registration.unregister()", """(async () => {
+    for (const key of await caches.keys()) {
+      if (/^testlab-gallery-v\\d+$/.test(key)) await caches.delete(key);
+    }
+    await self.registration.unregister();
+  })()""")
+    (OUTPUT / "sw.js").write_text(legacy_worker, encoding="utf-8")
     (OUTPUT / ".nojekyll").touch()
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     prepared = None
@@ -237,6 +244,8 @@ def main():
         # Built prototypes publish compiled assets; plain prototypes publish source.
         source = folder / "build" if (prepared[folder.name]["compiled"] if prepared is not None else (folder / "build" / "index.html").is_file()) else folder
         target = OUTPUT / route
+        if target.exists():
+            raise ValueError(f"{folder.name}: publication path already exists: {route}")
         shutil.copytree(source, target, ignore=shutil.ignore_patterns(
             "node_modules", ".git", ".DS_Store", "tests", "__pycache__"))
         if standalone_path is None:
