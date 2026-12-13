@@ -1,7 +1,7 @@
 import {createModel,fixture} from "../model.mjs";
 const el=(tag,attrs={},text)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;};
 const button=(text,attrs={})=>el("button",{class:"uk-btn uk-btn-default",type:"button",...attrs},text);
-export function commandValue(event){const detail=event.detail;return typeof detail==="string"?detail:detail?.value??detail?.item?.value??detail?.text??detail?.item?.text??null;}
+export function commandValue(event){const detail=event.detail;return typeof detail==="string"?detail:detail?.value?.value??detail?.value??null;}
 export function makeCommand(id,items){const command=el("uk-command",{toggle:id,placeholder:"Search commands"}),options=el("select",{hidden:""});items.forEach(name=>options.append(el("option",{value:name},name)));command.append(options);return command;}
 export function makeTree(host,model,{multi=true,reorder=true,onExpand=()=>{}}={}){
   const abort=new AbortController(),on=(e,t,f)=>e.addEventListener(t,f,{signal:abort.signal});
@@ -28,7 +28,7 @@ export function makeIde(host,report){
   function splitter(panel,reverse){const handle=el("div",{class:"handle",role:"separator",tabindex:0,"aria-orientation":"vertical","aria-label":reverse?"Resize right panel":"Resize left panel","aria-valuemin":20,"aria-valuemax":65});let percent=Math.round((reverse?145:140)/innerWidth*100);handle.setAttribute("aria-valuenow",Math.max(20,percent));const set=value=>{percent=Math.max(20,Math.min(65,value));panel.style.width=percent+"%";handle.setAttribute("aria-valuenow",Math.round(percent));view[reverse?"propertiesPercent":"explorerPercent"]=Math.round(percent);sync();};handle.onpointerdown=e=>handle.setPointerCapture(e.pointerId);handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId)){const r=body.getBoundingClientRect();set(100*(reverse?r.right-e.clientX:e.clientX-r.left)/r.width);}};handle.onkeydown=e=>{if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();set(percent+(e.key==="ArrowRight"?5:-5)*(reverse?-1:1));}};return handle;}
   body.append(explorer,splitter(explorer,false),viewport,splitter(props,true),props);section.append(toolbar,tabs,body,status,panels,command);host.append(section);
   undo.onclick=()=>model.undo();redo.onclick=()=>model.redo();clear.onclick=()=>model.clear();
-  on(command,"uk-command:select",e=>{const value=commandValue(e);if(value==="Undo")model.undo();else if(value==="Redo")model.redo();else if(value==="Clear selection")model.clear();});
+  on(command,"uk-command:click",e=>{const value=commandValue(e);if(value==="Undo")model.undo();else if(value==="Redo")model.redo();else if(value==="Clear selection")model.clear();});
   const tabObserver=new MutationObserver(()=>{const name=tabs.querySelector(".uk-active")?.textContent;if(name&&name!==model.get().tab)model.tab(name);});tabObserver.observe(tabs,{subtree:true,attributes:true,attributeFilter:["class"]});
   on(document,"keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="p"){e.preventDefault();commands.click();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!["INPUT","TEXTAREA"].includes(e.target.tagName)){e.preventDefault();e.shiftKey?model.redo():model.undo();}});
   function render(){

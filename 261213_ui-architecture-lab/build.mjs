@@ -1,9 +1,10 @@
-import {cp,mkdir,rm,mkdtemp,readFile,writeFile,stat} from "node:fs/promises";
+import {cp,mkdir,rm,mkdtemp,readFile,writeFile,stat,readdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {join,relative} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 const packages=[
+ {name:"@ui-sdk/web",version:"0.1.0-beta.25",folder:"ui-sdk",license:"Apache-2.0",directory:"browser"},
  {name:"basecoat-css",version:"1.4.5",folder:"basecoat",files:["dist/basecoat.cdn.min.css","dist/js/all.min.js"]},
  {name:"franken-ui",version:"2.1.0",folder:"franken-ui",files:["dist/css/core.min.css","dist/js/core.iife.js"]}
 ];
@@ -17,13 +18,14 @@ try{
    const [pack]=JSON.parse(execFileSync("npm",["pack",item.name+"@"+item.version,"--json","--ignore-scripts","--pack-destination",packageDir],{encoding:"utf8",timeout:120000}));
    execFileSync("tar",["-xzf",join(packageDir,pack.filename),"-C",packageDir]);
    const source=join(packageDir,"package"),destination=join("build","vendor",item.folder),meta=JSON.parse(await readFile(join(source,"package.json"),"utf8"));
-   if(meta.name!==item.name||meta.version!==item.version||meta.license!=="MIT")throw Error("Unexpected package identity or licence: "+item.name);
+   if(meta.name!==item.name||meta.version!==item.version||meta.license!==(item.license??"MIT"))throw Error("Unexpected package identity or licence: "+item.name);
    await mkdir(destination,{recursive:true});await cp(join(source,"package.json"),join(destination,"package.json"));
    let licence=false;
    for(const name of ["LICENSE","LICENSE.md","LICENSE.txt","license","license.md"]){try{await cp(join(source,name),join(destination,"LICENSE"));licence=true;break;}catch(e){if(e.code!=="ENOENT")throw e;}}
    if(!licence)throw Error("Missing licence for "+item.name);
    const assets=[];
-   for(const path of item.files){const filename=path.split("/").pop(),data=await readFile(join(source,path));await writeFile(join(destination,filename),data);assets.push({file:filename,bytes:data.length,sha256:createHash("sha256").update(data).digest("hex")});}
+   if(item.directory){await cp(join(source,item.directory),destination,{recursive:true});async function walk(dir){for(const entry of await readdir(dir,{withFileTypes:true})){const path=join(dir,entry.name);if(entry.isDirectory())await walk(path);else if(entry.isFile()){const data=await readFile(path);assets.push({file:relative(destination,path),bytes:data.length,sha256:createHash("sha256").update(data).digest("hex")});}}}await walk(destination);}
+   for(const path of item.files??[]){const filename=path.split("/").pop(),data=await readFile(join(source,path));await writeFile(join(destination,filename),data);assets.push({file:filename,bytes:data.length,sha256:createHash("sha256").update(data).digest("hex")});}
    manifest.push({name:item.name,version:item.version,license:meta.license,integrity:pack.integrity,assets});
  }
  await writeFile("build/vendor/package-assets.json",JSON.stringify(manifest,null,2)+"\n");
