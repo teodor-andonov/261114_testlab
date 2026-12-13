@@ -1,0 +1,8 @@
+/* Reference matching overrides, separate from unmodified upstream files. */
+:root{--background:var(--surface);--foreground:var(--ink);--border:var(--line);--input:var(--line);--ring:var(--focus);--accent:var(--muted);--accent-foreground:var(--ink);--muted-foreground:var(--secondary);--font-sans:system-ui,sans-serif;--radius-md:5px;--shadow-xs:none}
+.btn,.input,.select,.tab-trigger{font:inherit;height:auto;min-height:0;padding:6px 9px;border-radius:5px;box-shadow:none;transition:none}
+.select{appearance:auto;background-image:none}
+.tabs{display:grid;gap:14px}.tab-list{display:flex;gap:6px;padding:0;background:transparent;border-radius:0}.tab-content{margin:0}
+.accordion{display:grid;gap:14px}.accordion-item{border:0}.accordion-trigger{display:list-item;padding:0;font:inherit}.accordion-content{padding:0}
+dialog.dialog{width:min(280px,90%);max-width:none;padding:16px}.dialog-content{padding:0;gap:6px;background:transparent;border:0;box-shadow:none}.dialog-header,.dialog-body,.dialog-footer{padding:0}
+.tooltip[popover]{padding:5px 8px;background:var(--ink);color:var(--surface);border:0;border-radius:4px;font:12px/1.45 system-ui,sans-serif;box-shadow:none}

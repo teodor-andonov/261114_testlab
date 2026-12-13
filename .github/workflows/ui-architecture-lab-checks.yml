@@ -41,6 +41,7 @@ jobs:
           timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/A A
           timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/C C
           python3 tests/compare_screenshots.py /tmp/ui-lab-reference
+          timeout 120s node tests/shadcn-html-spike.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/E E
       - name: Verify assembled static lab and release identity
         working-directory: .
         run: |
