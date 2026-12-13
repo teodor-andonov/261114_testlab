@@ -44,9 +44,9 @@ export function createLocalFiles({notify=()=>{},dbName='testlab-docx-editor-loca
   const held=new Set((locks?await locks.query():{held:[]}).held.map(l=>l.name));
   return (await all('drafts')).filter(r=>r.id!==id&&!held.has(prefix+r.id)).sort((a,b)=>b.updatedAt-a.updatedAt);
  }
- async function useDraft(key,fn){
+ async function useDraft(key,fn,{discard=false}={}){
   if(key===id)throw Error('This draft is currently open.');
-  const action=async()=>{const record=await read('drafts',key);if(!record)throw Error('Draft no longer exists.');if(await fn(record))await remove('drafts',key)};
+  const action=async()=>{const record=await read('drafts',key);if(!record)throw Error('Draft no longer exists.');if(await fn(record)&&(locks||discard))await remove('drafts',key)};
   if(locks)return locks.request(prefix+key,{ifAvailable:true},lock=>{if(!lock)throw Error('Draft is open in another window.');return action()});
   // Without cross-window locking, only restore copies; explicit discard still
   // requires the caller to confirm. Unique IDs keep subsequent writes separate.

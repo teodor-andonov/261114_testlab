@@ -26,7 +26,7 @@ export function installLocalFilesPanel({store,recover,openFile,pickOpen,notify})
       if(await openFile(entry.file,entry.handle))dialog.close()}
     });primary.dataset[drafts?'recoverId':'recentId']=row.id;
     const secondary=button(drafts?'Discard':'Remove',async()=>{
-     if(drafts){if(!confirm('Discard this unsaved recovery copy?'))return;await store.useDraft(row.id,()=>true)}
+     if(drafts){if(!confirm('Discard this unsaved recovery copy?'))return;await store.useDraft(row.id,()=>true,{discard:true})}
      else await store.removeRecent(row.id);
      await render();
     });secondary.dataset[drafts?'discardId':'removeRecentId']=row.id;

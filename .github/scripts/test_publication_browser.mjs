@@ -11,7 +11,7 @@ let socket;
 async function until(fn,ms=30000){
   const end=Date.now()+ms;
   while(Date.now()<end){
-    const result=await fn();if(result)return result;
+    try{const result=await fn();if(result)return result}catch(e){if(!/navigated or closed|execution context|Cannot find context/i.test(e.message))throw e}
     await delay(200);
   }
   throw Error('Browser check timed out');
@@ -23,10 +23,11 @@ try{
  await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
  let id=0;
  const pending=new Map();
- socket.addEventListener('message',event=>{const msg=JSON.parse(event.data);const p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}});
+ socket.addEventListener('message',event=>{const msg=JSON.parse(event.data);if(msg.method==='Page.javascriptDialogOpening'){send('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{});return}const p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}});
  function send(method,params={}){return new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});socket.send(JSON.stringify({id:n,method,params}))})}
  async function evaluate(expression){const r=await send('Runtime.evaluate',{expression,returnByValue:true});return r.result?.value}
 
+ await send('Page.enable');
  // Install a representative previous root worker, then serve the migrated site.
  const root=process.argv[4]||'dist', oldIndex=await readFile(join(root,'index.html')),newWorker=await readFile(join(root,'sw.js'));
  try {
@@ -111,6 +112,40 @@ try{
   if(originalPrint.text!==changedPrint.text||originalPrint.pages!==changedPrint.pages)throw Error('Print depends on editor appearance');
   if(await evaluate("document.querySelector('#state').textContent")!==stateBefore||!await evaluate("!!document.querySelector('.section-collapsed')"))throw Error('Printing changed editor state');
   console.log('Offline PDF: A4 multipage, selectable text, table, collapsed content, independent of appearance and theme');
+  // Persist unsaved work, then interrupt the editor without saving its source.
+  await evaluate("(()=>{const p=document.querySelector('.ProseMirror h1'),r=document.createRange();r.selectNodeContents(p);r.collapse(false);document.querySelector('.ProseMirror').focus();getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
+  await delay(150);await send('Input.insertText',{text:' RECOVERY CHECK'});
+  await until(()=>evaluate("document.querySelector('#state').textContent.startsWith('Unsaved')"),5000);
+  const draftCount=async()=>{
+   const r=await send('Runtime.evaluate',{expression:"new Promise((resolve,reject)=>{const q=indexedDB.open('testlab-docx-editor-local-v1',1);q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,t=db.transaction('drafts'),r=t.objectStore('drafts').getAll();r.onsuccess=()=>resolve(r.result);t.oncomplete=()=>db.close()}})",awaitPromise:true,returnByValue:true});
+   return r.result.value;
+  };
+  await until(async()=>{const rows=await draftCount();return rows?.some(x=>JSON.stringify(x.doc).includes('RECOVERY CHECK')&&JSON.stringify(x.doc).includes('image_block'))},10000);
+  await send('Page.reload');
+  await until(()=>evaluate("document.querySelector('#localFiles')?.open&&!!document.querySelector('[data-recover-id]')"),15000);
+  await evaluate("document.querySelector('[data-recover-id]').click()");
+  await until(()=>evaluate("document.querySelector('.ProseMirror')?.textContent.includes('RECOVERY CHECK')&&!document.querySelector('#localFiles').open&&!!document.querySelector('.ProseMirror img')"),10000);
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__source=await root.getFileHandle('filename-only-print.docx.md');window.__recovery=await root.getFileHandle('recovered.md',{create:true});window.showSaveFilePicker=async()=>window.__source;return (await window.__source.getFile()).text()})()",awaitPromise:true,returnByValue:true});
+  await evaluate("document.querySelector('#save').click()");
+  await until(()=>evaluate("document.querySelector('#notice').textContent.includes('separate file')"),10000);
+  await evaluate("window.showSaveFilePicker=async()=>window.__recovery");
+  await evaluate("document.querySelector('#save').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
+  await until(async()=>!(await draftCount())?.length,10000);
+  const recovered=await send('Runtime.evaluate',{expression:"Promise.all([window.__source.getFile().then(f=>f.text()),window.__recovery.getFile().then(f=>f.text())])",awaitPromise:true,returnByValue:true});
+  if(recovered.result.value[0].includes('RECOVERY CHECK')||!recovered.result.value[1].includes('RECOVERY CHECK'))throw Error('Recovery source safety failed');
+  await evaluate("document.querySelector('#commands').click()");
+  await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Recent files')).click()");
+  await until(()=>evaluate("document.querySelector('#localFiles')?.open&&!!document.querySelector('[data-recent-id]')"),5000);
+  await evaluate("document.querySelector('[data-recent-id]').click()");
+  await until(()=>evaluate("!document.querySelector('#localFiles').open&&document.querySelector('#state').textContent==='Opened local file'"),10000);
+  await evaluate("document.querySelector('#commands').click()");
+  await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Recent files')).click()");
+  await until(()=>evaluate("!![...document.querySelectorAll('#localFiles button')].find(b=>b.textContent==='Clear history')"),5000);
+  await evaluate("[...document.querySelectorAll('#localFiles button')].find(b=>b.textContent==='Clear history').click()");
+  await until(()=>evaluate("document.querySelector('#localFiles').textContent.includes('No recent files.')"),5000);
+  await evaluate("document.querySelector('#localFiles').close()");
+  console.log('Offline crash recovery: full draft including image restored, original protected, separate save clears draft, recent files reopen and clear');
   await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   console.log('Offline PWA: assembled app and shared UI load, native local DOCX save and reopen work without network');
   console.log('Chromium migration: old root worker retired, new gallery worker active, legacy URL preserves query/hash, editor and Home link resolve');

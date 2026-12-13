@@ -34,3 +34,7 @@ Local Marked (MIT) lexer with schema-based CommonMark/GFM parsing; raw HTML is i
 
 ## PDF export (v0.3.0)
 Use Commands → Print / Save as PDF, then choose the browser's PDF destination. The print representation is generated from the whole document model, not the screen DOM; collapsed content is included and controls/filename are excluded. A fixed A4 profile (1-inch margins, 12.5 pt body, standard heading sizes) is independent of theme and appearance settings. Browser print options can override the page size/margins; disable browser-added headers/footers if desired. Long tables and large images use pragmatic browser pagination, not Word layout fidelity.
+
+
+## Recovery and recent files
+Unsaved document snapshots (including embedded image data) are written to browser-local IndexedDB after a short 180 ms debounce, with a best-effort flush on page hide. This is recovery, not autosave to the source document. Each editor window has its own draft ID and, where available, a Web Lock protecting live drafts. Recover or discard abandoned drafts through Commands; recovered work requires a separate destination. Recent files retain up to 20 native handles and can be removed or cleared. Browser permission may need re-granting; use Browse files when unavailable. Recovery can be lost if browser data is cleared, storage is full or the browser stops before a write completes. No cloud persistence.
