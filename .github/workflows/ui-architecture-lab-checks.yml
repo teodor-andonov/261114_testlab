@@ -1,0 +1,47 @@
+name: UI Architecture Lab checks
+
+on:
+  push:
+    branches: [main, 'spec/*_ui-architecture-lab']
+    paths:
+      - '261213_ui-architecture-lab/**'
+      - '.github/workflows/ui-architecture-lab-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: 261213_ui-architecture-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax and shared model
+        run: |
+          find . -name '*.mjs' -print0 | xargs -0 -n1 node --check
+          node --test tests/model.test.mjs
+      - name: Native reference browser checks
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/ui-lab-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-lab-reference-screenshots
+          path: /tmp/ui-lab-reference
+          if-no-files-found: ignore
