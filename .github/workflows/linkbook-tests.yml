@@ -79,7 +79,9 @@ jobs:
               assert 'prototype-shell.css' in html, folder
               assert 'prototype-shell.js' in html, folder
               assert 'testlab-theme.css' in html, folder
-              assert 'appVersion' not in html and 'buildSha' not in html, folder
+              assert 'class="testlab-release-id"' in html, folder
+              assert f'data-version="{project['version']}"' in html, folder
+              assert project['commit'] in html, folder
           assert 'card-facts' in Path('dist/apps/site.js').read_text()
           print('Validated', len(catalog), 'prototype cards and shared controls')
           PY

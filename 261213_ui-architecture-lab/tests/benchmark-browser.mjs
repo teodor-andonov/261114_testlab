@@ -44,10 +44,10 @@ try {
       const runs=[];
       for(let n=0;n<3;n++){
         await open(preview,example);
-        await until(()=>evaluate(example==="ide"?"!!document.querySelector('.viewport svg')":"!!document.querySelector('#demo button')"));
+        await until(()=>evaluate(example==="ide"?"!!document.querySelector('.viewport svg')":"!!window.__labQuery('button')"));
         const timing=await evaluate("(()=>{const nav=performance.getEntriesByType('navigation')[0],res=performance.getEntriesByType('resource');return {observedReadyMs:performance.now(),loadEventEndMs:nav.loadEventEnd,decodedBodyBytes:nav.decodedBodySize+res.reduce((n,e)=>n+e.decodedBodySize,0),resources:res.length+1};})()");
         if(example==="button"){
-          timing.clickToObservedFrameMs=await evaluate("(async()=>{const result=[];for(let i=1;i<=5;i++){const t=performance.now();document.querySelector('#demo button').click();await new Promise((resolve,reject)=>{function frame(){if(document.querySelector('.hint')?.textContent.includes('Activated '+i+' times'))resolve();else if(performance.now()-t>3000)reject(Error('No update'));else requestAnimationFrame(frame)}requestAnimationFrame(frame)});result.push(performance.now()-t)}return result})()");
+          timing.clickToObservedFrameMs=await evaluate("(async()=>{const result=[];for(let i=1;i<=5;i++){const t=performance.now();window.__labQuery('button').click();await new Promise((resolve,reject)=>{function frame(){if(document.querySelector('.hint')?.textContent.includes('Activated '+i+' times'))resolve();else if(performance.now()-t>3000)reject(Error('No update'));else requestAnimationFrame(frame)}requestAnimationFrame(frame)});result.push(performance.now()-t)}return result})()");
         }
         runs.push(timing);
       }
