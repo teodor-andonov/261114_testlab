@@ -42,8 +42,7 @@ try{
   await send('Page.navigate',{url:base+'?legacy=1#old'});
   await until(()=>evaluate("location.pathname.endsWith('/apps/')&&location.search==='?legacy=1'&&location.hash==='#old'"),15000);
   await until(()=>evaluate("navigator.serviceWorker.controller?.scriptURL.endsWith('/apps/sw.js')"),15000);
-  const registrations=await send('Runtime.evaluate',{expression:"navigator.serviceWorker.getRegistrations().then(rs=>rs.map(r=>r.scope))",awaitPromise:true,returnByValue:true});
-  if(registrations.result.value.some(s=>s===base))throw Error('Legacy root worker still registered '+JSON.stringify(registrations.result.value));
+  await until(async()=>{const r=await send('Runtime.evaluate',{expression:"navigator.serviceWorker.getRegistrations().then(rs=>rs.map(r=>r.scope))",awaitPromise:true,returnByValue:true});return !r.result.value?.includes(base)},15000);
   const links=await until(()=>evaluate("(()=>{const a=[...document.querySelectorAll('#standaloneList a.project-card')].find(a=>a.href.includes('/docx-editor/'));return a?.href})()"),10000);
   if(!links.includes('/docx-editor/'))throw Error('Missing independent app card');
   await send('Page.navigate',{url:base+'261211_docx-editor/?v=legacy#keep'});
