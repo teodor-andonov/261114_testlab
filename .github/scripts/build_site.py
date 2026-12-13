@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Assemble the Testlab gallery and inject the shared prototype shell."""
 import argparse
+import hashlib
 import json
 from html import escape
 from html.parser import HTMLParser
@@ -145,15 +146,34 @@ def validate_routes(projects):
         if any(scope.startswith(s) or s.startswith(scope) for s in scopes):
             raise ValueError("Overlapping PWA scopes: " + scope)
         scopes.append(scope)
-        # The route can be designated before the PWA implementation lands.
-        if not manifests and not parser.found:
-            continue
         if manifests != [target / "manifest.webmanifest"] or parser.found != ["./manifest.webmanifest"]:
             raise ValueError("Standalone app must own exactly one root manifest: " + route)
         manifest = json.loads(manifests[0].read_text())
         if manifest.get("scope") != "./" or manifest.get("start_url") != "./" or manifest.get("id") != scope or scope in ids:
             raise ValueError("Invalid standalone identity or scope: " + route)
         ids.add(scope)
+
+
+def finalize_offline(target):
+    """Cache assembled bytes, including the injected shared shell, with a content identity."""
+    worker = target / "sw.js"
+    if not worker.is_file():
+        raise ValueError(f"{target}: standalone worker missing")
+    template = worker.read_text(encoding="utf-8")
+    if "__TESTLAB_OFFLINE_VERSION__" not in template:
+        raise ValueError(f"{target}: missing offline shell placeholders")
+    assets = sorted(p for p in target.rglob("*") if p.is_file() and p != worker)
+    assets += [OUTPUT / GALLERY / name for name in ("prototype-shell.js", "prototype-shell.css")]
+    assets += [OUTPUT / GALLERY / "icons/lucide" / (name + ".svg") for name in ("house", "moon", "sun", "github")]
+    digest = hashlib.sha256()
+    paths = []
+    for path in assets:
+        relative = os.path.relpath(path, target).replace(os.sep, "/")
+        paths.append(relative)
+        digest.update(relative.encode())
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    worker.write_text(template.replace("__TESTLAB_OFFLINE_VERSION__", digest.hexdigest()[:24])
+                      .replace("/*__TESTLAB_OFFLINE_ASSETS__*/ []", json.dumps(paths)), encoding="utf-8")
 
 
 def main():
@@ -272,6 +292,8 @@ def main():
                 inject_shell(page, folder.name, target, app_theme.is_file(), version, app_commit, standalone_path is not None)
             legacy = OUTPUT / folder.name / relative
             redirect_page(legacy, target if relative == Path("index.html") else page)
+        if standalone_path is not None:
+            finalize_offline(target)
         for worker in target.rglob("sw.js"):
             legacy = OUTPUT / folder.name / worker.relative_to(target)
             legacy.parent.mkdir(parents=True, exist_ok=True)

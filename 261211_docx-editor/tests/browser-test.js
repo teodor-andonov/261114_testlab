@@ -256,5 +256,15 @@ try{
  deleteBlocks(lv.state,lv.dispatch);check(lv.state.doc.eq(listDoc),'Delete selected duplicate');
  lv.destroy();listMount.remove();
 
+ // File association consumer: actual OPFS handles, sequential launch and busy/dirty protection.
+ const {installFileLaunch}=await import('../launch.js');
+ let consumer,canLaunch=true,opened=[],notice='';
+ const handleA=await root.getFileHandle('launch-a.docx',{create:true}),handleB=await root.getFileHandle('launch-b.docx',{create:true});
+ await writeFile(handleA,combinedBlob);await writeFile(handleB,combinedBlob);
+ const launch=installFileLaunch({queue:{setConsumer:fn=>consumer=fn},canOpen:()=>canLaunch,open:async(file,h)=>{opened.push(file.name);canLaunch=false;return true},notify:s=>notice=s});
+ await consumer({files:[handleA]});check(opened[0]==='launch-a.docx'&&launch.count()===0,'File launch opens real handle');
+ await consumer({files:[handleB]});check(opened.length===1&&launch.count()===1&&notice.includes('waiting'),'Dirty/reused window retains queued file');
+ await launch.next();check(opened[1]==='launch-b.docx'&&launch.count()===0,'Explicit queued launch opens next file');
+ await root.removeEntry('launch-a.docx');await root.removeEntry('launch-b.docx');
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}

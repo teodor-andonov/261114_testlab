@@ -58,6 +58,17 @@ class Routes(unittest.TestCase):
                 if "prototype-shell" in asset or "testlab-theme.css" in asset:
                     self.assertTrue((target / asset).exists(), (route, asset))
         build_site.validate_routes(catalog["projects"])
+        editor = DIST / "docx-editor"
+        m = json.loads((editor / "manifest.webmanifest").read_text())
+        self.assertEqual(m["launch_handler"]["client_mode"], "navigate-new")
+        self.assertEqual(m["file_handlers"][0]["launch_type"], "multiple-clients")
+        self.assertIn(".docx", next(iter(m["file_handlers"][0]["accept"].values())))
+        for icon in m["icons"]:
+            self.assertTrue((editor / icon["src"]).is_file())
+        worker = (editor / "sw.js").read_text()
+        self.assertNotIn("__TESTLAB_OFFLINE_", worker)
+        self.assertIn("../apps/prototype-shell.js", worker)
+        self.assertIn('"app.js"', worker)
 
     def test_reject_manifest_and_overlap(self):
         old = build_site.OUTPUT

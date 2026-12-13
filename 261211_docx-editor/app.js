@@ -10,6 +10,7 @@ import {installPanels} from './panels.js';
 import {readPackage,makeParts,overwriteAssessment,exportPackage,parseDoc} from './docx.js';
 import {pickOpen,pickSave,docxName,writeFile,chooseDestination} from './files.js';
 import 'prosemirror-tables/style/tables.css';
+import {installFileLaunch,registerOfflineShell} from './launch.js';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
 const storage=(()=>{try{return localStorage}catch{return null}})();
@@ -35,7 +36,7 @@ function refresh(mark=false){
 }
 function clean(s){dirty=false;status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
-function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
+function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{return await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
 function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles){
   hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
@@ -117,6 +118,7 @@ const openFile=guard(async(file,newHandle=null)=>{
   reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name,pkg.styles);
   if(!newHandle&&check.safe)clean('Opened copy');
   if(!check.safe)tell('This Word file includes XML or package parts outside the verified subset. Editing is available, but save a separate copy.');
+  return true;
 });
 async function requestOpen(){
   if(busy)return;
@@ -179,12 +181,16 @@ for(const c of [
   {id:'about',label:'About',glyph:'?',run:()=>$('help').showModal()}
 ])registry.add({...c,group:'action'});
 function toggleOutline(){if(matchMedia('(max-width:900px)').matches){const show=$('outline').classList.toggle('show');$('outlineToggle').setAttribute('aria-expanded',String(show))}else{prefs.outline=prefs.outline===false;applyPreferences();persistPrefs()}}
+registry.add({id:'queuedFile',label:'Open queued file',glyph:'↗',group:'action',run:()=>{if(fileLaunch.count())fileLaunch.next();else tell('No associated files waiting.')}});
+registry.add({id:'discardQueued',label:'Discard queued file',glyph:'×',group:'action',run:()=>{if(fileLaunch.count()&&confirm('Discard the next waiting file launch? The file itself is unchanged.')){fileLaunch.discard();tell('Queued file discarded.')}}});
 registry.validate();
 function slashTrigger(v){return !v.composing&&menu.hidden&&v.state.selection.empty&&v.state.selection.$from.parent.type===schema.nodes.paragraph&&v.state.selection.$from.parent.content.size===0}
 const seed=mount.cloneNode(true);mount.replaceChildren();view=mountEditor(mount,parseContent(seed),registry,(changed)=>{refresh(changed);updateFormat();if(typeof richBar!=='undefined')updateRichBar();panels?.updateFind()},{handleKeyDown(v,e){if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&slashTrigger(v)){e.preventDefault();showMenu('slash',v.coordsAtPos(v.state.selection.from));return true}return false},handleTextInput(v,from,to,text){if(text==='/'&&from===to&&slashTrigger(v)){v.dispatch(v.state.tr.setMeta('addToHistory',false));showMenu('slash',v.coordsAtPos(from));return true}return false},handleScrollToSelection:()=>holdScroll,onError:tell});
 const richBar=$('richBar');
 panels=installPanels({view,registry,prefs,persistPrefs,applyPreferences,getAppearance:()=>prefs.appearance,setAppearance,hideMenu,tell});
 applyPreferences();
+const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline,open:openFile,notify:tell});
+registerOfflineShell();
 function updateRichBar(){
   if(!view||!menu.hidden||detail.open||panels?.active()){richBar.hidden=true;return}
   const mode=imageAt(view.state)?'image':tableContext(view.state)?'table':currentCodeLanguage(view.state)!==null?'code':null;

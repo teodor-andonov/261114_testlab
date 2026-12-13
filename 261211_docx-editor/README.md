@@ -25,3 +25,6 @@ Restored keyboard/command-palette line movement (Alt+Up/Down), selection, duplic
 
 ## Release 0.2.4
 Removed Word page layout controls from Settings. New files/copies use fixed Calibri 12.5 pt, 1.5 line spacing, 9 pt after paragraphs, A4 and 1-inch margins. Safe same-file writes preserve supported existing styles. Title and body share the chosen editor font. Preferences persist across documents and reloads; no document content is stored in preferences.
+
+## Independent installation (v0.3.0)
+The app publishes at `/261114_testlab/docx-editor/` with its own manifest identity, `navigate-new` launch handler and `.docx` file handler (`multiple-clients`). Install via Chrome/Edge; choose Open with in the OS. Unsupported browsers retain file picker/download fallback. A reused dirty/busy client queues incoming files rather than replacing work. The assembled worker precaches the app shell and shared controls by content hash, waits for old windows to close before replacing its active cache, and never caches user documents. OS installation and file association are manual acceptance checks.

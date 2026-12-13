@@ -49,6 +49,20 @@ try{
   await send('Page.navigate',{url:base+'261211_docx-editor/?v=legacy#keep'});
   await until(()=>evaluate("location.pathname.endsWith('/docx-editor/')&&location.search==='?v=legacy'&&location.hash==='#keep'&&!!document.querySelector('.ProseMirror')"),15000);
   if(!await evaluate("document.querySelector('.testlab-home-button')?.href.endsWith('/apps/')"))throw Error('Standalone Home link is wrong');
+  await until(()=>evaluate("navigator.serviceWorker.controller?.scriptURL.endsWith('/docx-editor/sw.js')"),15000);
+  const installed=await send('Runtime.evaluate',{expression:"navigator.serviceWorker.getRegistration().then(r=>r.scope)",awaitPromise:true,returnByValue:true});
+  if(!installed.result.value.endsWith('/docx-editor/'))throw Error('Unexpected editor worker scope');
+  await send('Network.enable');
+  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  await send('Page.reload');
+  await until(()=>evaluate("!!document.querySelector('.ProseMirror')&&!!document.querySelector('.testlab-floating-controls')"),15000);
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__offlineDoc=await root.getFileHandle('offline.docx',{create:true});window.showSaveFilePicker=async()=>window.__offlineDoc;window.showOpenFilePicker=async()=>[window.__offlineDoc]})()",awaitPromise:true});
+  await evaluate("document.querySelector('#save').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),10000);
+  await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  console.log('Offline PWA: assembled app and shared UI load, native local DOCX save and reopen work without network');
   console.log('Chromium migration: old root worker retired, new gallery worker active, legacy URL preserves query/hash, editor and Home link resolve');
  }finally{
   await writeFile(join(root,'index.html'),oldIndex);await writeFile(join(root,'sw.js'),newWorker);

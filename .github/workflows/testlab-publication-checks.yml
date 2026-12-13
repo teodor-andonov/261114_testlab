@@ -8,7 +8,7 @@ on:
       - '.github/workflows/testlab-publication-checks.yml'
       - 'site.js'
       - 'sw.js'
-      - '261211_docx-editor/prototype.json'
+      - '261211_docx-editor/**'
   workflow_dispatch:
 
 permissions:
