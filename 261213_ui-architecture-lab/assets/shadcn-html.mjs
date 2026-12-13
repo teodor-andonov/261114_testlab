@@ -52,7 +52,7 @@ function tabsExample(d){
   ["Plan","Detail","Notes"].forEach((name,i)=>{list.append(make("button",{class:"tab-trigger",type:"button",role:"tab",id:"tab-"+i,"aria-controls":"panel-"+i,"aria-selected":String(i===0),...(i?{tabindex:"-1"}:{})},name));wrap.append(make("div",{class:"tab-content",role:"tabpanel",id:"panel-"+i,"aria-labelledby":"tab-"+i,tabindex:"0",...(i?{hidden:""}:{})},name+" content"));});
   const sync=()=>set({tab:list.querySelector('[aria-selected="true"]')?.textContent});d.append(wrap);sync();
   // Read the library-managed state instead of reimplementing tab behaviour.
-  new MutationObserver(sync).observe(list,{attributes:true,attributeFilter:["aria-selected"],subtree:true});
+  const o=new MutationObserver(sync);o.observe(list,{attributes:true,attributeFilter:["aria-selected"],subtree:true});dispose=()=>o.disconnect();
 }
 function accordionExample(d){
   // Multi-open uses the native details element, as documented by shadcn-html.
@@ -109,7 +109,7 @@ function reorderExample(d){
   const model=createModel(fixture),list=make("ul",{class:"sortable",role:"listbox","aria-label":"Objects"}),out=hint();
   fixture.objects.forEach(o=>list.append(make("li",{class:"sortable-item child",role:"option",draggable:"true",tabindex:0,"data-object-id":o.id},o.name)));
   // Upstream moves DOM nodes; translate its event to one domain operation.
-  list.addEventListener("sortable-change",e=>{const item=e.detail.item,next=item.nextElementSibling;if(next)model.reorder(item.dataset.objectId,next.dataset.objectId);else{const old=model.get().objects;const id=item.dataset.objectId;for(const o of old.slice(old.findIndex(o=>o.id===id)+1))model.reorder(o.id,id);}set(model.get());out.textContent=model.get().objects.map(o=>o.name).join(", ");});
+  list.addEventListener("sortable-change",e=>{const item=e.detail.item,next=item.nextElementSibling;model.reorder(item.dataset.objectId,next?.dataset.objectId??null);set(model.get());out.textContent=model.get().objects.map(o=>o.name).join(", ");});
   d.append(list,out);set(model.get());
 }
 function ideExample(d){dispose=mountIde(d,set);}

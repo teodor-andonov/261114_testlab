@@ -46,7 +46,7 @@ export function createModel(initial) {
   return {get:()=>clone(state),subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},select,
     clear(){state={...state,selection:[],anchor:null};notify();},
     edit(id,key,value){if(!["name","x","y","width","height"].includes(key))return false;let v=key==="name"?String(value).trim():Number(value);if(key==="name"?!v:(!Number.isFinite(v)||((key==="width"||key==="height")&&v<=0)))return false;const o=state.objects.find(x=>x.id===id);if(!o)return false;commit({...state,objects:state.objects.map(x=>x.id===id?{...x,[key]:v}:x)});return true;},
-    reorder(id,before){if(id===before||!state.objects.some(o=>o.id===id)||!state.objects.some(o=>o.id===before))return;const item=state.objects.find(o=>o.id===id),objects=state.objects.filter(o=>o.id!==id);objects.splice(objects.findIndex(o=>o.id===before),0,item);commit({...state,objects});},
+    reorder(id,before){if(id===before||!state.objects.some(o=>o.id===id)||(before!=null&&!state.objects.some(o=>o.id===before)))return;const item=state.objects.find(o=>o.id===id),objects=state.objects.filter(o=>o.id!==id);objects.splice(before==null?objects.length:objects.findIndex(o=>o.id===before),0,item);commit({...state,objects});},
     tab(tab){if(!["Plan","Detail"].includes(tab))return;state={...state,tab};notify();},
     undo(){if(!past.length)return;future.push(clone(state));state=past.pop();notify();},
     redo(){if(!future.length)return;past.push(clone(state));state=future.pop();notify();},
