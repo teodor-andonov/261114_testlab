@@ -59,6 +59,7 @@ jobs:
           done
           timeout 150s node tests/benchmark-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference || failed=1
           cp build/vendor/metrics.json /tmp/ui-lab-reference/source-metrics.json
+          timeout 100s node tests/integrated-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference || failed=1
           node tests/iteration-experiments.mjs /tmp/ui-lab-experiments /tmp/ui-lab-reference/iteration-metrics.json || failed=1
           if [ -d /tmp/ui-lab-experiments ]; then
             python3 -m http.server 8081 --bind 127.0.0.1 --directory /tmp/ui-lab-experiments >/tmp/ui-lab-experiment-http.log 2>&1 &
