@@ -3,6 +3,7 @@ import {tmpdir} from "node:os";
 import {join,relative} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
+import {build as bundle} from "esbuild";
 const packages=[
  {name:"@ui-sdk/web",version:"0.1.0-beta.25",folder:"ui-sdk",license:"Apache-2.0",directory:"browser"},
  {name:"basecoat-css",version:"1.4.5",folder:"basecoat",files:["dist/basecoat.cdn.min.css","dist/js/all.min.js"]},
@@ -30,4 +31,6 @@ try{
  }
  await writeFile("build/vendor/package-assets.json",JSON.stringify(manifest,null,2)+"\n");
  console.log(JSON.stringify(manifest,null,2));
+ await bundle({entryPoints:["assets/react.jsx"],outfile:"build/assets/react.bundle.mjs",bundle:true,format:"esm",jsx:"automatic",minify:true,define:{"process.env.NODE_ENV":JSON.stringify("production")},legalComments:"linked",metafile:true}).then(async result=>{await writeFile("build/vendor/react-build.json",JSON.stringify(result.metafile,null,2));});
+ await mkdir("build/vendor/react",{recursive:true});for(const name of ["react","react-dom","scheduler"]){const dir=join("node_modules",name);await cp(join(dir,"LICENSE"),join("build/vendor/react",name+"-LICENSE"));await cp(join(dir,"package.json"),join("build/vendor/react",name+"-package.json"));}
 }finally{await rm(scratch,{recursive:true,force:true});}

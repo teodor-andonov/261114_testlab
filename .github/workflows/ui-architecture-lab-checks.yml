@@ -27,6 +27,8 @@ jobs:
         run: |
           find . -name '*.mjs' -print0 | xargs -0 -n1 node --check
           node --test tests/model.test.mjs
+      - name: Install pinned React and build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Build pinned local library assets
         run: npm run build
       - name: Native reference browser checks
