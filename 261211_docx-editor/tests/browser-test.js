@@ -274,11 +274,12 @@ try{
  check(mdParsed.warnings.length===0&&mdParsed.doc.textContent.includes('nested')&&mdParsed.doc.content.content.some(n=>n.type.name==='task_list'),'Markdown imports headings, marks, nested lists, tasks, code and table');
  const mdExport=await exportMarkdown(mdParsed.doc);
  check(mdExport.safe&&mdParsed.doc.eq((await readMarkdown(mdExport.text)).doc),'Markdown supported semantics round-trip '+JSON.stringify(mdExport.warnings));
- const sampleImage=richDoc.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
+ const sampleImage=fd.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
  const mdImageDoc=schema.nodes.doc.create(null,[sampleImage]),embedded=await exportMarkdown(mdImageDoc),reopenedImage=(await readMarkdown(embedded.text)).doc.firstChild;
- check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src,'Self-contained Markdown image bytes round-trip');
+ check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src&&embedded.warnings.length>0,'Self-contained image bytes round-trip; nonstandard resizing/align warned');
  const assets=await exportMarkdown(mdImageDoc,'assets','Fixture'),zipText=new TextDecoder().decode(await assets.blob.arrayBuffer());
  check(assets.blob.type==='application/zip'&&zipText.includes('Fixture.md')&&zipText.includes('assets/image-001.'),'Asset ZIP includes Markdown and binary image entries');
+ const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
  }

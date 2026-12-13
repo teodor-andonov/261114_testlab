@@ -61,6 +61,28 @@ try{
   await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),10000);
+  // Open and save Markdown offline via the actual app and OPFS-backed picker.
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__md=await root.getFileHandle('offline.md',{create:true});const w=await window.__md.createWritable();await w.write('# Offline Markdown\\n\\nA paragraph.\\n');await w.close();window.showOpenFilePicker=async()=>[window.__md]})()",awaitPromise:true});
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('.ProseMirror h1')?.textContent.includes('Offline Markdown')"),10000);
+  await evaluate("(()=>{const p=document.querySelector('.ProseMirror p'),r=document.createRange();r.selectNodeContents(p);r.collapse(false);document.querySelector('.ProseMirror').focus();getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
+  await delay(150);
+  await send('Input.insertText',{text:' Edited offline.'});
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Unsaved'"),5000);
+  await evaluate("document.querySelector('#save').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
+  const markdown=await send('Runtime.evaluate',{expression:"window.__md.getFile().then(f=>f.text())",awaitPromise:true,returnByValue:true});
+  if(!markdown.result.value.includes('Edited offline'))throw Error('Markdown same-file save failed');
+  console.log('Offline Markdown opened, edited and saved to its original .md handle');
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__mdExport=await root.getFileHandle('offline-copy.md',{create:true});window.__zipExport=await root.getFileHandle('offline-copy.zip',{create:true});window.showSaveFilePicker=async({suggestedName})=>suggestedName.endsWith('.zip')?window.__zipExport:window.__mdExport})()",awaitPromise:true});
+  for(const name of ['Export Markdown (embedded images)','Export Markdown + images (ZIP)']){
+    await evaluate("document.querySelector('#commands').click()");
+    await evaluate("(()=>{const n=[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes("+JSON.stringify(name)+"));n?.click();return !!n})()");
+    await until(()=>evaluate("document.querySelector('#notice').textContent.includes('Exported offline-copy.')"),10000);
+  }
+  const exported=await send('Runtime.evaluate',{expression:"Promise.all([window.__mdExport.getFile().then(f=>f.text()),window.__zipExport.getFile().then(f=>f.arrayBuffer()).then(b=>new TextDecoder().decode(b))])",awaitPromise:true,returnByValue:true});
+  if(!exported.result.value[0].includes('Edited offline')||!exported.result.value[1].includes('offline.md'))throw Error('Offline exports failed');
+  console.log('Offline embedded Markdown and Markdown ZIP export commands wrote actual local files');
   await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   console.log('Offline PWA: assembled app and shared UI load, native local DOCX save and reopen work without network');
   console.log('Chromium migration: old root worker retired, new gallery worker active, legacy URL preserves query/hash, editor and Home link resolve');

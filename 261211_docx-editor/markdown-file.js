@@ -16,7 +16,7 @@ function inline(tokens,w,marks=[]){
    case 'strong':inner('strong');break;
    case 'em':inner('em');break;
    case 'del':inner('strike');break;
-   case 'codespan':add(entities(t.text),M.code.create().addToSet(marks));break;
+   case 'codespan':add(t.text,M.code.create().addToSet(marks));break;
    case 'br':out.push(N.hard_break.create());break;
    case 'link':{const href=safeHref(entities(t.href));if(t.title)w.add('Link titles are not represented.');
     if(!href){w.add('Unsupported link target kept as text.');add(t.raw);break}
@@ -57,7 +57,9 @@ async function blocks(tokens,w){
 }
 export async function readMarkdown(text){
  if(typeof text!=='string'||text.length>100*1024*1024)throw Error('Markdown exceeds 100 MB limit.');
- const w=new Set(),nodes=await blocks(marked.lexer(text,{gfm:true,breaks:false}),w);
+ const w=new Set(),tokens=marked.lexer(text,{gfm:true,breaks:false});
+ if(Object.keys(tokens.links||{}).length)w.add('Reference-style link definitions are normalised on export.');
+ const nodes=await blocks(tokens,w);
  const doc=N.doc.createAndFill(null,nodes.length?nodes:[para()]);if(!doc)throw Error('Markdown cannot be represented.');doc.check();return {doc,warnings:[...w]};
 }
 function escapeText(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/([\\*_~\x60\[\]#!|>+\-.])/g,'\\$1')}
