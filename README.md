@@ -1,6 +1,6 @@
 # Testlab
 
-A gallery of independent, small web prototypes on GitHub Pages. The **Testlab landing page is the only PWA** currently shipped. Prototypes are ordinary web apps by default; they do not need manifests, service workers, install prompts, or a common framework.
+A gallery of independent, small web prototypes on GitHub Pages. The Testlab gallery is an installable PWA; selected mature apps can be independently installed from sibling publication paths. Prototypes are ordinary web apps by default; they do not need manifests, service workers, install prompts, or a common framework.
 
 ## Layout
 
@@ -27,16 +27,9 @@ Open https://teodor-andonov.github.io/261114_testlab/ in Chrome on Android and c
 
 ## Scope and isolation
 
-GitHub Pages serves this project at `https://teodor-andonov.github.io/261114_testlab/`, a **path on a shared GitHub Pages origin**, not a separate domain.
+The GitHub Pages project root redirects to `/261114_testlab/apps/`. Source folders keep their dated names. The assembly step publishes ordinary prototypes inside the gallery and explicitly designated `standalonePath` apps as siblings (e.g. `/261114_testlab/docx-editor/`). The gallery ID remains `/261114_testlab/` for existing installs; its new scope and start URL are `/261114_testlab/apps/`. The root manifest remains an identity-compatible migration alias and the old root worker retires without forcing reloads. Legacy prototype URLs redirect, preserving query strings and fragments.
 
-- Installed app identity: `/261114_testlab/` (manifest `id`).
-- Manifest `start_url` and `scope`: `./` relative to the manifest in `/261114_testlab/`.
-- Service worker registration: `./sw.js` with scope `./`; resolved scope is `/261114_testlab/`.
-- Service worker fetch handler intercepts **only gallery shell files**, not any `YYMMDD_app-name/` assets.
-- Cache prefix: `testlab-gallery-`; local theme preference key: `testlab-theme`.
-- Other repositories (sibling URL paths) and their service-worker registrations are not modified.
-
-The GitHub Pages **origin is shared** across project repositories. Browser storage APIs can be origin-wide; use namespaced keys and database names in each prototype. Linkbook still uses IndexedDB, but no longer installs as a separate PWA. Its old exact-scope worker is unregistered when Linkbook opens. An already installed Linkbook shortcut may need removal from the device.
+All applications share the same origin. Namespace caches and storage; independent PWAs have disjoint scopes, not security isolation. Existing installed gallery instances may need to be closed and reopened online for manifest/worker updates. The OS/browser controls installation migration timing.
 
 ## Local preview
 
