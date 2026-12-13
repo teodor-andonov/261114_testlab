@@ -34,7 +34,7 @@ export const lessons=[
 ["Components","accordion","A component groups markup, styling and behaviour into a reusable unit. Native HTML already has several useful components."],
 ["Application state","multi","State is data describing the current situation. A view reads state and user interactions modify it."],
 ["Shared data and history","ide","An object model can remain independent of the frontend. The canvas, explorer and inspector all read it."],
-["Interaction libraries","search","An interaction library may provide the behaviour of a searchable select while you decide how it looks. Compare actual library variants once implemented."],
-["Frameworks and Web Components","ide","Select C and compare with A. Custom elements use connectedCallback, properties and custom events; the button uses an open Shadow DOM and a slot. React uses a different mechanism (its variants remain planned)."],
+["Interaction libraries","search","An interaction library may provide the behaviour of a searchable select while you decide how it looks. Compare the real Basecoat, shadcn-html, Franken UI and UI SDK variants. Their actual APIs handle interactions, while the application still owns the model and commands."],
+["Frameworks and Web Components","ide","Select C and compare with A. Custom elements use connectedCallback, properties and custom events; the button uses an open Shadow DOM and a slot. G uses UI SDK custom elements; H uses React function components and hooks. Compare actual implementations, with the React library versions I and J still pending."],
 ["Design systems and dependencies","resize","A design system specifies reusable visual and interaction conventions. A library supplies code; build dependencies transform code before publication. This lab uses a neutral reference, not the unfinished TA design system."]
 ];
