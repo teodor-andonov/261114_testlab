@@ -3,7 +3,7 @@ export const stacks=[
 ["C","Native Web Components","assets/components.html"],
 ["D","Basecoat (experimental parity)","assets/basecoat.html"],
 ["E","shadcn-html (experimental parity)","assets/shadcn-html.html"],
-["F","Franken UI",null],
+["F","Franken UI (experimental parity)","assets/franken.html"],
 ["G","Vanilla + UI SDK",null],
 ["H","React + CSS",null],
 ["I","React + shadcn + Base UI",null],
