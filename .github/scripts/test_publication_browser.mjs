@@ -78,7 +78,8 @@ try{
   for(const name of ['Export Markdown (embedded images)','Export Markdown + images (ZIP)']){
     await evaluate("document.querySelector('#commands').click()");
     await evaluate("(()=>{const n=[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes("+JSON.stringify(name)+"));n?.click();return !!n})()");
-    await until(()=>evaluate("document.querySelector('#notice').textContent.includes('Exported offline-copy.')"),10000);
+    const suffix=name.includes('ZIP')?'zip':'md';
+    await until(()=>evaluate("document.querySelector('#notice').textContent==='Exported offline-copy."+suffix+"'"),10000);
   }
   const exported=await send('Runtime.evaluate',{expression:"Promise.all([window.__mdExport.getFile().then(f=>f.text()),window.__zipExport.getFile().then(f=>f.arrayBuffer()).then(b=>new TextDecoder().decode(b))])",awaitPromise:true,returnByValue:true});
   if(!exported.result.value[0].includes('Edited offline')||!exported.result.value[1].includes('offline.md'))throw Error('Offline exports failed');
