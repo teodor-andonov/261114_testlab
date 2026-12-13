@@ -6,8 +6,8 @@ export const stacks=[
 ["F","Franken UI (experimental parity)","assets/franken.html"],
 ["G","Vanilla + UI SDK (experimental parity)","assets/sdk.html"],
 ["H","React + CSS (experimental parity)","assets/react.html"],
-["I","React + shadcn + Base UI",null],
-["J","React + shadcn-style UI SDK",null]
+["I","React + shadcn + Base UI (experimental parity)","assets/react-base.html"],
+["J","React + shadcn + UI SDK (experimental parity)","assets/react-sdk.html"]
 ];
 export const examples=[
 ["button","Button","A native button already provides focus, keyboard activation and click events. JS defines what happens on activation."],
@@ -35,6 +35,6 @@ export const lessons=[
 ["Application state","multi","State is data describing the current situation. A view reads state and user interactions modify it."],
 ["Shared data and history","ide","An object model can remain independent of the frontend. The canvas, explorer and inspector all read it."],
 ["Interaction libraries","search","An interaction library may provide the behaviour of a searchable select while you decide how it looks. Compare the real Basecoat, shadcn-html, Franken UI and UI SDK variants. Their actual APIs handle interactions, while the application still owns the model and commands."],
-["Frameworks and Web Components","ide","Select C and compare with A. Custom elements use connectedCallback, properties and custom events; the button uses an open Shadow DOM and a slot. G uses UI SDK custom elements; H uses React function components and hooks. Compare actual implementations, with the React library versions I and J still pending."],
+["Frameworks and Web Components","ide","Select C and compare with A. Custom elements use connectedCallback, properties and custom events; the button uses an open Shadow DOM and a slot. G uses UI SDK custom elements; H uses React function components and hooks. Compare actual implementations, and I/J use actual copied shadcn registry components on Base UI and UI SDK."],
 ["Design systems and dependencies","resize","A design system specifies reusable visual and interaction conventions. A library supplies code; build dependencies transform code before publication. This lab uses a neutral reference, not the unfinished TA design system."]
 ];

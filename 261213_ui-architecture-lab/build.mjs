@@ -1,6 +1,6 @@
 import {cp,mkdir,rm,mkdtemp,readFile,writeFile,stat,readdir} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join,relative} from "node:path";
+import {join,relative,resolve} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {build as bundle} from "esbuild";
@@ -31,6 +31,13 @@ try{
  }
  await writeFile("build/vendor/package-assets.json",JSON.stringify(manifest,null,2)+"\n");
  console.log(JSON.stringify(manifest,null,2));
- await bundle({entryPoints:["assets/react.jsx"],outfile:"build/assets/react.bundle.mjs",bundle:true,format:"esm",jsx:"automatic",minify:true,define:{"process.env.NODE_ENV":JSON.stringify("production")},legalComments:"linked",metafile:true}).then(async result=>{await writeFile("build/vendor/react-build.json",JSON.stringify(result.metafile,null,2));});
- await mkdir("build/vendor/react",{recursive:true});for(const name of ["react","react-dom","scheduler"]){const dir=join("node_modules",name);await cp(join(dir,"LICENSE"),join("build/vendor/react",name+"-LICENSE"));await cp(join(dir,"package.json"),join("build/vendor/react",name+"-package.json"));}
+ const registryAliases={name:"shadcn-registry-aliases",setup(api){api.onResolve({filter:/^cn$/},()=>({path:resolve("vendor/shadcn/registry-helpers.jsx")}));api.onResolve({filter:/^@\/app\/.*icon-placeholder$/},()=>({path:resolve("vendor/shadcn/registry-helpers.jsx")}));api.onResolve({filter:/^@\/registry\/bases\//},({path})=>({path:resolve("vendor/shadcn",path.replace("@/registry/bases/","").replace("/ui/","/")+".tsx")}));}};
+ for(const entry of ["react","react-base","react-sdk"]){
+   const result=await bundle({entryPoints:["assets/"+entry+".jsx"],outfile:"build/assets/"+entry+".bundle.mjs",bundle:true,format:"esm",jsx:"automatic",minify:true,define:{"process.env.NODE_ENV":JSON.stringify("production")},legalComments:"linked",metafile:true,plugins:[registryAliases]});
+   await writeFile("build/vendor/"+entry+"-build.json",JSON.stringify(result.metafile,null,2));
+ }
+ await mkdir("build/vendor/react",{recursive:true});for(const name of ["react","react-dom","scheduler","@base-ui/react","@ui-sdk/react","@ui-sdk/core","class-variance-authority","clsx","tailwind-merge","cmdk","lucide-react","react-resizable-panels"]){const dir=join("node_modules",name),filename=name.replaceAll("/","-").replace("@","");const meta=JSON.parse(await readFile(join(dir,"package.json"),"utf8"));await cp(join(dir,"package.json"),join("build/vendor/react",filename+"-package.json"));let found=false;for(const n of ["LICENSE","LICENSE.md","LICENSE.txt","license"]){try{await cp(join(dir,n),join("build/vendor/react",filename+"-LICENSE"));found=true;break;}catch(e){if(e.code!=="ENOENT")throw e;}}if(!found)throw Error("Missing license file for "+name+" ("+meta.license+")");}
+ await cp("package.json","build/vendor/react/package.json");
+ try{await cp("package-lock.json","build/vendor/react/package-lock.json")}catch(e){if(e.code!=="ENOENT")throw e}
+
 }finally{await rm(scratch,{recursive:true,force:true});}
