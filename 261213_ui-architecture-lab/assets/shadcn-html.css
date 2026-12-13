@@ -14,3 +14,12 @@ dialog.dialog{width:min(280px,90%);max-width:none;padding:16px}.dialog-content{p
 .sortable-item{padding:6px 9px;border:1px solid var(--line);border-radius:5px;cursor:grab}.sortable-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .command{background:var(--surface);color:var(--ink)}.context-menu{color:var(--ink);background:var(--surface)}
 .ide .tree{display:block}.ide .tree-group{padding-left:0}.ide .tree-leaf{font-size:12px;padding:4px 7px}.ide .tree-branch-trigger{padding:4px 7px}.ide .ide-tabs{padding:6px;gap:5px;border-bottom:1px solid var(--line);background:var(--surface)}.ide .ide-tabs .tab-trigger{font-size:12px;padding:4px 7px}
+
+/* Upstream sortable/tree item boxes must not add a second visible box around the reference row. */
+#demo .ide .tree .sortable-item{background:transparent;border:0;padding:0;border-radius:0;box-shadow:none;min-height:0;color:var(--ink)}
+#demo .ide .tree-group{display:grid;gap:2px}
+#demo .ide .tree .tree-leaf{font:12px/1.45 system-ui,sans-serif;display:block;width:100%;padding:4px 7px 4px 22px;color:var(--ink);background:transparent;border:0;box-shadow:none;border-radius:5px}
+#demo .ide .tree-item[aria-selected=true]>.tree-leaf{background:var(--active);color:var(--ink)}
+#demo .ide .tree-branch-trigger{font:12px/1.45 system-ui,sans-serif;padding:4px 7px;display:list-item;list-style-position:inside;cursor:pointer;color:var(--ink)}
+#demo .ide .tree-branch-trigger::before,#demo .ide .tree-branch-trigger::after{display:none}
+#demo .ide .tree-branch-trigger::-webkit-details-marker{font-size:10px}
