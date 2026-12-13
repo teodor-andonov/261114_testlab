@@ -9,7 +9,7 @@ const [browser, base, output = "reference-screenshots", variant = "A"] = process
 if (!browser || !base) throw Error("Pass Chromium executable and served prototype URL");
 const profile = await mkdtemp(join(tmpdir(), "ui-lab-chrome-"));
 const chrome = spawn(browser, ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--no-first-run", "--remote-debugging-port=0", "--user-data-dir="+profile, "about:blank"], {stdio:"ignore"});
-let socket;
+let socket, evaluate;
 const errors = [];
 async function until(fn, ms=10000) {
   const end=Date.now()+ms;
@@ -24,7 +24,7 @@ try {
   let id=0; const pending=new Map();
   socket.addEventListener("message",event=>{const msg=JSON.parse(event.data),p=pending.get(msg.id);if(p){pending.delete(msg.id);msg.error?p.reject(Error(msg.error.message)):p.resolve(msg.result)}else if(msg.method==="Runtime.exceptionThrown")errors.push(msg.params.exceptionDetails.text+" "+(msg.params.exceptionDetails.exception?.description||""));});
   function send(method,params={}){return new Promise((resolve,reject)=>{const n=++id;pending.set(n,{resolve,reject});socket.send(JSON.stringify({id:n,method,params}));});}
-  async function evaluate(expression){const r=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result?.value;}
+  evaluate = async function(expression){const r=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result?.value;}
   await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await mkdir(output,{recursive:true});
@@ -63,4 +63,4 @@ try {
   await click(".ide-tabs li:nth-child(2) a");await until(()=>evaluate("document.querySelector('.viewport svg').getAttribute('aria-label')==='Detail view'"));
   await open("ide","dark",390);await screenshot("ide-dark-390");
   assert.deepEqual(errors,[]);console.log("F: component and representative IDE workflows passed (visual parity not established).");
-} catch(error){console.error("F diagnostic",await evaluate("({url:location.href,html:document.querySelector('#demo')?.outerHTML,active:document.activeElement?.outerHTML})"),errors);throw error;} finally {socket?.close();chrome.kill();await delay(250);await rm(profile,{recursive:true,force:true});}
+} catch(error){console.error("F diagnostic",await evaluate?.("({url:location.href,html:document.querySelector('#demo')?.outerHTML,active:document.activeElement?.outerHTML})").catch(()=>null),errors);throw error;} finally {socket?.close();chrome.kill();await delay(250);await rm(profile,{recursive:true,force:true});}

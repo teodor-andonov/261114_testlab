@@ -40,14 +40,19 @@ jobs:
             sleep 1
           done
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/A A
-          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/C C
-          python3 tests/compare_screenshots.py /tmp/ui-lab-reference
-          timeout 120s node tests/shadcn-html-spike.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/E E
-          timeout 120s node tests/basecoat-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/D D
-          timeout 120s node tests/franken-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/F F
-          python3 tests/compare_screenshots.py /tmp/ui-lab-reference D E F
+          failed=0
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/A A || failed=1
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/C C || failed=1
+          python3 tests/compare_screenshots.py /tmp/ui-lab-reference || failed=1
+          timeout 120s node tests/shadcn-html-spike.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/E E || failed=1
+          timeout 120s node tests/basecoat-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/D D || failed=1
+          timeout 120s node tests/franken-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/F F || failed=1
+          for variant in D E F; do
+            python3 tests/compare_screenshots.py /tmp/ui-lab-reference "$variant" || failed=1
+          done
+          exit "$failed"
       - name: Verify assembled static lab and release identity
+        if: always()
         working-directory: .
         run: |
           python3 .github/scripts/build_site.py --skip-migration-checks
