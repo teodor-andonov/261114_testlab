@@ -40,7 +40,9 @@ try {
   await open("inputs");await input('input[type="text"]',"Facade");assert.match(await text(".hint"),/Facade/);
   await open("select");await input("select","Core");assert.equal(await text(".hint"),"Selected: Core");
   await open("tabs");await key('[role="tab"]',"ArrowRight");assert.equal(await text('[role="tabpanel"]:not([hidden])'),"Detail content");
-  await open("tooltip");await evaluate("document.querySelector('button').focus()");await until(()=>evaluate("document.querySelector('[role=tooltip]').matches(':popover-open')"));
+  await open("tooltip");await until(()=>evaluate("document.querySelector('[data-tooltip-trigger]').hasAttribute('data-init')"));
+  await send("Page.bringToFront");await evaluate("(()=>{const b=document.querySelector('button');b.blur();b.focus();return true})()");
+  try{await until(()=>evaluate("document.querySelector('[role=tooltip]').matches(':popover-open')"));}catch(error){console.error("Tooltip diagnostic",await evaluate("({html:document.querySelector('#demo').outerHTML,active:document.activeElement?.outerHTML,hasFocus:document.hasFocus(),popover:document.querySelector('[role=tooltip]').popover})"),errors);throw error;}
   await open("dialog");await click("button");await input("input","Facade");await click('button[type="submit"]');await until(async()=>await text(".hint")==="Name: Facade");
   await open("accordion");await click("summary");assert.equal(await evaluate("document.querySelector("+"'details'"+").open"),true);
   await open("button","dark",390);await click("button");assert.match(await text(".hint"),/Activated 1 times/);await screenshot("button-dark-390");
