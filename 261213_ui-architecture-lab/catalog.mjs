@@ -4,7 +4,7 @@ export const stacks=[
 ["D","Basecoat (experimental parity)","assets/basecoat.html"],
 ["E","shadcn-html (experimental parity)","assets/shadcn-html.html"],
 ["F","Franken UI (experimental parity)","assets/franken.html"],
-["G","Vanilla + UI SDK",null],
+["G","Vanilla + UI SDK (experimental parity)","assets/sdk.html"],
 ["H","React + CSS",null],
 ["I","React + shadcn + Base UI",null],
 ["J","React + shadcn-style UI SDK",null]
