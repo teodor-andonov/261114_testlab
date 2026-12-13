@@ -6,3 +6,11 @@
 .accordion{display:grid;gap:14px}.accordion-item{border:0}.accordion-trigger{display:list-item;padding:0;font:inherit}.accordion-content{padding:0}
 dialog.dialog{width:min(280px,90%);max-width:none;padding:16px}.dialog-content{padding:0;gap:6px;background:transparent;border:0;box-shadow:none}.dialog-header,.dialog-body,.dialog-footer{padding:0}
 .tooltip[popover]{padding:5px 8px;background:var(--ink);color:var(--surface);border:0;border-radius:4px;font:12px/1.45 system-ui,sans-serif;box-shadow:none}
+
+/* Upstream component markup and default popover/modal mechanics retained. */
+.combobox{width:100%}.combobox-content{min-width:200px;background:var(--surface);color:var(--ink)}.combobox-item,.command-item{font:inherit}
+.tree,.tree-group,.sortable{list-style:none;margin:0;padding:0}.tree-group{padding-left:15px}.tree .tree-leaf{width:100%;justify-content:start;text-align:left;border:0;background:transparent;color:var(--ink)}
+.tree-item[aria-selected=true]>.tree-leaf{background:var(--active)}.tree-branch-trigger{font:inherit;color:var(--ink);cursor:pointer;padding:6px 9px}.tree-branch:not([open])>.tree-group{display:none}
+.sortable-item{padding:6px 9px;border:1px solid var(--line);border-radius:5px;cursor:grab}.sortable-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.command{background:var(--surface);color:var(--ink)}.context-menu{color:var(--ink);background:var(--surface)}
+.ide .tree{display:block}.ide .tree-group{padding-left:0}.ide .tree-leaf{font-size:12px;padding:4px 7px}.ide .tree-branch-trigger{padding:4px 7px}.ide .ide-tabs{padding:6px;gap:5px;border-bottom:1px solid var(--line);background:var(--surface)}.ide .ide-tabs .tab-trigger{font-size:12px;padding:4px 7px}
