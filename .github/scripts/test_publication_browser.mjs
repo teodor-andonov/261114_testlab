@@ -96,6 +96,7 @@ try{
     await writeFile(printFile,Buffer.from(r.data,'base64'));
     const text=execFileSync('pdftotext',['-layout',printFile,'-'],{encoding:'utf8'});
     const info=execFileSync('pdfinfo',[printFile],{encoding:'utf8'});
+    const images=execFileSync('pdfimages',['-list',printFile],{encoding:'utf8'});if(!/^\s*\d+\s+\d+\s+image\s/m.test(images))throw Error('PDF missing embedded image');
     if(!/Page size:\s+595(?:\.\d+)? x 841(?:\.\d+)? pts/.test(info)&&!info.includes('(A4)'))throw Error('Unexpected PDF page size '+info);
     const pages=Number(info.match(/Pages:\s+(\d+)/)?.[1]);if(pages<2)throw Error('Expected multipage PDF');
     if(!text.includes('Hidden section must print')||!text.includes('Cell value')||!text.includes('Paragraph 74')||text.includes('filename-only-print')||text.includes('Outline'))throw Error('Printed content incorrect '+text.slice(0,500));

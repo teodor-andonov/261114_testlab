@@ -142,7 +142,7 @@ try{
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
  await until(()=>evaluate("document.querySelector('#optionsPanel').dataset.panel==='find'&&!document.querySelector('#optionsPanel').hidden"),5000);
  await evaluate("(()=>{const n=document.querySelector('#findQuery');n.value='long line';n.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
- await until(()=>evaluate("document.querySelector('#findCount').textContent.includes('matches')"),5000);
+ await until(()=>evaluate("parseInt(document.querySelector('#findCount').textContent,10)>0"),5000);
  await evaluate("(()=>{document.querySelector('#replaceQuery').value='short line';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Replace all').click();return true})()");
  await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('short line')&&!document.querySelector('.ProseMirror').textContent.includes('long line')"),5000);
  await evaluate("document.querySelector('#optionsClose').click()");
