@@ -68,3 +68,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 /* Editor-only font and title sizing. */
 .paper .title{font-family:var(--doc-font,Calibri,system-ui,sans-serif);font-size:var(--title-size,31.5pt)}
+
+/* Local file management: same quiet dialog treatment as the editor. */
+#localFiles{width:min(620px,calc(100vw - 32px));max-height:85vh}
+.local-files-list{display:grid;gap:8px;max-height:55vh;overflow:auto}
+.local-file-row{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.local-file-row>div{flex:1;min-width:0}.local-file-row strong,.local-file-row small{display:block;overflow-wrap:anywhere}.local-file-row small{opacity:.65;font-size:12px}
+.local-file-row button{white-space:nowrap}#localFiles .detail-actions{flex-wrap:wrap}

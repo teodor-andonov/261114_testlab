@@ -13,12 +13,14 @@ import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
 import {installPrint} from './print.js';
+import {createLocalFiles,assertRecoveryDestination} from './local-files.js';
+import {installLocalFilesPanel} from './local-files-panel.js';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
 const PREF_KEY='testlab-docx-editor-prefs-v1';
 const storage=(()=>{try{return localStorage}catch{return null}})();
 const prefs=loadPreferences(storage,PREF_KEY,{canvasWidth:720,outline:true,shortcuts:{},appearance:defaultAppearance});
 const registry=createCommands(prefs.shortcuts&&typeof prefs.shortcuts==='object'?prefs.shortcuts:{});
-let originalStyles=normalizeStyles(),panels,sourceFormat='docx';
+let originalStyles=normalizeStyles(),panels,sourceFormat='docx',localFiles,filePanel,protectedSource=null;
 prefs.appearance=normalizeAppearance(prefs.appearance);
 function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
 function applyPreferences(){applyAppearance(document.querySelector('.paper'),prefs.appearance);document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
@@ -27,7 +29,7 @@ let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalNa
 function tell(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,9000)}
 function status(s){$('state').textContent=s}
 function refresh(mark=false){
-  if(mark){dirty=true;status(assessment.safe?'Unsaved':'Unsaved · copy only')}
+  if(mark){dirty=true;status(assessment.safe?'Unsaved':'Unsaved · copy only');queueDraft()}
   $('crumb').textContent=title.value.trim()||'Untitled';
   const nav=$('headings');nav.replaceChildren();
   for(const h of view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')){
@@ -36,11 +38,12 @@ function refresh(mark=false){
   }
   if(!nav.children.length){const x=document.createElement('div');x.className='empty';x.textContent='Headings appear here';nav.append(x)}
 }
-function clean(s){dirty=false;status(s);refresh()}
+function queueDraft(){if(localFiles&&view&&dirty)localFiles.schedule({name:title.value,format:sourceFormat,doc:view.state.doc.toJSON(),sourceName:protectedSource?.name||originalName,sourceHandle:protectedSource?.handle||handle})}
+function clean(s){dirty=false;localFiles?.clearCurrent().catch(()=>{});status(s);refresh()}
 function canReplace(){return !dirty||confirm('Discard unsaved changes? Save a copy first if needed.')}
 function guard(fn){return async(...args)=>{if(busy)return;busy=true;try{return await fn(...args)}catch(e){if(e.name!=='AbortError')tell(e.message||String(e))}finally{busy=false}}}
 function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='',styles=defaultStyles,sourceType='docx'){
-  sourceFormat=sourceType;hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
+  protectedSource=null;sourceFormat=sourceType;hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
 function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
@@ -123,6 +126,7 @@ const openFile=guard(async(file,newHandle=null)=>{
     const warnings=[...new Set([...parsed.warnings,...roundtrip.warnings])];
     reset(parsed.doc,baseName(file.name),newHandle,bytes,{safe:!warnings.length,warnings},file.name,defaultStyles,'md');
     if(!newHandle&&!warnings.length)clean('Opened copy');
+    if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
     if(warnings.length)tell('Markdown is copy-only: '+warnings.join(' '));
     return true;
   }
@@ -131,6 +135,7 @@ const openFile=guard(async(file,newHandle=null)=>{
   const check=overwriteAssessment(pkg,makeParts(serializeContent(doc),pkg.styles));
   reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name,pkg.styles);
   if(!newHandle&&check.safe)clean('Opened copy');
+  if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
   if(!check.safe)tell('This Word file includes XML or package parts outside the verified subset. Editing is available, but save a separate copy.');
   return true;
 });
@@ -155,7 +160,7 @@ function checkedParts(doc,outputStyles){
 const saveDoc=guard(async(as=false)=>{
   const revision=view.state.doc,revisionTitle=title.value,format=sourceFormat;
   const md=format==='md'?await exportMarkdown(revision):null,copyOnly=!assessment.safe||!!md&&!md.safe,detached=!!baseline&&!handle;
-  const name=exportName(title.value+(copyOnly||detached?' copy':''),format),fixedStyles=normalizeStyles(defaultStyles);
+  const name=exportName(title.value+(copyOnly||detached||protectedSource?' copy':''),format),fixedStyles=normalizeStyles(defaultStyles);
   let target=handle;
   if(as||!target||copyOnly){
     if(copyOnly&&!confirm((md?'Markdown conversion may omit unsupported features. '+[...new Set([...(assessment.warnings||[]),...md.warnings])].join(' '):'This document contains unsupported Word features.')+'\nSave a separate editable copy? The original will remain unchanged.'))return;
@@ -167,12 +172,14 @@ const saveDoc=guard(async(as=false)=>{
     }
   }
   if(fileFormat(target.name)!==format)throw Error('Choose a .'+format+' filename.');
+  await assertRecoveryDestination(target,protectedSource);
   if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
   const expected=await chooseDestination(target,handle,{...assessment,safe:!copyOnly},baseline),outputStyles=expected!==null?originalStyles:fixedStyles,blob=md?.blob||exportPackage(checkedParts(revision,outputStyles));
   await writeFile(target,blob,expected);
+  localFiles?.remember(target,format).catch(()=>{});
   if(md&&copyOnly){tell('Saved separate Markdown copy. Current document remains unchanged.');return}
-  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;originalStyles=outputStyles;
-  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');else{dirty=true;status('Unsaved')}
+  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;originalStyles=outputStyles;protectedSource=null;
+  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');else{dirty=true;status('Unsaved');queueDraft()}
   tell('Saved '+originalName);
 });
 const exportMd=guard(async(mode='embedded')=>{
@@ -182,16 +189,20 @@ const exportMd=guard(async(mode='embedded')=>{
   if(!target){if(!globalThis.showSaveFilePicker)download(result.blob,exportName(name,format));return}
   if(!target.name.toLowerCase().endsWith('.'+format))throw Error('Choose a .'+format+' filename.');
   if(handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Export to a different file; use Save for the current document.');
+  await assertRecoveryDestination(target,protectedSource);
   await writeFile(target,result.blob);tell('Exported '+target.name);
 });
 const exportWord=guard(async()=>{
   const name=exportName(title.value,'docx'),blob=exportPackage(checkedParts(view.state.doc,normalizeStyles(defaultStyles))),target=await pickSave(name);
   if(!target){if(!globalThis.showSaveFilePicker)download(blob,name);return}
   if(fileFormat(target.name)!=='docx'||handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a separate .docx file.');
+  await assertRecoveryDestination(target,protectedSource);
   await writeFile(target,blob);tell('Exported '+target.name);
 });
 for(const c of [
   {id:'new',label:'New document',glyph:'+',run:fresh},
+  {id:'recoverDrafts',label:'Recover unsaved work',glyph:'↺',run:()=>filePanel.show('drafts')},
+  {id:'recentFiles',label:'Recent files',glyph:'◷',run:()=>filePanel.show('recent')},
   {id:'open',label:'Open document',glyph:'↗',key:'Mod-o',run:requestOpen},
   {id:'save',label:'Save document',glyph:'↓',key:'Mod-s',run:()=>saveDoc()},
   {id:'saveAs',label:'Save As',glyph:'↘',key:'Mod-Shift-s',run:()=>saveDoc(true)},
@@ -217,7 +228,27 @@ const seed=mount.cloneNode(true);mount.replaceChildren();view=mountEditor(mount,
 const richBar=$('richBar');
 panels=installPanels({view,registry,prefs,persistPrefs,applyPreferences,getAppearance:()=>prefs.appearance,setAppearance,hideMenu,tell});
 applyPreferences();
-const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline,open:openFile,notify:tell});
+localFiles=createLocalFiles({notify:tell});
+const recover=guard(async(key)=>{
+ if(!canReplace())return false;
+ let recovered=false;
+ await localFiles.useDraft(key,async record=>{
+  const doc=schema.nodeFromJSON(record.doc);doc.check();
+  reset(doc,record.name||'Untitled',null,null,{safe:true},'',defaultStyles,record.format==='md'?'md':'docx');
+  protectedSource={name:record.sourceName||'',handle:record.sourceHandle||null};
+  refresh(true);
+  // Keep the previous snapshot if the new recovery write fails.
+  await localFiles.flush();
+  recovered=true;return true;
+ });
+ if(recovered){tell('Recovered an unsaved copy. Save as a separate file.');view.focus()}
+ return recovered;
+});
+filePanel=installLocalFilesPanel({store:localFiles,recover,openFile,pickOpen:requestOpen,notify:tell});
+localFiles.drafts().then(rows=>{if(rows.length&&!dirty&&!handle&&!busy)filePanel.show('drafts')}).catch(e=>tell('Local recovery unavailable: '+e.message));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)localFiles.flush().catch(()=>{})});
+window.addEventListener('pagehide',()=>{if(dirty)localFiles.flush().catch(()=>{})});
+const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline&&!filePanel.active(),open:openFile,notify:tell});
 registerOfflineShell();
 const printDocument=installPrint(()=>view.state.doc,tell);
 function updateRichBar(){
@@ -286,7 +317,7 @@ format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.clo
 format.onkeydown=e=>{if(e.key==='Escape'){format.hidden=true;view.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const buttons=[...format.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length].focus({preventScroll:true})}};
 document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!format.contains(e.target)&&!$('commands').contains(e.target))hideMenu();if(!format.contains(e.target)&&!menu.contains(e.target)&&!view.dom.contains(e.target))format.hidden=true});
 document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.isComposing||detail.open||$('help').open||panels?.isCapturing())return;
+  if(e.defaultPrevented||e.isComposing||detail.open||$('help').open||filePanel?.active()||panels?.isCapturing())return;
   const id=registry.match(e);if(!id)return;
   const global=['open','save','saveAs','commands','find','settings','shortcuts','outline','new','about'];
   if(!view.dom.contains(e.target)&&!format.contains(e.target)&&!global.includes(id))return;
