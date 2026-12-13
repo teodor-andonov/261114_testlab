@@ -5,7 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [browser, base, output = "reference-screenshots"] = process.argv.slice(2);
+const [browser, base, output = "reference-screenshots", variant = "A"] = process.argv.slice(2);
 if (!browser || !base) throw Error("Pass Chromium executable and served prototype URL");
 const profile = await mkdtemp(join(tmpdir(), "ui-lab-chrome-"));
 const chrome = spawn(browser, ["--headless=new", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--no-first-run", "--remote-debugging-port=0", "--user-data-dir="+profile, "about:blank"], {stdio:"ignore"});
@@ -28,9 +28,11 @@ try {
   await send("Runtime.enable");
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await mkdir(output,{recursive:true});
+  const preview=variant==="C"?"assets/components.html":"assets/native.html";
+  const queryScript="window.__labQuery = (selector, root=document) => { const direct=root.querySelector(selector); if(direct)return direct; for(const el of root.querySelectorAll(\"*\")){if(el.shadowRoot){const result=window.__labQuery(selector,el.shadowRoot);if(result)return result;}} return null; };";
   const screenshot=async name=>{const r=await send("Page.captureScreenshot",{format:"png"});await writeFile(join(output,name+".png"),Buffer.from(r.data,"base64"));};
-  async function open(example,theme="light",width=800){await send("Emulation.setDeviceMetricsOverride",{width,height:440,deviceScaleFactor:1,mobile:false});await send("Page.navigate",{url:new URL("assets/native.html?example="+example+"&theme="+theme,base).href});await until(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('#demo')?.firstElementChild"));await delay(80);}
-  const click=selector=>evaluate("document.querySelector("+JSON.stringify(selector)+").click()");
+  async function open(example,theme="light",width=800){await send("Emulation.setDeviceMetricsOverride",{width,height:440,deviceScaleFactor:1,mobile:false});await send("Page.navigate",{url:new URL(preview+"?example="+example+"&theme="+theme,base).href});await until(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('#demo')?.firstElementChild"));await evaluate(queryScript);await delay(80);}
+  const click=selector=>evaluate("window.__labQuery("+JSON.stringify(selector)+").click()");
   const input=(selector,value)=>evaluate("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
   const key=(selector,key,alt=false)=>evaluate("document.querySelector("+JSON.stringify(selector)+").dispatchEvent(new KeyboardEvent('keydown',{key:"+JSON.stringify(key)+",altKey:"+alt+",bubbles:true,cancelable:true}))");
   const text=selector=>evaluate("document.querySelector("+JSON.stringify(selector)+")?.textContent");
@@ -55,15 +57,16 @@ try {
   await evaluate("document.querySelector('iframe').contentDocument.querySelector('button').click()");
   await evaluate("[...document.querySelectorAll('#inspection-tabs button')].find(b=>b.textContent==='State').click()");
   await until(()=>evaluate("document.querySelector('#inspection-content').textContent.includes('\"count\": 1')"));
-  await evaluate("(()=>{const s=document.querySelector('#compare');s.value='A';s.dispatchEvent(new Event('change'));return true})()");
-  await until(()=>evaluate("document.querySelectorAll('.preview iframe').length===2&&[...document.querySelectorAll('.preview iframe')].every(f=>f.contentDocument?.querySelector('.demo button'))"));
+  await evaluate("(()=>{const s=document.querySelector('#compare');s.value='C';s.dispatchEvent(new Event('change'));return true})()");
+  await until(()=>evaluate("document.querySelectorAll('.preview iframe').length===2&&[...document.querySelectorAll('.preview iframe')].every(f=>(f.contentDocument?.querySelector('.demo button')||f.contentDocument?.querySelector('lab-action')?.shadowRoot?.querySelector('button')))"));
   await evaluate("document.querySelector('.preview iframe').contentDocument.querySelector('button').click()");
   await until(()=>evaluate("document.querySelector('#inspection-content').textContent.includes('\"count\": 1')&&document.querySelector('#inspection-content').textContent.includes('\"count\": 0')"));
   await evaluate("document.querySelector('#reset').click()");
   await until(()=>evaluate("document.querySelectorAll('#inspection-content pre').length===2&&[...document.querySelectorAll('#inspection-content pre')].every(x=>x.textContent.includes('\"count\": 0'))"));
   await evaluate("[...document.querySelectorAll('#inspection-tabs button')].find(b=>b.textContent==='Source').click()");
   await until(()=>evaluate("document.querySelector('#inspection-content').textContent.includes('buttonExample')"));
+  await until(()=>evaluate("document.querySelector('#inspection-content').textContent.includes('LabButton')"));
   await screenshot("lab-source-comparison-1280");
   assert.deepEqual(errors,[]);
-  console.log("Native controls, IDE edit/history, inspector, independent comparison, reset and reference screenshots passed.");
+  console.log(variant+": controls, IDE edit/history, inspector, independent A/C comparison, reset and reference screenshots passed.");
 } finally {socket?.close();chrome.kill();await delay(250);await rm(profile,{recursive:true,force:true});}

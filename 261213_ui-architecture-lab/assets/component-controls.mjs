@@ -36,7 +36,7 @@ export class LabAction extends HTMLElement {
     super();
     this.attachShadow({mode:"open"});
     this.shadowRoot.innerHTML = '<style>' +
-      ':host{display:block;min-width:0}button{box-sizing:border-box;width:100%;font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:5px;padding:6px 9px;cursor:pointer}' +
+      ':host{display:block;min-width:0}button{display:block;box-sizing:border-box;width:100%;font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:5px;padding:6px 9px;cursor:pointer}' +
       'button:hover{background:var(--muted)}button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}' +
       '</style><button type="button"><slot></slot></button>';
     this.shadowRoot.querySelector("button").addEventListener("click", () => {
@@ -217,13 +217,13 @@ export class LabSplitter extends LabControl {
     this.innerHTML='<div class="handle" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="20" aria-valuemax="65"></div>';
     const handle=this.firstElementChild, reverse=this.hasAttribute("reverse");
     handle.setAttribute("aria-label",reverse?"Resize right panel":"Resize left panel");
-    let percent=this.initial??45;
-    handle.setAttribute("aria-valuenow",String(Math.max(20,Math.min(65,percent))));
+    this.percent=this.initial??45;
+    handle.setAttribute("aria-valuenow",String(Math.max(20,Math.min(65,this.percent))));
     const apply=value=>{
-      percent=Math.max(20,Math.min(65,value));
-      this.panel.style.width=percent+"%";
-      handle.setAttribute("aria-valuenow",String(Math.round(percent)));
-      this.emit("lab-resize",{percent:Math.round(percent),reverse});
+      this.percent=Math.max(20,Math.min(65,value));
+      this.panel.style.width=this.percent+"%";
+      handle.setAttribute("aria-valuenow",String(Math.round(this.percent)));
+      this.emit("lab-resize",{percent:Math.round(this.percent),reverse});
     };
     this.on(handle,"pointerdown",e=>handle.setPointerCapture(e.pointerId));
     this.on(handle,"pointermove",e=>{
@@ -233,7 +233,7 @@ export class LabSplitter extends LabControl {
     });
     this.on(handle,"keydown",e=>{
       if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
-      e.preventDefault();apply(percent+(e.key==="ArrowLeft"?-5:5)*(reverse?-1:1));
+      e.preventDefault();apply(this.percent+(e.key==="ArrowLeft"?-5:5)*(reverse?-1:1));
     });
   }
 }

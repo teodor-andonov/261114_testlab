@@ -38,7 +38,9 @@ jobs:
             sleep 1
           done
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/A A
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/C C
+          python3 tests/compare_screenshots.py /tmp/ui-lab-reference
       - name: Verify assembled static lab and release identity
         working-directory: .
         run: |
@@ -55,7 +57,7 @@ jobs:
           assert 'data-version="0.1.0"' in markup
           assert release['projectCommits'][folder] in markup
           assert 'prototype-shell.js' in markup
-          for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css']:
+          for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css']:
               assert (target / file).is_file(), file
           assert 'prototype-shell.js' not in (target / 'assets/native.html').read_text()
           print('Assembled UI Lab route:', release['projectPaths'][folder])

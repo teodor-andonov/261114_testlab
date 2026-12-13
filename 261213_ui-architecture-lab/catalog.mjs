@@ -1,6 +1,6 @@
 export const stacks=[
 ["A","Vanilla HTML / CSS / JS","assets/native.html"],
-["C","Native Web Components",null],
+["C","Native Web Components","assets/components.html"],
 ["D","Basecoat",null],
 ["E","shadcn-html",null],
 ["F","Franken UI",null],
@@ -35,6 +35,6 @@ export const lessons=[
 ["Application state","multi","State is data describing the current situation. A view reads state and user interactions modify it."],
 ["Shared data and history","ide","An object model can remain independent of the frontend. The canvas, explorer and inspector all read it."],
 ["Interaction libraries","search","An interaction library may provide the behaviour of a searchable select while you decide how it looks. Compare actual library variants once implemented."],
-["Frameworks and Web Components","ide","Native custom elements and React use different mechanisms to compose and update UIs. Future variants are marked unavailable until they are genuinely implemented."],
+["Frameworks and Web Components","ide","Select C and compare with A. Custom elements use connectedCallback, properties and custom events; the button uses an open Shadow DOM and a slot. React uses a different mechanism (its variants remain planned)."],
 ["Design systems and dependencies","resize","A design system specifies reusable visual and interaction conventions. A library supplies code; build dependencies transform code before publication. This lab uses a neutral reference, not the unfinished TA design system."]
 ];
