@@ -40,10 +40,10 @@ try {
   await open("inputs");await input('input[type="text"]',"Facade");assert.match(await text(".hint"),/Facade/);
   await open("select");await input("select","Core");assert.equal(await text(".hint"),"Selected: Core");
   await open("tabs");await until(()=>evaluate("!!document.querySelector('.tabs').dataset.tabsInitialized"));await key('[role="tab"]',"ArrowRight");assert.equal(await text('[role="tabpanel"]:not([hidden])'),"Detail content");
-  await open("search");await until(()=>evaluate("!!document.querySelector('.combobox').dataset.comboboxInitialized"));await click('[role="combobox"]');await input('[role="combobox"]',"sl");await key('[role="combobox"]',"Enter");await until(async()=>await text(".hint")==="Selected: Slab");
+  await open("search");await until(()=>evaluate("!!document.querySelector('.combobox').dataset.comboboxInitialized"));await click('[role="combobox"]');await input('[role="combobox"]',"sl");await key('[role="combobox"]',"Home");await key('[role="combobox"]',"Enter");await until(async()=>await text(".hint")==="Selected: Slab");
   await open("palette");await input('[role="combobox"]',"undo");await key('[role="combobox"]',"Enter");await until(async()=>await text(".hint")==="Command: Undo");
   await open("tooltip");assert.equal(await evaluate("document.querySelector('[data-tooltip]').dataset.tooltip"),"Build the active model");await evaluate("document.querySelector('button').focus()");await screenshot("tooltip-light-800");
-  await open("context");await click("#target");await until(()=>evaluate("!document.querySelector('#actions').hidden"));await key('[role="menuitem"]',"ArrowDown");await evaluate("document.activeElement.click()");await until(()=>evaluate("document.querySelector('#actions').hidden"));
+  await open("context");await click("#target");await until(()=>evaluate("!document.querySelector('#actions').hidden"));await key("#target","ArrowDown");await click('[role="menuitem"]:nth-child(2)');await until(()=>evaluate("document.querySelector('#actions').hidden"));
   await open("dialog");await click(".demo>button");await input("input","Facade");await click('button[value="save"]');await until(async()=>await text(".hint")==="Name: Facade");
   await open("accordion");await click("summary");assert.equal(await evaluate("document.querySelector('details').open"),true);
   await open("resize");await until(()=>evaluate("!!document.querySelector('.resizable').dataset.resizableInitialized"));await key('[role="separator"]',"ArrowRight");assert.equal(await evaluate("document.querySelector('[role=separator]').getAttribute('aria-valuenow')"),"50");
@@ -55,4 +55,4 @@ try {
   await click(".ide-toolbar button:nth-child(4)");await input("dialog input","clear");await key("dialog input","Enter");await until(()=>evaluate("document.querySelector('.ide-status').textContent.includes('0 selected')"));
   await open("ide","dark",390);await screenshot("ide-dark-390");
   assert.deepEqual(errors,[]);console.log("D: component and IDE workflows passed (visual parity not established).");
-} finally {socket?.close();chrome.kill();await delay(250);await rm(profile,{recursive:true,force:true});}
+} catch(error){console.error("D diagnostic",await evaluate("({url:location.href,html:document.querySelector('#demo')?.outerHTML,active:document.activeElement?.outerHTML})"),errors);throw error;} finally {socket?.close();chrome.kill();await delay(250);await rm(profile,{recursive:true,force:true});}

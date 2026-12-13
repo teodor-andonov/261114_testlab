@@ -41,12 +41,13 @@ def png(path):
 
 root=Path(sys.argv[1])
 result=[]
-for name in ('button-light-800','ide-light-800','ide-dark-390'):
-    a=png(root/'A'/(name+'.png')); c=png(root/'C'/(name+'.png'))
-    if a[:3]!=c[:3]: raise ValueError('Screenshot dimensions differ: '+name)
-    w,h,ch=a[:3]
-    differences=sum(a[3][i:i+ch]!=c[3][i:i+ch] for i in range(0,len(a[3]),ch))
-    result.append({'example':name,'width':w,'height':h,'different_pixels':differences,'percentage':round(100*differences/(w*h),4)})
+for variant in sys.argv[2:] or ['C']:
+    for name in ('button-light-800','ide-light-800','ide-dark-390'):
+        a=png(root/'A'/(name+'.png')); c=png(root/variant/(name+'.png'))
+        if a[:3]!=c[:3]: raise ValueError('Screenshot dimensions differ: '+variant+' '+name)
+        w,h,ch=a[:3]
+        differences=sum(a[3][i:i+ch]!=c[3][i:i+ch] for i in range(0,len(a[3]),ch))
+        result.append({'variant':variant,'example':name,'width':w,'height':h,'different_pixels':differences,'percentage':round(100*differences/(w*h),4)})
 print(json.dumps(result,indent=2))
-(root/'pixel-comparison.json').write_text(json.dumps(result,indent=2)+'\n')
+(root/('pixel-comparison-'+('-'.join(sys.argv[2:]) or 'C')+'.json')).write_text(json.dumps(result,indent=2)+'\n')
 # A difference is evidence to investigate; document material deviations.
