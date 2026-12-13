@@ -1,0 +1,14 @@
+/* Design token mapping and explicit reference overrides. Upstream assets are untouched. */
+:root{--background:var(--surface);--foreground:var(--ink);--border:var(--line);--input:var(--line);--ring:var(--focus);--accent:var(--muted);--accent-foreground:var(--ink);--muted-foreground:var(--secondary);--radius:5px}
+#demo .btn,#demo .input,#demo .select{font:inherit;line-height:1.45;height:auto;min-height:0;padding:6px 9px;border-radius:5px;box-shadow:none;transition:none}
+#demo .tabs>nav{display:flex;gap:6px;padding:0;background:none}
+#demo .tabs [role=tab]{font:inherit;padding:6px 9px;min-height:0;border:1px solid var(--line)}
+#demo .tabs [role=tabpanel]{margin-top:14px}
+#demo .tabs [role=tabpanel][hidden],#demo [aria-hidden=true]:not(svg){display:none}
+#demo .command,#demo .combobox{width:100%;max-width:none}
+#demo .command>header{padding:0;border:0}
+#demo .command>header input,#demo .combobox>input[role=combobox]{padding:6px 9px;font:inherit;border:1px solid var(--line);border-radius:5px}
+#demo .accordion>details>summary{padding:0;font:inherit}
+#demo .accordion>details>section{padding:0}
+#demo .resizable{height:150px;border:1px solid var(--line)}
+#demo .resizable>[role=separator]{background:var(--muted)}
