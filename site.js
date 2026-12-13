@@ -5,7 +5,7 @@ const standaloneSearch = document.getElementById('standaloneFilterInput');
 const standaloneNotice = document.getElementById('standaloneNotice');
 const standaloneViewControls = document.getElementById('standaloneViewControls');
 const lists = [list, standaloneList];
-let standaloneProjects = [];
+let standaloneProjects = [], localStandalone = [];
 let standaloneState = 'loading';
 let catalogReady = false;
 const count = document.getElementById('projectCount');
@@ -80,7 +80,7 @@ function iconElement(project) {
 }
 function projectHref(project) {
   if (project.repository) return pagesHref(project.repository);
-  return './' + encodeURIComponent(project.folder) + '/' + ((project.deploymentCommit || project.commit) ? '?v=' + encodeURIComponent((project.deploymentCommit || project.commit).slice(0,7)) : '');
+  return (project.path ? '../' + project.path.split('/').map(encodeURIComponent).join('/') + '/' : './' + encodeURIComponent(project.folder) + '/') + ((project.deploymentCommit || project.commit) ? '?v=' + encodeURIComponent((project.deploymentCommit || project.commit).slice(0,7)) : '');
 }
 function sourceHref(project) {
   const root = 'https://github.com/teodor-andonov/';
@@ -312,7 +312,7 @@ function render() {
   clearHold();
   hideRevealed();
   if (catalogReady) empty.hidden = renderGrid(projects, list, count, search, viewControls, view) !== 0;
-  const shown = renderGrid(standaloneProjects, standaloneList, standaloneCount, standaloneSearch, standaloneViewControls, standaloneView);
+  const shown = renderGrid([...localStandalone, ...standaloneProjects], standaloneList, standaloneCount, standaloneSearch, standaloneViewControls, standaloneView);
   standaloneNotice.textContent = standaloneState === 'loading' && !standaloneProjects.length ? 'Discovering GitHub Pages…'
     : standaloneState === 'error' ? (standaloneProjects.length ? 'Showing last saved list. GitHub is unavailable.' : 'GitHub Pages list unavailable.')
     : !shown ? (standaloneProjects.length ? 'No standalone apps match that search.' : 'No standalone GitHub Pages found.') : '';
@@ -322,7 +322,7 @@ search.addEventListener('input', render);
 standaloneSearch.addEventListener('input', render);
 fetch('./catalog.json', { cache: 'no-cache' })
   .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
-  .then(data => { projects = Array.isArray(data.projects) ? data.projects : []; catalogReady = true; render(); })
+  .then(data => { const all = Array.isArray(data.projects) ? data.projects : []; localStandalone = all.filter(p => p.standalone); projects = all.filter(p => !p.standalone); catalogReady = true; render(); })
   .catch(() => {
     // Keep the static first-prototype link usable if the generated catalog is unavailable.
     count.textContent = '01';
@@ -349,7 +349,18 @@ fetchPagesRepositories(url => fetch(url, { headers: { Accept: 'application/vnd.g
 
 // Install the root gallery as its own PWA; each dated prototype remains independent.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
+  window.addEventListener('load', async () => {
+    // Update only the old Testlab root registration, not sibling projects.
+    const legacyScope = new URL('../', location.href).href;
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      const legacy = registrations.find(r => r.scope === legacyScope && r.active?.scriptURL === new URL('sw.js',legacyScope).href);
+      if (legacy) {
+        // Unregister the exact previous gallery scope without reloading its clients.
+        // Existing controlled windows remain usable until they close or navigate.
+        await legacy.unregister();
+      }
+    } catch (error) { console.warn('Legacy Testlab worker update:', error); }
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(error => {
       console.warn('Testlab offline shell could not be registered:', error);
     });

@@ -1,0 +1,50 @@
+name: Testlab publication checks
+
+on:
+  push:
+    branches: ['spec/*docx-editor-v03']
+    paths:
+      - '.github/scripts/**'
+      - '.github/workflows/testlab-publication-checks.yml'
+      - 'site.js'
+      - 'sw.js'
+      - '261211_docx-editor/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fingerprint prototype inputs
+        id: plan
+        run: python3 .github/scripts/prepare_prototypes.py plan
+      - uses: actions/cache/restore@v4
+        with:
+          path: .testlab-cache
+          key: testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.key }}
+          restore-keys: |
+            testlab-prepared-v1-${{ runner.os }}-${{ runner.arch }}-
+      - run: python3 .github/scripts/prepare_prototypes.py prepare
+      - run: python3 .github/scripts/build_site.py --prepared
+      - run: python3 .github/scripts/test_incremental_ci.py
+      - run: python3 .github/scripts/test_publication.py
+      - name: Browser migration and offline checks
+        run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null || ! command -v pdfinfo >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y poppler-utils; fi
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist >/tmp/testlab-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi; sleep 1; done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          timeout 90s node .github/scripts/test_publication_browser.mjs "$browser" http://127.0.0.1:4173/ dist

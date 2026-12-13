@@ -256,5 +256,63 @@ try{
  deleteBlocks(lv.state,lv.dispatch);check(lv.state.doc.eq(listDoc),'Delete selected duplicate');
  lv.destroy();listMount.remove();
 
+ // File association consumer: actual OPFS handles, sequential launch and busy/dirty protection.
+ const {installFileLaunch}=await import('../launch.js');
+ let consumer,canLaunch=true,opened=[],notice='';
+ const handleA=await root.getFileHandle('launch-a.docx',{create:true}),handleB=await root.getFileHandle('launch-b.docx',{create:true});
+ await writeFile(handleA,combinedBlob);await writeFile(handleB,combinedBlob);
+ const launch=installFileLaunch({queue:{setConsumer:fn=>consumer=fn},canOpen:()=>canLaunch,open:async(file,h)=>{opened.push(file.name);canLaunch=false;return true},notify:s=>notice=s});
+ await consumer({files:[handleA]});check(opened[0]==='launch-a.docx'&&launch.count()===0,'File launch opens real handle');
+ await consumer({files:[handleB]});check(opened.length===1&&launch.count()===1&&notice.includes('waiting'),'Dirty/reused window retains queued file');
+ await launch.next();check(opened[1]==='launch-b.docx'&&launch.count()===0,'Explicit queued launch opens next file');
+ await root.removeEntry('launch-a.docx');await root.removeEntry('launch-b.docx');
+ // Markdown file adapter: CommonMark/GFM and two image export modes.
+ {
+ const {readMarkdown,exportMarkdown}=await import('../markdown-file.js');
+ const mdSource='# Title\n\nPlain **bold** *italic* ~~strike~~ [link](https://example.com) and \x60code\x60.\n\n- outer\n  - nested\n- second\n\n3. numbered\n4. next\n\n- [ ] todo\n- [x] done\n\n> quote\n\n\x60\x60\x60js\nconst x = 1;\n\x60\x60\x60\n\n| A | B |\n| --- | --- |\n| one | two |\n\n---\n';
+ const mdParsed=await readMarkdown(mdSource);
+ check(mdParsed.warnings.length===0&&mdParsed.doc.textContent.includes('nested')&&mdParsed.doc.content.content.some(n=>n.type.name==='task_list'),'Markdown imports headings, marks, nested lists, tasks, code and table');
+ const mdExport=await exportMarkdown(mdParsed.doc);
+ check(mdExport.safe&&mdParsed.doc.eq((await readMarkdown(mdExport.text)).doc),'Markdown supported semantics round-trip '+JSON.stringify(mdExport.warnings));
+ const sampleImage=fd.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
+ const mdImageDoc=schema.nodes.doc.create(null,[sampleImage]),embedded=await exportMarkdown(mdImageDoc),reopenedImage=(await readMarkdown(embedded.text)).doc.firstChild;
+ check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src&&embedded.warnings.length>0,'Self-contained image bytes round-trip; nonstandard resizing/align warned');
+ const assets=await exportMarkdown(mdImageDoc,'assets','Fixture'),zipText=new TextDecoder().decode(await assets.blob.arrayBuffer());
+ check(assets.blob.type==='application/zip'&&zipText.includes('Fixture.md')&&zipText.includes('assets/image-001.'),'Asset ZIP includes Markdown and binary image entries');
+ const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
+ const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
+ check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
+ }
+ // Real IndexedDB handles and independent recovery ownership.
+ {
+ const {createLocalFiles,reopenRecent,assertRecoveryDestination}=await import('../local-files.js');
+ const dbName='testlab-docx-editor-test-'+crypto.randomUUID(),options={dbName,notify:msg=>{throw Error(msg)}};
+ const localA=createLocalFiles(options),localB=createLocalFiles(options);
+ const source=await root.getFileHandle('recovery-source.docx',{create:true});
+ await writeFile(source,combinedBlob);
+ localA.schedule({name:'Draft A',format:'docx',doc:fd.toJSON(),sourceName:source.name,sourceHandle:source});
+ localB.schedule({name:'Draft B',format:'md',doc:fd.toJSON(),sourceName:''});
+ await Promise.all([localA.flush(),localB.flush()]);
+ check((await localA.drafts()).length===0&&(await localB.drafts()).length===0,'Active windows own independent protected drafts');
+ let blocked=false;try{await localB.useDraft(localA.id,()=>true)}catch{blocked=true}check(blocked,'Cannot remove a live draft in another window');
+ await localA.dispose();
+ const recoverable=await localB.drafts();check(recoverable.length===1&&recoverable[0].name==='Draft A','Interrupted session exposes only its abandoned draft');
+ await localB.useDraft(localA.id,async record=>{
+   check(schema.nodeFromJSON(record.doc).eq(fd),'Recover full structured document including embedded images');
+   let protectedFile=false;try{await assertRecoveryDestination(source,{name:record.sourceName,handle:record.sourceHandle})}catch{protectedFile=true}
+   check(protectedFile,'Recovered draft cannot overwrite source');
+   return true
+ });
+ check((await localB.drafts()).length===0,'Recovered entry removed');
+ await localB.remember(source,'docx');await localB.remember(source,'docx');
+ const recent=await localB.recent();check(recent.length===1&&recent[0].name===source.name,'Recent native handles deduplicated');
+ const reopened=await reopenRecent(recent[0]);check((await reopened.file.arrayBuffer()).byteLength===combinedBlob.size,'Recent file reopens from real handle');
+ let denied=false;try{await reopenRecent({handle:{getFile:()=>{throw Error('Must not open denied file')},queryPermission:async()=> 'denied',requestPermission:async()=> 'denied'}})}catch(e){denied=e.message.includes('not granted')}
+ check(denied,'Denied recent-file permission offers picker fallback');
+ await localB.clearRecent();check((await localB.recent()).length===0,'Clear recent history');
+ await localB.clearCurrent();await localB.dispose();
+ const localC=createLocalFiles(options);check((await localC.drafts()).length===0,'Saved/discarded draft entries stay cleared');await localC.dispose();
+ await root.removeEntry('recovery-source.docx');
+ }
  document.body.dataset.testResult='pass';
 }catch(e){out.textContent+=e.stack;document.body.dataset.testResult='fail'}

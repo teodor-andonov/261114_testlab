@@ -8,7 +8,7 @@ Independent experiments published as static applications through GitHub Pages. E
 - Build tools such as Vite, npm and GitHub Actions are allowed at development/deployment time; there must be no server process required at runtime.
 - A prototype may use JavaScript, WebAssembly, browser Web Workers, Three.js and other browser-compatible libraries.
 - Treat prototypes as independent. Do not impose shared frameworks or storage schemes on them.
-- Testlab is the only installable PWA. Prototypes must not ship or link their own web app manifests or installation identities. Folder-scoped service workers for offline functionality are allowed; namespace caches and browser storage by app and delete only app-owned caches. The shared gallery theme is an intentional exception.
+- The gallery PWA is published at `/apps/`; ordinary prototypes are contained within it and must not own manifests. Explicitly designated standalone apps use `standalonePath` in prototype.json and publish to sibling paths with distinct stable manifest IDs and non-overlapping scopes. Namespace caches and storage by app; never delete unrelated caches. Shared origin and gallery theme are intentional.
 
 ## Data and files
 - Prefer user-controlled files: open/import using file pickers and save/export to the user's file system.
@@ -27,7 +27,7 @@ Independent experiments published as static applications through GitHub Pages. E
 ## Incremental CI/CD
 - Discover dated prototype folders with an index.html automatically. npm prototypes may declare test, test:cad and build scripts; a production build must emit build/index.html. Use package-lock.json when available. Keep other browser/regression checks path-filtered by prototype.
 - The deployment fingerprints each committed prototype tree plus relevant build/test infrastructure and toolchain; only changed or uncached apps run installs, tests and builds. Store raw compiled outputs and successful test receipts in the Actions cache, not Git. Missing/expired caches rebuild safely. Never skip required builds or publish uncompiled source in their place.
-- Validate that the gallery is the only manifest owner in the assembled release and that no prototype app page links a manifest.
+- Validate publication routes, legacy redirects, distinct manifest identities and disjoint PWA scopes; only the gallery and explicitly designated standalone apps may own manifests. Root legacy manifest is an alias of the same gallery identity, retained for existing installs.
 - Always assemble a fresh complete Pages artifact from current static sources and prepared compiled builds. Gallery-only changes can reuse app builds. Update the shared-input fingerprint list in prepare_prototypes.py if a new shared build dependency is introduced. Use the workflow_dispatch force_full_rebuild option to bypass all cache reuse.
 - Keep CI checks scoped to affected folders; shared gallery integrity checks can run independently. Preserve existing browser coverage. Review the workflow summary for prepared/reused prototypes.
 
@@ -43,13 +43,13 @@ Independent experiments published as static applications through GitHub Pages. E
 ## Gallery ordering and migration
 - Use the prototype's original start date in `YYMMDD_slug/`, not the migration date. For migrated repositories record `createdAt` (ISO-8601) in `prototype.json`; use the source repository creation timestamp when earlier history is unavailable.
 - Keep newest-first ordering by creation date. Locally pinned apps appear first, also newest-first; pins are gallery preferences stored in `testlab-pinned-prototypes` in localStorage.
-- For migrated PWAs remove their individual manifest and installation UI; keep folder-scoped workers and app-specific caches where needed. Do not archive source repositories until the migrated app has been published and verified in a browser, including offline behavior where applicable.
+- For migrated ordinary prototypes remove their individual manifest and installation UI; keep folder-scoped workers and app-specific caches where needed. Do not archive source repositories until the migrated app has been published and verified in a browser, including offline behavior where applicable.
 
 ## Gallery appearance
 - Give every prototype an appropriate Lucide icon via the `icon` field of `prototype.json`. Store official SVGs locally in `icons/lucide/` (include the upstream license); never substitute initials or load icons from a CDN at runtime.
 - Use grayscale for gallery and shared navigation chrome. Keep a single always-visible minimal dot at bottom right across gallery and prototypes, with a click-to-expand vertical menu; no duplicate top-level theme/GitHub buttons. The dot occupies the same hit area as a circular menu button, with a centred visible circle at half its diameter. Keep the release label clear below it. Retain the compact Testlab header and footer.
 - Gallery views: large cards, small cards, icons, list and table. Persist the view preference locally and preserve the same pinning, search and date ordering in all views. Icons view uses tiny tiles with a Lucide icon, initials and accessible full app names. Icon tiles fill the available row width with equal flexible columns and remain square. Hide unpinned pin controls by default on all devices; reveal on mouse hover, keyboard focus or a touch long-press (which must not open the app). Pinned controls remain visible.
 
-- The Standalone section discovers public Pages-enabled repositories owned by `teodor-andonov` through the unauthenticated GitHub REST API, excludes Testlab, and caches only public listing metadata locally. Reuse the gallery views and pinning with independent search/view preferences. Standalone deployments, versions and PWA identities remain owned by their respective repositories; do not deploy or health-check them from Testlab.
+- The Standalone section includes monorepo standalone apps and discovers public Pages-enabled repositories owned by `teodor-andonov` through the unauthenticated GitHub REST API, excludes Testlab, and caches only public listing metadata locally. Reuse the gallery views and pinning with independent search/view preferences. External standalone deployments, versions and PWA identities remain owned by their respective repositories; do not deploy or health-check them from Testlab.
 
 - In every gallery view, provide a separate GitHub source link to the prototype folder on `main` or the standalone repository. Keep app links unchanged; source links use the local GitHub icon and reveal on hover, keyboard focus or touch long-press, like unpinned pins.

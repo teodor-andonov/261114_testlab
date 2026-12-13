@@ -25,3 +25,16 @@ Restored keyboard/command-palette line movement (Alt+Up/Down), selection, duplic
 
 ## Release 0.2.4
 Removed Word page layout controls from Settings. New files/copies use fixed Calibri 12.5 pt, 1.5 line spacing, 9 pt after paragraphs, A4 and 1-inch margins. Safe same-file writes preserve supported existing styles. Title and body share the chosen editor font. Preferences persist across documents and reloads; no document content is stored in preferences.
+
+## Independent installation (v0.3.0)
+The app publishes at `/261114_testlab/docx-editor/` with its own manifest identity, `navigate-new` launch handler and `.docx` file handler (`multiple-clients`). Install via Chrome/Edge; choose Open with in the OS. Unsupported browsers retain file picker/download fallback. A reused dirty/busy client queues incoming files rather than replacing work. The assembled worker precaches the app shell and shared controls by content hash, waits for old windows to close before replacing its active cache, and never caches user documents. OS installation and file association are manual acceptance checks.
+
+## Markdown files (v0.3.0)
+Local Marked (MIT) lexer with schema-based CommonMark/GFM parsing; raw HTML is inert and external images are never fetched. Open/edit `.md`; Save retains source format. Export embedded raster images in Markdown or ZIP with relative assets. Separate DOCX export is available. Unsupported formatting, table structures and custom image dimensions trigger conversion warnings and protect the original. Data URLs are not supported by every Markdown renderer.
+
+## PDF export (v0.3.0)
+Use Commands → Print / Save as PDF, then choose the browser's PDF destination. The print representation is generated from the whole document model, not the screen DOM; collapsed content is included and controls/filename are excluded. A fixed A4 profile (1-inch margins, 12.5 pt body, standard heading sizes) is independent of theme and appearance settings. Browser print options can override the page size/margins; disable browser-added headers/footers if desired. Long tables and large images use pragmatic browser pagination, not Word layout fidelity.
+
+
+## Recovery and recent files
+Unsaved document snapshots (including embedded image data) are written to browser-local IndexedDB after a short 180 ms debounce, with a best-effort flush on page hide. This is recovery, not autosave to the source document. Each editor window has its own draft ID and, where available, a Web Lock protecting live drafts. Recover or discard abandoned drafts through Commands; recovered work requires a separate destination. Recent files retain up to 20 native handles and can be removed or cleared. Browser permission may need re-granting; use Browse files when unavailable. Recovery can be lost if browser data is cleared, storage is full or the browser stops before a write completes. No cloud persistence.

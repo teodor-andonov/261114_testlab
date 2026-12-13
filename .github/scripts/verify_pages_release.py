@@ -36,16 +36,33 @@ for i in range(24):
         if actual != expected:
             raise ValueError("Public manifest has a different release SHA or versions")
         gallery = Identity()
-        gallery.feed(get(""))
+        gallery.feed(get("apps/"))
         if len(gallery.manifests) != 1:
             raise ValueError("Gallery must link exactly one web app manifest")
-        manifest = json.loads(get("manifest.webmanifest"))
+        manifest = json.loads(get("apps/manifest.webmanifest"))
         if manifest.get("id") != "/261114_testlab/" or manifest.get("scope") != "./":
             raise ValueError("Gallery manifest identity or scope is incorrect")
+        alias = json.loads(get("manifest.webmanifest"))
+        if alias.get("id") != manifest.get("id") or alias.get("scope") != "./apps/" or alias.get("start_url") != "./apps/":
+            raise ValueError("Legacy gallery manifest identity/scope migration incorrect")
+        if 'location.replace' not in get(""):
+            raise ValueError("Missing legacy root redirect")
+        scopes = ["/261114_testlab/apps/"]
         for folder, version in expected["projects"].items():
             parser = Identity()
-            parser.feed(get(folder + "/"))
-            if parser.manifests:
+            route = expected["projectPaths"][folder]
+            parser.feed(get(route))
+            if "location.replace" not in get(folder + "/"):
+                raise ValueError(folder + " missing legacy redirect")
+            if folder in expected["standaloneApps"]:
+                if parser.manifests != ["./manifest.webmanifest"]:
+                    raise ValueError(folder + " missing standalone manifest")
+                m = json.loads(get(route + "manifest.webmanifest"))
+                scope = "/261114_testlab/" + route
+                if m.get("id") != scope or m.get("scope") != "./" or m.get("start_url") != "./" or any(scope.startswith(s) or s.startswith(scope) for s in scopes):
+                    raise ValueError(folder + " incorrect standalone identity/scope")
+                scopes.append(scope)
+            elif parser.manifests:
                 raise ValueError(folder + " unexpectedly links an independent manifest")
             if parser.found != [(version or "unversioned", expected["projectCommits"][folder])]:
                 raise ValueError(folder + " has a missing or stale release label: " + repr(parser.found))
