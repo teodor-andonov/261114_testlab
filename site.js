@@ -355,7 +355,11 @@ if ('serviceWorker' in navigator) {
     try {
       const registrations = await navigator.serviceWorker.getRegistrations();
       const legacy = registrations.find(r => r.scope === legacyScope && r.active?.scriptURL === new URL('sw.js',legacyScope).href);
-      if (legacy) await legacy.update();
+      if (legacy) {
+        // Unregister the exact previous gallery scope without reloading its clients.
+        // Existing controlled windows remain usable until they close or navigate.
+        await legacy.unregister();
+      }
     } catch (error) { console.warn('Legacy Testlab worker update:', error); }
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(error => {
       console.warn('Testlab offline shell could not be registered:', error);
