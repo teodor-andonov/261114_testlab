@@ -12,3 +12,13 @@
 #demo .accordion>details>section{padding:0}
 #demo .resizable{height:150px;border:1px solid var(--line)}
 #demo .resizable>[role=separator]{background:var(--muted)}
+
+#demo .ide .resizable{height:auto;border:0;min-width:0;min-height:0}
+#demo .ide .resizable>div:not([role=separator]){min-width:0;min-height:0}
+#demo .ide .explorer,#demo .ide .properties{width:auto;max-width:none;height:100%;padding:8px;overflow:auto}
+#demo .ide .viewport{height:100%;min-width:0}
+#demo .ide .tabs>nav{padding:6px;border-bottom:1px solid var(--line)}
+#demo .ide .tabs [role=tab],#demo .ide .btn{font-size:12px;padding:4px 7px}
+#demo .tree .child{width:100%;text-align:left;justify-content:start;padding-left:22px;border:0;background:transparent}
+#demo .tree button[aria-selected=true]{background:var(--active)}
+#demo .tree [role=treeitem]{display:block}
