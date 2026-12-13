@@ -14,7 +14,7 @@ permissions:
 jobs:
   reference:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: 261213_ui-architecture-lab
@@ -57,6 +57,8 @@ jobs:
           for variant in D E F G H I J; do
             python3 tests/compare_screenshots.py /tmp/ui-lab-reference "$variant" || failed=1
           done
+          timeout 150s node tests/benchmark-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference || failed=1
+          cp build/vendor/metrics.json /tmp/ui-lab-reference/source-metrics.json
           exit "$failed"
       - name: Verify assembled static lab and release identity
         if: always()

@@ -4,6 +4,7 @@ import {join,relative,resolve} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {build as bundle} from "esbuild";
+import {writeMetrics} from "./metrics.mjs";
 const packages=[
  {name:"@ui-sdk/web",version:"0.1.0-beta.25",folder:"ui-sdk",license:"Apache-2.0",directory:"browser"},
  {name:"basecoat-css",version:"1.4.5",folder:"basecoat",files:["dist/basecoat.cdn.min.css","dist/js/all.min.js"]},
@@ -40,4 +41,5 @@ try{
  await cp("package.json","build/vendor/react/package.json");
  try{await cp("package-lock.json","build/vendor/react/package-lock.json")}catch(e){if(e.code!=="ENOENT")throw e}
 
+ await writeMetrics();
 }finally{await rm(scratch,{recursive:true,force:true});}
