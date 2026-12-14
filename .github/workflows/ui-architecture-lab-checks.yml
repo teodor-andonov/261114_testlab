@@ -14,7 +14,7 @@ permissions:
 jobs:
   reference:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: 261213_ui-architecture-lab
@@ -70,6 +70,23 @@ jobs:
             timeout 150s node tests/iteration-browser.mjs "$browser" http://127.0.0.1:8081/ /tmp/ui-lab-reference || failed=1
           fi
           exit "$failed"
+      - name: Test 02 native Archbook workspaces
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8082 --bind 127.0.0.1 --directory build >/tmp/ui-lab-test02-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8082/02-test/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          failed=0
+          for variant in 01-vanillajs 02-web-components 03-ui-sdk 04-shadcn-html 05-shadcn; do
+            timeout 110s node 02-test/tests/workspace-browser.mjs "$browser" http://127.0.0.1:8082/ /tmp/ui-lab-test02 "$variant" || failed=1
+          done
+          exit "$failed"
       - name: Verify assembled static lab and release identity
         if: always()
         working-directory: .
@@ -98,5 +115,7 @@ jobs:
         if: always()
         with:
           name: ui-lab-reference-screenshots
-          path: /tmp/ui-lab-reference
+          path: |
+            /tmp/ui-lab-reference
+            /tmp/ui-lab-test02
           if-no-files-found: ignore

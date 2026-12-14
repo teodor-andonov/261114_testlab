@@ -1,4 +1,4 @@
-import {cp,mkdir,writeFile,readFile} from "node:fs/promises";
+import {cp,mkdir,writeFile,readFile,readdir} from "node:fs/promises";
 import {resolve,join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {build as bundle} from "esbuild";
@@ -13,5 +13,9 @@ export async function buildTest02(){
  await writeFile(out+"/05-shadcn/build-metadata.json",JSON.stringify(shadcn.metafile,null,2));
  execFileSync(process.platform==="win32"?"npm.cmd":"npm",["exec","--offline","--","tailwindcss","-i","02-test/05-shadcn/style.input.css","-o",out+"/05-shadcn/style.css","--minify"],{stdio:"inherit"});
  for(const name of ["three","radix-ui","react","react-dom","cmdk","react-resizable-panels","lucide-react","tailwindcss","tw-animate-css"]){const dst=out+"/shared/licenses/"+name;await mkdir(dst,{recursive:true});await cp(join("node_modules",name,"package.json"),dst+"/package.json");for(const filename of ["LICENSE","LICENSE.md","LICENSE.txt","license"]){try{await cp(join("node_modules",name,filename),dst+"/LICENSE");break}catch(e){if(e.code!=="ENOENT")throw e}}}
+ const metrics={method:"UTF-8 bytes and nonblank physical lines of each stack's authored source; copied vendor code is measured separately, shared model/renderer not attributed to any stack. Physical lines depend on formatting, not effort.",stacks:{}};
+ async function sourceCounts(dir,excludeVendor=false){const totals={files:0,bytes:0,lines:0};async function walk(path){for(const item of await readdir(path,{withFileTypes:true})){if(item.isDirectory()){if(excludeVendor&&item.name==="vendor")continue;await walk(join(path,item.name));}else if(/\.(html|css|js|mjs|jsx|tsx)$/.test(item.name)){const data=await readFile(join(path,item.name));totals.files++;totals.bytes+=data.length;totals.lines+=data.toString("utf8").split(/\r?\n/).filter(x=>x.trim()).length;}}}await walk(dir);return totals;}
+ for(const id of ["01-vanillajs","02-web-components","03-ui-sdk","04-shadcn-html","05-shadcn"]){const dir="02-test/"+id,authored=await sourceCounts(dir,true);let copied={files:0,bytes:0,lines:0};try{copied=await sourceCounts(dir+"/vendor")}catch(e){if(e.code!=="ENOENT")throw e}metrics.stacks[id]={authored,copied};}
+ metrics.shared=await sourceCounts("02-test/shared");await writeFile(out+"/metrics.json",JSON.stringify(metrics,null,2));
  console.log("Test 02: five independently rendered workspaces built.");
 }
