@@ -37,7 +37,7 @@ try {
   const key=(selector,key,alt=false)=>evaluate("document.querySelector("+JSON.stringify(selector)+").dispatchEvent(new KeyboardEvent('keydown',{key:"+JSON.stringify(key)+",altKey:"+alt+",bubbles:true,cancelable:true}))");
   const text=selector=>evaluate("document.querySelector("+JSON.stringify(selector)+")?.textContent");
   await send("Emulation.setDeviceMetricsOverride",{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-  await send("Page.navigate",{url:base});await until(()=>evaluate("document.querySelector('#stack')?.options.length===9"));
+  await send("Page.navigate",{url:base});await until(()=>evaluate("document.querySelector('#stack')?.options.length===9"));await evaluate(queryScript);
   const change=async(selector,value)=>evaluate("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
   const inspect=async name=>evaluate("[...document.querySelectorAll('#inspection-tabs button')].find(b=>b.textContent==="+JSON.stringify(name)+").click()");
   const counts="([...document.querySelectorAll('#previews iframe')].map(f=>f.contentDocument?.querySelector('.hint')?.textContent))";
