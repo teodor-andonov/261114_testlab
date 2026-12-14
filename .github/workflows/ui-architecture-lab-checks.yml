@@ -1,0 +1,99 @@
+name: UI Architecture Lab checks
+
+on:
+  push:
+    branches: [main, 'spec/*_ui-architecture-lab']
+    paths:
+      - '261213_ui-architecture-lab/**'
+      - '.github/workflows/ui-architecture-lab-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: 261213_ui-architecture-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: JavaScript syntax and shared model
+        run: |
+          find . -name '*.mjs' -print0 | xargs -0 -n1 node --check
+          node --test tests/model.test.mjs
+      - name: Install pinned React and build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build pinned local library assets
+        run: npm run build
+      - name: Native reference browser checks
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory build >/tmp/ui-lab-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          failed=0
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/A A || failed=1
+          timeout 120s node tests/browser-run.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/C C || failed=1
+          python3 tests/compare_screenshots.py /tmp/ui-lab-reference || failed=1
+          timeout 120s node tests/shadcn-html-spike.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/E E || failed=1
+          timeout 120s node tests/basecoat-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/D D || failed=1
+          timeout 120s node tests/franken-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/F F || failed=1
+          timeout 120s node tests/sdk-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/G G || failed=1
+          timeout 120s node tests/react-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference/H H || failed=1
+          for variant in I J; do
+            timeout 120s node tests/shadcn-react-browser.mjs "$browser" http://127.0.0.1:8080/ "/tmp/ui-lab-reference/$variant" "$variant" || failed=1
+          done
+          for variant in D E F G H I J; do
+            python3 tests/compare_screenshots.py /tmp/ui-lab-reference "$variant" || failed=1
+          done
+          timeout 150s node tests/benchmark-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference || failed=1
+          cp build/vendor/metrics.json /tmp/ui-lab-reference/source-metrics.json
+          timeout 100s node tests/integrated-browser.mjs "$browser" http://127.0.0.1:8080/ /tmp/ui-lab-reference || failed=1
+          node tests/iteration-experiments.mjs /tmp/ui-lab-experiments /tmp/ui-lab-reference/iteration-metrics.json || failed=1
+          if [ -d /tmp/ui-lab-experiments ]; then
+            python3 -m http.server 8081 --bind 127.0.0.1 --directory /tmp/ui-lab-experiments >/tmp/ui-lab-experiment-http.log 2>&1 &
+            experiment_server=$!
+            trap 'kill "$server" "$experiment_server" 2>/dev/null || true' EXIT
+            for i in $(seq 1 20); do if curl -fsS http://127.0.0.1:8081/ >/dev/null; then break; fi; sleep 1; done
+            timeout 150s node tests/iteration-browser.mjs "$browser" http://127.0.0.1:8081/ /tmp/ui-lab-reference || failed=1
+          fi
+          exit "$failed"
+      - name: Verify assembled static lab and release identity
+        if: always()
+        working-directory: .
+        run: |
+          python3 .github/scripts/build_site.py --skip-migration-checks
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('dist')
+          release = json.loads((root / 'release.json').read_text())
+          folder = '261213_ui-architecture-lab'
+          target = root / release['projectPaths'][folder]
+          markup = (target / 'index.html').read_text()
+          assert release['projects'][folder] == '0.1.0'
+          assert 'data-version="0.1.0"' in markup
+          assert release['projectCommits'][folder] in markup
+          assert 'prototype-shell.js' in markup
+          for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css', 'assets/basecoat.html', 'assets/basecoat-ide.mjs', 'vendor/basecoat/all.min.js', 'vendor/basecoat/basecoat.cdn.min.css', 'vendor/franken-ui/core.iife.js', 'assets/franken.html', 'assets/franken-ide.mjs', 'assets/sdk.html', 'assets/sdk.mjs', 'vendor/ui-sdk/web.js', 'assets/react.html', 'assets/react.bundle.mjs', 'assets/react.jsx', 'assets/react-base.bundle.mjs', 'assets/react-sdk.bundle.mjs', 'vendor/shadcn/PROVENANCE.md']:
+              assert (target / file).is_file(), file
+          assert 'prototype-shell.js' not in (target / 'assets/native.html').read_text()
+          print('Assembled UI Lab route:', release['projectPaths'][folder])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-lab-reference-screenshots
+          path: /tmp/ui-lab-reference
+          if-no-files-found: ignore

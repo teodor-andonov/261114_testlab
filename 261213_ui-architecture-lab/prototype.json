@@ -1,0 +1,13 @@
+{
+  "title": "UI Architecture Lab",
+  "description": "Learn and compare real frontend implementations, from native HTML to framework-based interfaces.",
+  "category": "Research",
+  "status": "In development",
+  "tags": [
+    "UI",
+    "JavaScript",
+    "Learning"
+  ],
+  "icon": "flask-conical",
+  "version": "0.1.0"
+}
