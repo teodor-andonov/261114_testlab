@@ -58,7 +58,7 @@ try {
     await evaluate("document.documentElement.dataset.theme='light';window.dispatchEvent(new Event('testlab:themechange'))");
     console.log("Independent host state, source, DOM, events, theme and reset: A / "+id+" passed");
   }
-  await inspect("Metrics");await until(()=>evaluate("document.querySelectorAll('.comparison-metrics tbody tr').length===9"));
+  await inspect("Metrics");await until(()=>evaluate("document.querySelector('.comparison-metrics table')?.querySelectorAll('tbody tr').length===9"));
   await screenshot("integrated-metrics");
   await inspect("Edit");assert.equal(await evaluate("document.querySelector('#inspection-content iframe').getAttribute('sandbox')"),"allow-scripts");
   await click('[data-mode=learn]');await until(()=>evaluate("document.querySelectorAll('#lesson .topics button').length===10"));
