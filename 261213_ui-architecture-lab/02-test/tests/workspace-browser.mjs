@@ -40,7 +40,7 @@ try {
     const point={x:rect.x,y:rect.y};await send("Input.dispatchMouseEvent",{type:"mouseMoved",...point});
     await send("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",clickCount:1,modifiers,...point});await send("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",clickCount:1,modifiers,...point});await delay(70);
   }
-  const clickText=async(label,within="body")=>{const selector=await evaluate("(()=>{const n=[...document.querySelector("+JSON.stringify(within)+").querySelectorAll('button,[role=tab],[role=option],ui-command-item,[cmdk-item]')].find(n=>n.textContent.trim()==="+JSON.stringify(label)+"&&n.checkVisibility());if(!n)return null;n.dataset.testClick='yes';return '[data-test-click=yes]'})()");assert.ok(selector,"Visible text: "+label);await click(selector);await evaluate("document.querySelector('[data-test-click=yes]')?.removeAttribute('data-test-click')");};
+  const clickText=async(label,within="body")=>{const selector=await evaluate("(()=>{document.querySelectorAll('[data-test-click=yes]').forEach(n=>n.removeAttribute('data-test-click'));const n=[...document.querySelector("+JSON.stringify(within)+").querySelectorAll('button,[role=tab],[role=option],ui-command-item,[cmdk-item]')].find(n=>n.textContent.trim()==="+JSON.stringify(label)+"&&n.checkVisibility());if(!n)return null;n.dataset.testClick='yes';return '[data-test-click=yes]'})()");assert.ok(selector,"Visible text: "+label);await click(selector);await evaluate("document.querySelector('[data-test-click=yes]')?.removeAttribute('data-test-click')");};
   async function input(selector,value){await evaluate("(()=>{const n=document.querySelector("+JSON.stringify(selector)+");n.focus();const proto=n instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:n instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(n,"+JSON.stringify(value)+");n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));return true})()");await delay(70);}
   function leaf(id){const base='[data-object-id="'+id+'"]';return variant==="03-ui-sdk"?base+" ui-tree-item-label":variant==="04-shadcn-html"?base+" button":base}
   const inspector='textarea[aria-label="Object JSON"]',search='input[aria-label="Search Explorer"]';
@@ -57,7 +57,7 @@ try {
   await screenshot("selected-edited");
   async function command(name){
     await click('button[aria-label="Commands"]');
-    const search=await until(()=>evaluate("(()=>{const e=[...document.querySelectorAll('input[aria-label=\"Search commands\"]')].find(n=>n.checkVisibility());if(!e)return null;e.dataset.testSearch='yes';return 'input[data-test-search=yes]'})()"));
+    const search=await until(()=>evaluate("(()=>{document.querySelectorAll('[data-test-search=yes]').forEach(n=>n.removeAttribute('data-test-search'));const e=[...document.querySelectorAll('input[aria-label=\"Search commands\"]')].find(n=>n.checkVisibility());if(!e)return null;e.dataset.testSearch='yes';return 'input[data-test-search=yes]'})()"));
     await input(search,name);await clickText(name);await delay(120);
   }
   await command("Open Canvas");await until(()=>evaluate("!!document.querySelector('[data-panel=canvas] svg')"));

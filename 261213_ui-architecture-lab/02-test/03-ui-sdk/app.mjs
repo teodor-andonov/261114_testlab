@@ -53,5 +53,5 @@ function dock(n,path=[]){if(!n)return el("div",{class:"empty"},"No open panels. 
  return tabs;
 }
 function render(s){status.textContent=s.status+" · "+s.selection.length+" selected";if(s.layout===lastLayout)return;lastLayout=s.layout;disposers.splice(0).forEach(f=>f());workspace.replaceChildren(dock(s.layout))}
-await Promise.all(["ui-tree","ui-tabs","ui-dialog","ui-command","ui-resizable"].map(tag=>customElements.whenDefined(tag)));
+// Insert the actual parts before the browser SDK lazily registers them.
 model.subscribe(render);render(model.get());connectInspection(model,"03-ui-sdk",["app.mjs","style.css","../shared/model.mjs","../shared/dock-model.mjs"],"Genuine @ui-sdk/web beta.25: headless tree, tabs, resizable panels, command and dialog. Plain CSS styles their parts. App owns domain bindings, drag-to-dock and JSON editing. Shared Three.js renderer.");
