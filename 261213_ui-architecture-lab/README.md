@@ -15,3 +15,8 @@ Serve this folder over HTTP (for example `python -m http.server 8000` in the fol
 - Only label measured results as measured. Agent tokens, timing and runtime internals are unavailable until independently captured.
 
 Current code is a work in progress on the specification branch. No parity or deployment claim yet.
+
+
+## Evaluation
+
+See [comparison findings](docs/comparison-findings.md), the Metrics tab, and the linked CI evidence. The iteration experiments apply independent source patches to a disposable build; they never change the baseline. The comparison documents residual visual and interaction differences rather than presenting all alternatives as exactly equivalent.
