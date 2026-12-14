@@ -68,11 +68,11 @@ try {
   await evaluate("document.querySelector('[role=separator]').focus()");
   await send("Input.dispatchKeyEvent",{type:"keyDown",key:"ArrowRight",code:"ArrowRight"});await send("Input.dispatchKeyEvent",{type:"keyUp",key:"ArrowRight",code:"ArrowRight"});
   await until(()=>evaluate("Math.abs(document.querySelector('[data-stack=s1]').getBoundingClientRect().width-"+width+")>2"));
-  await command("Open Console");await until(()=>evaluate("!!document.querySelector('[data-panel=console]')"));
+  await command("Open Console");await until(()=>evaluate("!!document.querySelector('[data-panel=console]')"));const previousConsoleStack=await evaluate("document.querySelector('[data-panel=console]').closest('[data-stack]').dataset.stack");
   // Native drag-and-drop contract used by each stack's dock adapter. Dispatch
   // actual DragEvents, with a DataTransfer and the target's bottom drop zone.
   await evaluate("(()=>{const tab=[...document.querySelectorAll('[role=tab]')].find(t=>t.textContent.trim()==='Console');const target=document.querySelector('[data-stack=s3]');const r=target.getBoundingClientRect(),dt=new DataTransfer();tab.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));target.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.bottom-3,dataTransfer:dt}));target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.bottom-3,dataTransfer:dt}));return true})()");
-  await until(()=>evaluate("document.querySelector('[data-panel=console]').closest('[data-stack]')?.dataset.stack!=='s1'"));
+  await until(()=>evaluate("document.querySelector('[data-panel=console]')?.closest('[data-stack]')?.dataset.stack!=="+JSON.stringify(previousConsoleStack)));
   await click('button[aria-label="Close Console"]');await until(()=>evaluate("!document.querySelector('[data-panel=console]')"));
   await command("Reset workspace");await until(()=>evaluate("document.querySelectorAll('[data-stack]').length===3"));
   await send("Page.navigate",{url:new URL(preview+"?theme=dark",base).href});await until(()=>evaluate("!!document.querySelector('[aria-label=\"3D model viewport\"]')&&document.documentElement.dataset.theme==='dark'"));await screenshot("initial-dark");

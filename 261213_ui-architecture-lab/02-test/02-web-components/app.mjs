@@ -26,8 +26,8 @@ class ArchViewer extends ModelElement{
  unmount(){this.view?.dispose();if(viewer===this.view)viewer=null}
 }
 class ArchInspector extends ModelElement{
- mount(){this.title=node("div","heading");this.source=node("textarea","source");this.source.setAttribute("aria-label","Object JSON");this.note=node("div","hint");this.save=action("Save",()=>{const id=model.get().selection[0];if(id)model.edit(id,this.source.value)});this.replaceChildren(tools(this.save,action("Discard",()=>this.update(model.get(),"objects")),action("Undo",()=>model.undo())),this.title,this.source,this.note)}
- update(s,r){if(!["initial","objects","selection"].includes(r))return;this.title.textContent=selectedTitle(s);this.source.value=inspectorSource(s);this.source.readOnly=s.selection.length!==1;this.save.disabled=this.source.readOnly;this.note.textContent=this.source.readOnly?"Select a single object.":"Edit JSON and save."}
+ mount(){this.heading=node("div","heading");this.source=node("textarea","source");this.source.setAttribute("aria-label","Object JSON");this.note=node("div","hint");this.save=action("Save",()=>{const id=model.get().selection[0];if(id)model.edit(id,this.source.value)});this.replaceChildren(tools(this.save,action("Discard",()=>this.update(model.get(),"objects")),action("Undo",()=>model.undo())),this.heading,this.source,this.note)}
+ update(s,r){if(!["initial","objects","selection"].includes(r))return;this.heading.textContent=selectedTitle(s);this.source.value=inspectorSource(s);this.source.readOnly=s.selection.length!==1;this.save.disabled=this.source.readOnly;this.note.textContent=this.source.readOnly?"Select a single object.":"Edit JSON and save."}
 }
 class ArchCanvas extends ModelElement{
  mount(){this.sheet=node("div","sheet");this.plan=node("div");this.plan.style.display="contents";this.sheet.append(this.plan,node("footer","","CANOPY STUDY · PLAN · A-01"));this.replaceChildren(tools(action("Refresh view",()=>this.update(model.get()))),this.sheet)}
