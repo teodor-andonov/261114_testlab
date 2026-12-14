@@ -1,6 +1,6 @@
 {
   "title": "UI Architecture Lab",
-  "description": "Learn and compare real frontend implementations, from native HTML to framework-based interfaces.",
+  "description": "Two UI experiments: controlled same-design comparisons and Archbook-style workspaces built in each stack's native workflow.",
   "category": "Research",
   "status": "In development",
   "tags": [
@@ -9,5 +9,5 @@
     "Learning"
   ],
   "icon": "flask-conical",
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

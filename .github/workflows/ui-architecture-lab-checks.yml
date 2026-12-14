@@ -14,7 +14,7 @@ permissions:
 jobs:
   reference:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: 261213_ui-architecture-lab
@@ -26,12 +26,13 @@ jobs:
       - name: JavaScript syntax and shared model
         run: |
           find . -name '*.mjs' -print0 | xargs -0 -n1 node --check
-          node --test tests/model.test.mjs
+          npm test
       - name: Install pinned React and build dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Build pinned local library assets
         run: npm run build
-      - name: Native reference browser checks
+      - name: Test 01 preserved reference browser checks
+        working-directory: 261213_ui-architecture-lab/.test01-work
         run: |
           set -euo pipefail
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build >/tmp/ui-lab-http.log 2>&1 &
@@ -69,6 +70,24 @@ jobs:
             timeout 150s node tests/iteration-browser.mjs "$browser" http://127.0.0.1:8081/ /tmp/ui-lab-reference || failed=1
           fi
           exit "$failed"
+      - name: Test 02 native Archbook workspaces
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m http.server 8082 --bind 127.0.0.1 --directory build >/tmp/ui-lab-test02-http.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8082/02-test/index.html >/dev/null; then break; fi
+            sleep 1
+          done
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          failed=0
+          for variant in 01-vanillajs 02-web-components 03-ui-sdk 04-shadcn-html 05-shadcn; do
+            timeout 110s node 02-test/tests/workspace-browser.mjs "$browser" http://127.0.0.1:8082/ /tmp/ui-lab-test02 "$variant" || failed=1
+          done
+          timeout 100s node 02-test/tests/host-browser.mjs "$browser" http://127.0.0.1:8082/ /tmp/ui-lab-test02 || failed=1
+          exit "$failed"
       - name: Verify assembled static lab and release identity
         if: always()
         working-directory: .
@@ -82,18 +101,22 @@ jobs:
           folder = '261213_ui-architecture-lab'
           target = root / release['projectPaths'][folder]
           markup = (target / 'index.html').read_text()
-          assert release['projects'][folder] == '0.1.0'
-          assert 'data-version="0.1.0"' in markup
+          assert release['projects'][folder] == '0.2.0'
+          assert 'data-version="0.2.0"' in markup
           assert release['projectCommits'][folder] in markup
           assert 'prototype-shell.js' in markup
           for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css', 'assets/basecoat.html', 'assets/basecoat-ide.mjs', 'vendor/basecoat/all.min.js', 'vendor/basecoat/basecoat.cdn.min.css', 'vendor/franken-ui/core.iife.js', 'assets/franken.html', 'assets/franken-ide.mjs', 'assets/sdk.html', 'assets/sdk.mjs', 'vendor/ui-sdk/web.js', 'assets/react.html', 'assets/react.bundle.mjs', 'assets/react.jsx', 'assets/react-base.bundle.mjs', 'assets/react-sdk.bundle.mjs', 'vendor/shadcn/PROVENANCE.md']:
+              assert (target / '01-test' / file).is_file(), file
+          assert 'prototype-shell.js' not in (target / '01-test/assets/native.html').read_text()
+          for file in ['02-test/index.html', '02-test/shared/viewer.bundle.mjs', '02-test/01-vanillajs/index.html', '02-test/02-web-components/index.html', '02-test/03-ui-sdk/index.html', '02-test/04-shadcn-html/index.html', '02-test/05-shadcn/index.html']:
               assert (target / file).is_file(), file
-          assert 'prototype-shell.js' not in (target / 'assets/native.html').read_text()
           print('Assembled UI Lab route:', release['projectPaths'][folder])
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ui-lab-reference-screenshots
-          path: /tmp/ui-lab-reference
+          path: |
+            /tmp/ui-lab-reference
+            /tmp/ui-lab-test02
           if-no-files-found: ignore
