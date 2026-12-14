@@ -26,12 +26,13 @@ jobs:
       - name: JavaScript syntax and shared model
         run: |
           find . -name '*.mjs' -print0 | xargs -0 -n1 node --check
-          node --test tests/model.test.mjs
+          npm test
       - name: Install pinned React and build dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Build pinned local library assets
         run: npm run build
-      - name: Native reference browser checks
+      - name: Test 01 preserved reference browser checks
+        working-directory: 261213_ui-architecture-lab/.test01-work
         run: |
           set -euo pipefail
           python3 -m http.server 8080 --bind 127.0.0.1 --directory build >/tmp/ui-lab-http.log 2>&1 &
@@ -82,13 +83,15 @@ jobs:
           folder = '261213_ui-architecture-lab'
           target = root / release['projectPaths'][folder]
           markup = (target / 'index.html').read_text()
-          assert release['projects'][folder] == '0.1.0'
-          assert 'data-version="0.1.0"' in markup
+          assert release['projects'][folder] == '0.2.0'
+          assert 'data-version="0.2.0"' in markup
           assert release['projectCommits'][folder] in markup
           assert 'prototype-shell.js' in markup
           for file in ['lab.mjs', 'catalog.mjs', 'model.mjs', 'assets/native.html', 'assets/native.mjs', 'assets/reference.css', 'assets/components.html', 'assets/component-controls.mjs', 'assets/component-ide.mjs', 'assets/components-preview.mjs', 'assets/components.css', 'assets/basecoat.html', 'assets/basecoat-ide.mjs', 'vendor/basecoat/all.min.js', 'vendor/basecoat/basecoat.cdn.min.css', 'vendor/franken-ui/core.iife.js', 'assets/franken.html', 'assets/franken-ide.mjs', 'assets/sdk.html', 'assets/sdk.mjs', 'vendor/ui-sdk/web.js', 'assets/react.html', 'assets/react.bundle.mjs', 'assets/react.jsx', 'assets/react-base.bundle.mjs', 'assets/react-sdk.bundle.mjs', 'vendor/shadcn/PROVENANCE.md']:
+              assert (target / '01-test' / file).is_file(), file
+          assert 'prototype-shell.js' not in (target / '01-test/assets/native.html').read_text()
+          for file in ['02-test/index.html', '02-test/shared/viewer.bundle.mjs', '02-test/01-vanillajs/index.html', '02-test/02-web-components/index.html', '02-test/03-ui-sdk/index.html', '02-test/04-shadcn-html/index.html', '02-test/05-shadcn/index.html']:
               assert (target / file).is_file(), file
-          assert 'prototype-shell.js' not in (target / 'assets/native.html').read_text()
           print('Assembled UI Lab route:', release['projectPaths'][folder])
           PY
       - uses: actions/upload-artifact@v4
