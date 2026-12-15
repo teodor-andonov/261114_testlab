@@ -136,11 +136,15 @@
       await outputs.getByLabel('Target', { exact: true }).inputValue()) throw Error('Distinct bindings to the same object were lost');
   await inspector.getByRole('group', { name: 'Settings' }).getByLabel('Description').waitFor();
   await button(outputs, 'Inspect Primary').click();
-  await row('Primary').click();
+  await inspector.getByRole('heading', { name: 'Primary', exact: true }).waitFor();
   if (await card('First use').count() !== 1 || await card('First use').getAttribute('data-role') !== 'write') {
     throw Error('Duplicate participation or incorrect role');
   }
   await card('First use').locator('.binding-section').filter({ hasText: 'Outputs' }).getByLabel('Target', { exact: true }).waitFor();
+  await card('First use').getByLabel('Peer', { exact: true }).selectOption({ label: 'Primary · Model' });
+  await button(card('First use'), 'Inspect First use').click();
+  if (await inspector.getByLabel('Peer', { exact: true }).inputValue() !==
+      await inspector.getByLabel('Target', { exact: true }).inputValue()) throw Error('Stack edit did not update the direct Compute');
 
   // Use real FileSystem handles inside the test browser. Only the OS folder picker is replaced.
   await page.evaluate(async () => {

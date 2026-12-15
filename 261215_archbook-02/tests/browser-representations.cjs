@@ -40,7 +40,13 @@ async page => {
   await row('Cell area view').click();
   const configuration = inspector.locator('.compute-card', {hasText: 'Configure cell area view'});
   await button(configuration, 'Preview stage of Configure cell area view').click();
-  await page.locator('#representation-status').getByText(/Stage preview/).waitFor();
+  const preview = page.locator('#representation-status').getByText(/Stage preview/);
+  await preview.waitFor();
+  const write = inspector.getByRole('checkbox', {name: 'Show write'});
+  await write.uncheck();
+  await configuration.waitFor({state: 'hidden'});
+  await preview.waitFor();
+  await write.check();
 
   await row('Cells').click();
   const read = inspector.locator('.compute-card', {hasText: 'Configure cell area view'});

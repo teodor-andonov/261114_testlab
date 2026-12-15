@@ -14,8 +14,7 @@ import { createElementsTable } from './elements-table.js';
 import { createInspector } from './inspector.js';
 import { installSplitters } from './workspace.js';
 import { openStackDialog } from './stack-dialog.js';
-import { composeCanvas } from './canvas.js';
-import { createRepresentationResolver } from './representation.js';
+import { createWorkspaceRepresentations } from './workspace-representations.js';
 import { encodeRhino } from './rhino-export.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','elements','status','palette','query','actions',
@@ -41,7 +40,6 @@ let files = new Map();
 let contents = new Map();
 let snapshots = new Map();
 let staleObjects = new Set();
-let compositionCache = new Map();
 let selected, path, preview, activeView, activeCanvas, canvasItem;
 let pendingSourceReconciliation = true;
 const inspectionHistory = [];
@@ -89,6 +87,9 @@ const frameButton = iconButton(Focus, 'Frame visible geometry', () => viewport?.
 const showAllButton = iconButton(Eye, 'Show all model geometry', () => showAll(), undefined, 'Show all');
 ui['viewport-tools'].append(modelMode, freeButton, frameButton, showAllButton);
 
+const representations = createWorkspaceRepresentations(() => ({
+  objects: project.objects, snapshots, staleObjects, files, preview, stages,
+}));
 const objectFor = id => project.objects.find(object => object.id === id);
 const status = text => { statusRevision++; ui.status.textContent = text; };
 const report = error => status(error.message);
@@ -146,9 +147,8 @@ async function evaluateTicket(ticket, atRequest) {
     }
     for (const id of force) forced.delete(id);
     ({ contents, snapshots, stages, staleObjects, ordered: order } = result);
-    compositionCache = new Map();
     if (preview && !result.relationships.stages.get(preview.computeId)?.participants.has(preview.objectId)) preview = undefined;
-    if (activeView && objectFor(activeView)) workspaceSelection.reconcile(new Map(viewRepresentation(activeView).models));
+    if (activeView && objectFor(activeView)) workspaceSelection.reconcile(new Map(representations.view(activeView).models));
     else workspaceSelection.reconcile(contents);
     evaluatedRevision = ticket;
     interfaces = prepared.definitions.modules;
@@ -183,7 +183,6 @@ function replace(nextFiles, root, allowRun) {
   contents = new Map();
   snapshots = new Map();
   staleObjects = new Set();
-  compositionCache = new Map();
   stages = new Map();
   order = [];
   interfaces = new Map();
@@ -410,7 +409,7 @@ function inspector() {
     object: objectFor(selected), file: path ? { path, content: withManifest(project, files).get(path) } : undefined,
     data: visibleContents(selected), objects: project.objects, objectFor, pick, openFile, back,
     canGoBack: inspectionHistory.length > 0, add: showStackDialog, role: (computeId, id) => stages.get(computeId)?.roles.get(id) ?? 'pending',
-    composition: () => getComposition(selected), viewIssues: () => viewRepresentation(selected).issues, canvasItem,
+    composition: () => representations.canvas(selected), viewIssues: () => representations.view(selected).issues, canvasItem,
     selectCanvasItem: id => { canvasItem = id; inspector(); markCanvas(); },
     computeContext, move,
     detach: (target, compute) => {
@@ -471,12 +470,13 @@ function render() {
 function updateViewport(selectionOnly = false) {
   const canvas = objectFor(activeCanvas);
   const view = objectFor(activeView);
-  const representation = view && viewRepresentation(view.id);
+  const representation = view && representations.view(view.id);
   const label = ui['representation-status'];
   const displayed = canvas?.id ?? view?.id ?? preview?.objectId;
   const showingPreview = preview && displayed === preview.objectId;
   const previewLabel = showingPreview ? 'Stage preview · ' + (objectFor(preview.computeId)?.name ?? '') : '';
-  const note = (canvas ? getComposition(canvas.id).issues : representation?.issues)?.[0];
+  const drawing = canvas && representations.canvas(canvas.id);
+  const note = (drawing?.issues ?? representation?.issues)?.[0];
   label.textContent = [previewLabel, note].filter(Boolean).join(' · ');
   label.hidden = !label.textContent;
   ui.viewport.hidden = !!canvas;
@@ -487,9 +487,8 @@ function updateViewport(selectionOnly = false) {
   frameButton.hidden = !!canvas;
   showAllButton.hidden = !hidden.size && !isolated;
   freeButton.setAttribute('aria-pressed', String(!canvas && !view));
-  if (canvas) {
+  if (drawing) {
     if (selectionOnly) return;
-    const drawing = getComposition(canvas.id);
     if (drawing.svg) {
       if (ui.canvas.renderedDrawing !== drawing) {
         ui.canvas.innerHTML = drawing.svg;
@@ -516,33 +515,6 @@ function updateViewport(selectionOnly = false) {
     !!representation || (!hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
     (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId)))),
     representation?.settings, view?.id);
-}
-
-function previewStage(id) {
-  return preview?.objectId === id ? stages.get(preview.computeId) : undefined;
-}
-
-function representationResolver() {
-  return createRepresentationResolver(project.objects, snapshots, staleObjects);
-}
-
-function viewRepresentation(id) {
-  const resolver = representationResolver();
-  const { state, issue } = resolver.root(id, 'View', previewStage(id));
-  const result = resolver.view(state);
-  if (issue) result.issues.unshift(issue);
-  return result;
-}
-
-function getComposition(id, allowPreview = true) {
-  const stage = allowPreview ? previewStage(id) : undefined;
-  const key = JSON.stringify([id, stage ? preview.computeId : null]);
-  let record = compositionCache.get(key);
-  if (!record || record.objects !== project.objects || record.files !== files) {
-    record = { objects: project.objects, files, drawing: composeCanvas(id, representationResolver(), files, stage) };
-    compositionCache.set(key, record);
-  }
-  return record.drawing;
 }
 
 function markCanvas() {
@@ -721,7 +693,7 @@ function commands() {
     ['Open free model viewport', freeViewport],
     ...(activeCanvas ? [['Export canvas SVG', async () => {
       await requireEvaluation();
-      const drawing = getComposition(activeCanvas, false);
+      const drawing = representations.canvas(activeCanvas, false);
       if (!drawing.svg) throw new Error(drawing.issues[0]);
       if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
       await sourceSession.deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
