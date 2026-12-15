@@ -1,4 +1,6 @@
-export const controls = [{ type: 'group', label: 'Opening gradient', controls: [
+export const controls = [
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'write', required: true },
+{ type: 'group', label: 'Opening gradient', controls: [
   { type: 'options', key: 'axis', label: 'Direction', options: [
     { value: 'u', label: 'Across bays' }, { value: 'v', label: 'Up floors' },
   ], default: 'v' },

@@ -1,4 +1,8 @@
-export const controls = [{ type: 'group', label: 'Subdivision', controls: [
+export const controls = [
+  { type: 'object', key: 'boundaries', label: 'Boundaries', objectType: 'Model', intent: 'read', required: true },
+  { type: 'object', key: 'host', label: 'Host', objectType: 'Model', intent: 'write', required: true },
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'write', required: true },
+{ type: 'group', label: 'Subdivision', controls: [
   { type: 'number', key: 'bays', label: 'Bays', min: 1, max: 100, step: 1, default: 12 },
   { type: 'number', key: 'floors', label: 'Floors', min: 1, max: 100, step: 1, default: 5 },
   { type: 'feedback', key: 'count' },

@@ -29,7 +29,7 @@ export function validateCanvas(canvas) {
   }
 }
 
-function vectorView(view, contents, width, height) {
+function vectorView(view, models, width, height) {
   const dot = (a,b) => a.reduce((sum,x,i)=>sum+x*b[i],0);
   const cross = ([x,y,z],[a,b,c]) => [y*c-z*b,z*a-x*c,x*b-y*a];
   const unit = a => a.map(x=>x/Math.hypot(...a));
@@ -39,10 +39,10 @@ function vectorView(view, contents, width, height) {
   const scale = view.scale ?? 25;
   const target = view.target ?? [0,0,0];
   const distance = view.distance ?? scale * 2;
-  const [near,far] = view.clip ?? [.01,1e6];
+  const [clipNear, far] = view.clip ?? [.01, 1000];
+  const near = view.projection === 'perspective' && clipNear === 0 ? Math.min(.001, far / 2) : clipNear;
   const full = [];
-  for (const id of view.models) {
-    const data = contents.get(id);
+  for (const [, data] of models) {
     for (const element of data?.elements ?? []) {
       const color = modelColor(view, data, element, '#242424');
       for (const shape of geometryOf(data, element)) {
@@ -86,34 +86,40 @@ function markupText(x, y, text, attributes = '') {
   return '<text x="' + x + '" y="' + y + '"' + attributes + '>' + escape(text) + '</text>';
 }
 
-export function composeCanvas(id, objects, contents, files) {
+export function composeCanvas(id, resolver, files, stage) {
   const issues = [];
   const references = new Set([id]);
-  const objectsById = new Map(objects.map(object => [object.id, object]));
-  const root = contents.get(id);
-  if (!root?.items) return { svg: '', references, issues: ['This Canvas has no evaluated composition.'] };
+  let rootState;
+  try {
+    const root = resolver.root(id, 'Canvas', stage);
+    rootState = root.state;
+    if (root.issue) issues.push(root.issue);
+  } catch (error) { return { svg: '', references, issues: [error.message] }; }
+  const root = rootState?.data;
+  if (!root?.items) return { svg: '', references, issues: [...issues, 'This Canvas has no evaluated composition.'] };
 
-  function reference(id, type, ancestors, dimensions) {
+  function reference(parent, id, type, ancestors, dimensions) {
     references.add(id);
-    if (objectsById.get(id)?.type !== type) throw new Error('Missing ' + type + ' Object · ' + id);
-    const data = contents.get(id);
+    if (type === 'Canvas' && ancestors.includes(id)) {
+      throw new Error('Canvas reference cycle · ' + [...ancestors, id].join(' → '));
+    }
+    const state = resolver.reference(parent, id, type);
     if (type === 'Canvas') {
-      if (ancestors.includes(id)) throw new Error('Canvas reference cycle · ' + [...ancestors,id].join(' → '));
+      const { data } = state;
       if (!data?.items) throw new Error('Canvas has no evaluated composition · ' + id);
       return '<svg width="' + dimensions.width + '" height="' + dimensions.height +
         '" viewBox="0 0 ' + data.width + ' ' + data.height + '" overflow="hidden">' +
-        render(data, [...ancestors,id]) + '</svg>';
+        render(state, [...ancestors, id]) + '</svg>';
     }
-    if (!data?.models) throw new Error('View has no evaluated settings · ' + id);
-    for (const target of data.models) {
-      references.add(target);
-      if (objectsById.get(target)?.type !== 'Model') throw new Error('View references missing Model Object · ' + target);
-    }
+    const { settings, models, issues: viewIssues } = resolver.view(state);
+    if (!settings) throw new Error(viewIssues[0] + ' · ' + id);
+    issues.push(...viewIssues);
+    for (const [target] of models) references.add(target);
     return '<svg width="' + dimensions.width + '" height="' + dimensions.height + '" overflow="hidden">' +
-      vectorView(data, contents, dimensions.width, dimensions.height) + '</svg>';
+      vectorView(settings, models, dimensions.width, dimensions.height) + '</svg>';
   }
 
-  function graphic(item, ancestors) {
+  function graphic(state, item, ancestors) {
     const ink = colorValue(item.color, '#222222');
     const bounds = ' width="' + item.width + '" height="' + item.height + '"';
     switch (item.type) {
@@ -142,15 +148,16 @@ export function composeCanvas(id, objects, contents, files) {
               ' fill="' + ink + '" font-size="' + Math.min(rowHeight*.65,13) + '"')).join('');
         }).join('');
       }
-      case 'view': return reference(item.ref,'View',ancestors,item);
-      case 'canvas': return reference(item.ref,'Canvas',ancestors,item);
+      case 'view': return reference(state, item.ref,'View',ancestors,item);
+      case 'canvas': return reference(state, item.ref,'Canvas',ancestors,item);
     }
   }
-  function render(canvas, ancestors) {
+  function render(state, ancestors) {
+    const canvas = state.data;
     return '<rect width="' + canvas.width + '" height="' + canvas.height + '" fill="' +
       colorValue(canvas.background, '#ffffff') + '"/>' + canvas.items.map(item => {
       let inner;
-      try { inner = graphic(item, ancestors); }
+      try { inner = graphic(state, item, ancestors); }
       catch (error) {
         issues.push(error.message);
         inner = markupText(0,14,error.message,' fill="#a12626"');
@@ -161,6 +168,6 @@ export function composeCanvas(id, objects, contents, files) {
   }
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Canvas composition" ' +
     'width="' + root.width + '" height="' + root.height + '" viewBox="0 0 ' + root.width + ' ' + root.height +
-    '" font-family="system-ui, sans-serif">' + render(root,[id]) + '</svg>';
+    '" font-family="system-ui, sans-serif">' + render(rootState, [id]) + '</svg>';
   return { svg, issues, references };
 }

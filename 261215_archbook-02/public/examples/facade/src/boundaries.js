@@ -1,4 +1,6 @@
-export const controls = [{ type: 'file', key: 'file', label: 'Rhino reference', suffix: '.3dm' }];
+export const controls = [
+  { type: 'object', key: 'boundary', label: 'Boundaries', objectType: 'Model', intent: 'write', required: true },
+{ type: 'file', key: 'file', label: 'Rhino reference', suffix: '.3dm' }];
 
 export function run({ config, files, cad, targets }) {
   const curves = cad.readCurves(files.get(config.file));

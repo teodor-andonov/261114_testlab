@@ -1,23 +1,32 @@
-import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath } from './project.js';
-import { download, equalFiles, openExample, packProject, readFolder, readSource, unpackProject,
-  withManifest, writeFolder, writeOutput } from './files.js';
+import { Eye, Focus, Orbit } from 'lucide';
+import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath, stackId } from './project.js';
+import { download, openExample, packProject, readFolder, readSource, unpackProject, withManifest } from './files.js';
+import { createSourceSession } from './source-session.js';
 import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
-import { createCad } from './cad-core.js';
-import { evaluateStages, planProject } from './evaluate.js';
-import { byId, button, field, node, select } from './dom.js';
+import { createProjectRuntime } from './project-runtime.js';
+import { applyStacks, bindObject, createCompute, editConfig, removeParticipation, reorderParticipation } from './relationships.js';
+import { byId, button, iconButton, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
-import { propertyLabel, propertyType, referenceState } from './dataset.js';
-import { renderControls } from './controls.js';
+import { createExplorer } from './explorer.js';
+import { createWorkspaceSelection } from './selection.js';
+import { createElementsTable } from './elements-table.js';
+import { renderInspector, updateInspectorSelection } from './inspector.js';
+import { installSplitters } from './workspace.js';
+import { openStackDialog } from './stack-dialog.js';
 import { composeCanvas } from './canvas.js';
+import { createRepresentationResolver } from './representation.js';
 import { encodeRhino } from './rhino-export.js';
 
-const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
-  'commands','project-file','source-files','viewport','canvas','display-name'].map(id => [id, byId(id)]));
-const template = `export const controls = [{ type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 }];
+const ui = Object.fromEntries(['project-name','browse','details','elements','status','palette','query','actions',
+  'commands','project-file','source-files','viewport','canvas','display-name','viewport-tools','context-menu','stack-dialog','value-dialog','representation-status'].map(id => [id, byId(id)]));
+const template = `export const controls = [
+  { type: 'object', key: 'model', label: 'Target model', objectType: 'Model', intent: 'write', required: true },
+  { type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 },
+];
 
-export function run({ targets, config, cad }) {
-  const id = targets[0];
+export function run({ config, cad }) {
+  const id = config.model;
   if (!id) return {};
   const width = Number(config.width ?? 4);
   return { [id]: {
@@ -30,47 +39,68 @@ export function run({ targets, config, cad }) {
 let project = blankProject();
 let files = new Map();
 let contents = new Map();
-let projectRoot, selected, path, preview, activeView, activeCanvas, canvasItem;
-let baseline = new Map();
-let observer;
-let saving = false;
-const drafts = new Map();
+let snapshots = new Map();
+let staleObjects = new Set();
+let compositionCache = new Map();
+let selected, path, preview, activeView, activeCanvas, canvasItem;
+let pendingSourceReconciliation = true;
+const inspectionHistory = [];
+const updateExplorer = createExplorer(ui.browse, ui['context-menu']);
+installSplitters(byId('workspace'));
 let authoredRevision = 0;
 let evaluatedRevision = -1;
 let statusRevision = 0;
-let lifetime, activeRun, activeResolver;
+let activeRun;
+const runtime = createProjectRuntime();
 let interfaces = new Map();
-let rememberedSelection = [];
 let stages = new Map();
 let order = [];
 const expanded = new Set();
 const forced = new Set();
-const selection = new Set();
+const workspaceSelection = createWorkspaceSelection();
+const selection = workspaceSelection.elements;
+const elementsTable = createElementsTable(ui.elements, ui['value-dialog']);
 const hidden = new Set();
 let isolated;
-let sortKey = '';
-let sortDirection = 1;
-let filter = '';
 let perspective = 'Project';
 let dirty = false;
 let trusted = true;
 let revision = 0;
 let frameOnResult = true;
 let viewport;
-try { viewport = createViewport(ui.viewport, (hit, extend) => pick(hit.objectId, hit.elementId, extend)); }
+try {
+  viewport = createViewport(ui.viewport, (hit, extend) => {
+    if (!hit) return;
+    const elementId = workspaceSelection.mode === 'Element' ? hit.elementId : undefined;
+    pick(hit.objectId, elementId, { extend, fromViewport: true });
+  });
+}
 catch { ui.viewport.textContent = 'WebGL is unavailable. Project files and evaluated data are still accessible.'; }
+
+const modelMode = select([['Object', 'Object'], ['Element', 'Element']], workspaceSelection.mode, value => {
+  workspaceSelection.setMode(value);
+  renderSelection();
+});
+modelMode.setAttribute('aria-label', 'Selection mode');
+const freeButton = iconButton(Orbit, 'Free model viewport', () => freeViewport());
+const frameButton = iconButton(Focus, 'Frame visible geometry', () => viewport?.frame());
+const showAllButton = iconButton(Eye, 'Show all model geometry', () => showAll());
+ui['viewport-tools'].append(modelMode, freeButton, frameButton, showAllButton);
 
 const objectFor = id => project.objects.find(object => object.id === id);
 const status = text => { statusRevision++; ui.status.textContent = text; };
 const report = error => status(error.message);
-const unsaved = () => dirty || drafts.size > 0;
+const sourceSession = createSourceSession({ status, report });
+window.addEventListener('focus', sourceSession.check);
+const unsaved = () => dirty;
 window.addEventListener('beforeunload', event => { if (unsaved()) event.preventDefault(); });
 
 function title() { ui['project-name'].textContent = project.name + (unsaved() ? ' •' : ''); }
-function changed() {
+function changed({ immediate = true } = {}) {
   authoredRevision++;
   dirty = true;
-  render();
+  if (immediate) render();
+  else title();
   schedule();
 }
 
@@ -100,30 +130,28 @@ async function run(ticket = ++revision, atRequest = statusRevision) {
 
 async function evaluateTicket(ticket, atRequest) {
   const authored = structuredClone(project);
-  const source = withManifest(authored, files);
-  const resolver = browserModules(source);
-  const definitions = new Map();
   const force = new Set(forced);
+  let prepared;
   try {
-    planProject(authored);
-    lifetime ??= createCad(await getRhino());
-    const result = await evaluateStages(authored, {
-      prior: stages, force, files: source, cad: lifetime.api,
-      load: path => resolver.load(path), dependencies: path => resolver.dependencies(path),
-    });
+    prepared = await runtime.prepare(authored, files);
     if (ticket !== revision) return;
-    for (const compute of authored.objects.filter(object => object.type === 'Compute')) {
-      try { definitions.set(compute.id, await resolver.load(compute.source)); }
-      catch { /* The evaluator reports source errors for participating stages. */ }
-      if (ticket !== revision) return;
+    if (pendingSourceReconciliation) applyStacks(authored, prepared.reconcile(stages));
+    const result = await prepared.evaluate(stages, force);
+    if (ticket !== revision) return;
+    if (pendingSourceReconciliation) {
+      applyStacks(project, result.relationships);
+      pendingSourceReconciliation = false;
     }
     for (const id of force) forced.delete(id);
-    ({ contents, stages, ordered: order } = result);
+    ({ contents, snapshots, stages, staleObjects, ordered: order } = result);
+    compositionCache = new Map();
+    if (preview && !result.relationships.stages.get(preview.computeId)?.participants.has(preview.objectId)) preview = undefined;
+    if (activeView && objectFor(activeView)) workspaceSelection.reconcile(new Map(viewRepresentation(activeView).models));
+    else workspaceSelection.reconcile(contents);
     evaluatedRevision = ticket;
-    interfaces = definitions;
-    activeResolver?.dispose();
-    activeResolver = resolver;
-    const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked'].includes(stage.state));
+    interfaces = prepared.definitions.modules;
+    prepared.retain();
+    const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked', 'incomplete'].includes(stage.state));
     if (errors.length) status(errors.length + ' stale, blocked or failed stages. ' + errors[0].message);
     else if (atRequest === statusRevision) status('Evaluated');
     render();
@@ -133,8 +161,8 @@ async function evaluateTicket(ticket, atRequest) {
   } catch (error) {
     if (ticket === revision) status('Evaluation failed. Showing prior results. ' + error.message);
   } finally {
-    if (activeResolver !== resolver) resolver.dispose();
-    lifetime?.prune([contents, stages]);
+    prepared?.dispose();
+    runtime.prune([contents, stages]);
   }
 }
 
@@ -144,22 +172,24 @@ function replace(nextFiles, root, allowRun) {
   authoredRevision++;
   project = next;
   files = nextFiles;
-  bindFolder(root, nextFiles);
+  sourceSession.attach(root, nextFiles);
+  pendingSourceReconciliation = true;
   selected = path = preview = isolated = activeView = activeCanvas = canvasItem = undefined;
-  selection.clear();
+  workspaceSelection.reset();
+  elementsTable.reset();
   hidden.clear();
-  filter = sortKey = '';
   contents = new Map();
+  snapshots = new Map();
+  staleObjects = new Set();
+  compositionCache = new Map();
   stages = new Map();
   order = [];
   interfaces = new Map();
-  activeResolver?.dispose();
-  activeResolver = undefined;
-  rememberedSelection = [];
-  drafts.clear();
+  runtime.reset();
+  inspectionHistory.length = 0;
   expanded.clear();
   forced.clear();
-  if (!activeRun) lifetime?.prune([]);
+  if (!activeRun) runtime.prune([]);
   dirty = false;
   trusted = allowRun;
   frameOnResult = true;
@@ -170,245 +200,244 @@ function replace(nextFiles, root, allowRun) {
 }
 
 function mayReplace() {
-  if (saving) { status('A folder save is in progress.'); return false; }
+  if (sourceSession.saving) { status('A folder save is in progress.'); return false; }
   return !unsaved() || window.confirm('Discard unsaved project changes?');
 }
 
-function bindFolder(root, disk) {
-  observer?.disconnect();
-  observer = undefined;
-  projectRoot = root;
-  baseline = new Map(disk);
-  if (root && window.FileSystemObserver) {
-    const next = new FileSystemObserver(records => {
-      if (root === projectRoot && !saving && records.some(record => record.relativePathComponents[0] === 'src')) {
-        void checkFolder();
-      }
-    });
-    observer = next;
-    void next.observe(root, { recursive: true }).catch(() => {});
-  }
-}
-
-async function checkFolder() {
-  if (!projectRoot || saving) return;
-  const root = projectRoot;
-  const previous = baseline;
-  try {
-    const latest = await readFolder(root, true);
-    if (root === projectRoot && previous === baseline && !equalFiles(latest, previous)) {
-      status('Folder source changed. Reload project folder to review the disk version.');
-    }
-  } catch (error) { if (root === projectRoot) report(error); }
-}
-
-window.addEventListener('focus', () => { void checkFolder(); });
-
 async function reloadFolder() {
-  if (!projectRoot || saving) return;
-  const root = projectRoot;
-  const latest = await readFolder(root);
-  if (root !== projectRoot) return;
-  if (equalFiles(latest, baseline)) return status('Folder source matches the last opened or saved version.');
+  const directory = sourceSession.root;
+  const latest = await sourceSession.reload();
+  if (!latest) return;
   if (unsaved() && !confirm('Reload disk source and discard unsaved changes?')) return;
-  parseProject(latest);
-  const allowRun = trusted && confirm('Run the updated project source from this folder?');
-  replace(latest, root, allowRun);
+  const candidate = parseProject(latest);
+  if (!trusted || !confirm('Run the updated project source from this folder?')) {
+    return status('Folder reload deferred. Run trusted source to check updated compute relationships.');
+  }
+  await validateSource(candidate, latest);
+  if (sourceSession.root !== directory || sourceSession.saving) throw new Error('Project source changed during reload. Retry from the current folder.');
+  project = candidate;
+  files = latest;
+  sourceSession.attach(directory, latest);
+  pendingSourceReconciliation = false;
+  dirty = false;
+  authoredRevision++;
+  if (selected && !objectFor(selected)) selected = undefined;
+  if (activeView && !objectFor(activeView)) activeView = undefined;
+  if (activeCanvas && !objectFor(activeCanvas)) activeCanvas = undefined;
+  render();
+  schedule();
 }
 
-function pick(id, element, extend = false) {
-  if (id !== selected) {
-    filter = sortKey = '';
-    sortDirection = 1;
-  }
-  if (id !== selected || !extend || !element) selection.clear();
+function pick(id, element, options = {}) {
+  const switched = id !== selected || !!path;
+  if (options.remember !== false && switched) rememberInspection();
+  path = undefined;
   selected = id;
-  if (objectFor(id)?.type === 'View') {
-    activeView = id;
-    activeCanvas = undefined;
-  }
-  if (objectFor(id)?.type === 'Canvas') {
-    activeCanvas = id;
-    canvasItem = undefined;
-  }
-  if (objectFor(id)?.type === 'Model') activeCanvas = undefined;
-  if (element !== undefined) {
-    if (selection.has(element)) selection.delete(element);
-    else selection.add(element);
-  }
   if (objectFor(id)?.type === 'Model') {
-    rememberedSelection = [...selection].map(elementId => ({ objectId: id, elementId }));
+    if (element !== undefined || options.fromViewport) workspaceSelection.pick(id, element, options);
+    else workspaceSelection.useModel(id);
   }
+  renderSelection(switched);
+}
+
+function renderSelection(switched = false) {
+  explorer();
+  if (switched) inspector();
+  else updateInspectorSelection(ui.details, selectionFor(selected));
+  table();
+  updateViewport(true);
+}
+
+const selectionFor = id => id === workspaceSelection.modelId ? selection : new Set();
+
+function rememberInspection() {
+  if (selected || path) inspectionHistory.push({ selected, path, elements: [...selectionFor(selected)] });
+  if (inspectionHistory.length > 30) inspectionHistory.shift();
+}
+
+function back() {
+  const previous = inspectionHistory.pop();
+  if (!previous) return;
+  if (previous.path) return pickFile(previous.path, false);
+  if (!objectFor(previous.selected)) return back();
+  if (objectFor(previous.selected)?.type === 'Model' && previous.elements.length) {
+    workspaceSelection.useModel(previous.selected);
+    for (const id of previous.elements) {
+      if (contents.get(previous.selected)?.elements.some(item => item.id === id)) selection.add(id);
+    }
+  }
+  pick(previous.selected, undefined, { remember: false });
+}
+
+function pickFile(filename, remember = true) {
+  if (remember && path !== filename) rememberInspection();
+  selected = undefined;
+  path = filename;
+  perspective = 'Files';
   render();
 }
 
-function explorer() {
-  ui.browse.replaceChildren(select(['Project', ...objectTypes, 'Files'].map(name => [name, name]), perspective, value => {
-    perspective = value;
-    explorer();
-  }));
-  if (perspective === 'Files') {
-    for (const name of [...withManifest(project, files).keys()].sort()) {
-      const item = button(name, () => { path = name; explorer(); editor(); });
-      item.setAttribute('aria-pressed', String(name === path));
-      ui.browse.append(item);
-    }
-  } else {
-    for (const object of project.objects.filter(object => perspective === 'Project' || perspective === object.type)) {
-      const item = button(object.name, () => pick(object.id));
-      item.title = object.type;
-      item.setAttribute('aria-pressed', String(selected === object.id));
-      ui.browse.append(item);
-    }
-  }
+function openFile(filename) {
+  const content = withManifest(project, files).get(filename);
+  if (content === undefined) throw new Error('Missing source file ' + filename);
+  download(filename.split('/').at(-1), content, typeof content === 'string' ? 'text/plain' : 'application/octet-stream');
 }
 
-function configPanel(object) {
-  const config = node('textarea', undefined, { value: JSON.stringify(object.config, null, 2), rows: 4 });
-  config.setAttribute('aria-label', 'Authored configuration');
-  const enabled = node('input', undefined, { type: 'checkbox', checked: object.enabled !== false });
-  const paused = node('input', undefined, { type: 'checkbox', checked: !!object.paused });
-  const editSource = button(object.source, () => { path = object.source; editor(); });
+function toggleVisibility(id) {
+  const key = visibilityKey(id);
+  if (!hidden.delete(key)) hidden.add(key);
+  render();
+}
+
+function freeViewport() {
+  if (preview && objectFor(preview.objectId)?.type !== 'Model') preview = undefined;
+  activeView = activeCanvas = undefined;
+  render();
+}
+
+function activate(id) {
+  const object = objectFor(id);
+  if (object.type === 'Model') {
+    freeViewport();
+    viewport?.frame(({ objectId }) => objectId === id);
+  } else if (object.type === 'View' || object.type === 'Canvas') {
+    if (preview?.objectId !== id) preview = undefined;
+    activeView = object.type === 'View' ? id : undefined;
+    activeCanvas = object.type === 'Canvas' ? id : undefined;
+    canvasItem = undefined;
+    render();
+  } else pick(id);
+}
+
+function showAll() {
+  hidden.clear();
+  isolated = undefined;
+  freeViewport();
+  viewport?.frame();
+}
+
+function isolate(id, elements = []) {
+  isolated = { id, elements: new Set(elements) };
+  hidden.delete(visibilityKey(id));
+  for (const element of elements) hidden.delete(visibilityKey(id, element));
+  freeViewport();
+  viewport?.frame();
+}
+
+async function execute(action) {
+  try { await action(); }
+  catch (error) { if (error.name !== 'AbortError') report(error); }
+}
+
+function contextActions(id) {
+  const object = objectFor(id);
+  return [
+    ...(object.type === 'Model' ? [['Frame', () => activate(id)], ['Isolate', () => isolate(id)],
+      [hidden.has(visibilityKey(id)) ? 'Show' : 'Hide', () => toggleVisibility(id)]] :
+      object.type === 'Compute' ? [['Inspect', () => pick(id)]] :
+        [[activeView === id || activeCanvas === id ? 'Deactivate' : 'Activate',
+          () => activeView === id || activeCanvas === id ? freeViewport() : activate(id)]]),
+    ...(object.stack ? [['Add compute', () => showStackDialog(object)]] : []),
+    ['Rename', () => renameObject(object)], ['Delete', () => deleteObject(object)],
+  ];
+}
+
+function explorer() {
+  updateExplorer({
+    perspective, objects: project.objects, paths: [manifestPath, ...[...files.keys()].filter(name => name !== manifestPath)],
+    path, selected, active: activeCanvas ?? activeView, hidden: id => hidden.has(visibilityKey(id)),
+    stages, staleObjects, pick, pickFile, openFile, toggleVisibility, activate, contextActions, execute,
+    toggleActivation: id => activeCanvas === id || activeView === id ? freeViewport() : activate(id),
+    setPerspective: value => { perspective = value; explorer(); },
+  });
+}
+
+function computeContext(object) {
   const stage = stages.get(object.id);
-  const commit = value => {
-    if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Enter a JSON object.');
-    object.config = JSON.parse(JSON.stringify(value));
-    changed();
+  const currentObject = () => objectFor(object.id);
+  function commit(value, immediate = true) {
+    if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('The action must return a parameter object.');
+    project = editConfig(project, interfaces, files, object.id, value);
+    changed({ immediate });
+  }
+  const commitParameter = (key, value, definition) => {
+    try { commit({ ...currentObject().config, [key]: value }, !!definition.intent || definition.type === 'selection'); }
+    catch (error) { report(error); inspector(); }
   };
-  const workingSelection = () => rememberedSelection.filter(ref =>
-    contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
-  const action = async execute => {
-    try {
-      if (typeof execute !== 'function') throw new Error('Action is missing from the compute source.');
-      const start = revision;
-      const current = stage?.good?.inputs;
-      const context = {
-        config: structuredClone(object.config), selection: workingSelection(),
-        input: Object.freeze(Object.fromEntries(current ?? [])),
-      };
-      const value = await execute(context);
-      if (start !== revision || objectFor(object.id) !== object) throw new Error('Project changed before the action finished.');
-      commit(value);
-    } catch (error) { report(error); }
-  };
-  let controls;
-  try {
-    controls = renderControls(interfaces.get(object.id), object, {
-      objects: project.objects, files, commit, action, stage: stage?.state, selection: workingSelection,
+  function workingSelection(definition) {
+    const current = currentObject();
+    const target = definition.target && (Object.hasOwn(current.config, definition.target) ? current.config[definition.target] :
+      order.find(entry => entry.object.id === current.id)?.config?.[definition.target]);
+    if (definition.target && !target) return [];
+    return workspaceSelection.references().filter(ref => (!target || ref.objectId === target) &&
+      (stages.get(current.id)?.good?.inputs.get(ref.objectId) ?? contents.get(ref.objectId))?.elements
+        ?.some(element => element.id === ref.elementId));
+  }
+  const action = key => execute(async () => {
+    await requireEvaluation();
+    const current = currentObject();
+    const evaluated = stages.get(object.id);
+    if (!current || !evaluated?.good || !['current', 'paused'].includes(evaluated.state)) {
+      throw new Error(evaluated?.message || 'Evaluate this compute before applying an action.');
+    }
+    const module = interfaces.get(object.id);
+    if (typeof module?.actions?.[key] !== 'function') throw new Error('Action is missing from the compute source.');
+    const start = revision;
+    const result = await module.actions[key]({
+      config: structuredClone(order.find(entry => entry.object.id === object.id)?.config ?? current.config),
+      selection: workingSelection({}), input: Object.freeze(Object.fromEntries(evaluated.good.inputs)),
     });
-  } catch (error) { controls = [node('p', 'Invalid compute controls · ' + error.message)]; }
-  const raw = node('details', undefined, { open: !controls.length || expanded.has(object.id + '/configuration') });
-  raw.ontoggle = () => raw.open ? expanded.add(object.id + '/configuration') : expanded.delete(object.id + '/configuration');
-  raw.append(node('summary', 'Configuration JSON'), field('Authored configuration', config),
-    button('Apply configuration', () => {
-      try { commit(JSON.parse(config.value)); }
-      catch (error) { report(error); }
-    }));
-  return [node('p', stage ? stage.state + (stage.message ? ' · ' + stage.message : '') : 'Pending evaluation'),
-    editSource, field('Enabled', enabled, input => { object.enabled = input.checked; changed(); }),
-    field('Paused', paused, input => { object.paused = input.checked; changed(); }),
-    button('Recompute', () => { if (trusted) schedule(object.id); else run(); }),
-    ...controls, raw];
+    if (start !== revision || currentObject() !== current) throw new Error('Project changed before the action finished.');
+    if (result?.kind === 'action-result') {
+      commit(result.parameters);
+      if (typeof result.feedback === 'string') status(result.feedback);
+    } else commit(result);
+  });
+  return {
+    expanded, stage, module: interfaces.get(object.id), objects: project.objects, files, action, commitParameter, report,
+    selection: workingSelection, contents,
+    requestElementMode: () => { workspaceSelection.setMode('Element'); render(); },
+    navigate: pick, inspect: () => pick(object.id), locateSource: () => pickFile(object.source),
+    toggleEnabled: () => { currentObject().enabled = currentObject().enabled === false; changed(); },
+    togglePaused: () => { currentObject().paused = !currentObject().paused; changed(); },
+    recompute: () => { if (trusted) schedule(object.id); else run(); },
+  };
 }
 
 function inspector() {
-  const object = objectFor(selected);
-  ui.details.replaceChildren();
-  if (!object) return ui.details.append(node('p', 'Select an object in Explorer.'));
-  ui.details.append(node('p', object.name + ' · ' + object.type), node('p'));
-  ui.details.lastChild.append(node('code', object.id));
-  if (object.type === 'Compute') {
-    ui.details.append(...configPanel(object));
-    for (const target of project.objects.filter(item => item.stack?.some(entry => entry.computeId === object.id))) {
-      const role = target.stack.find(entry => entry.computeId === object.id).role;
-      ui.details.append(button(target.name + ' · ' + role, () => pick(target.id)));
-    }
-    return;
-  }
-  const data = visibleContents(object.id);
-  if (object.type === 'View' && data?.models) {
-    ui.details.append(node('p', data.projection + ' · ' + (data.style ?? 'shaded') + ' · ' +
-      (data.scale ?? 25) + ' model units high'));
-    for (const model of data.models) {
-      const target = objectFor(model);
-      ui.details.append(target?.type === 'Model' ? button(target.name, () => pick(model)) : node('p', 'Missing Model · ' + model));
-    }
-  }
-  if (object.type === 'Canvas' && data?.items) {
-    const composition = getComposition(object.id);
-    ui.details.append(node('p', data.width + ' × ' + data.height + ' · ' + data.items.length + ' items'));
-    for (const issue of composition.issues) ui.details.append(node('p', issue));
-    for (const item of data.items) {
-      const control = button(item.id + ' · ' + item.type, () => {
-        canvasItem = item.id;
-        render();
-      });
-      control.setAttribute('aria-pressed', String(item.id === canvasItem));
-      ui.details.append(control);
-    }
-    const item = data.items.find(item => item.id === canvasItem);
-    if (item) {
-      ui.details.append(node('p', 'Position ' + item.x + ', ' + item.y +
-        (item.width ? ' · ' + item.width + ' × ' + item.height : '')));
-      const target = objectFor(item.ref);
-      if (target) ui.details.append(button('Open ' + target.name, () => pick(target.id)));
-    }
-  }
-  if (data?.elements) ui.details.append(node('p', data.elements.length + ' elements · ' + selection.size + ' selected'));
-  const objects = new Map(project.objects.map(item => [item.id, item]));
-  for (const element of data?.elements?.filter(item => selection.has(item.id)) ?? []) {
-    const section = node('details', undefined, { open: selection.size <= 3 });
-    section.append(node('summary', element.id));
-    for (const [key, value] of Object.entries(element.values)) {
-      const definition = data.schema[key];
-      const type = propertyType(definition);
-      const label = propertyLabel(key, definition);
-      if (type === 'object' || type === 'element') {
-        const problem = referenceState(value, objects, contents);
-        section.append(node('p', label + ' · ' + (problem || '')),
-          ...(problem ? [] : [button(objects.get(value.objectId).name + (value.elementId ? ' / ' + value.elementId : ''),
-            () => pick(value.objectId, value.elementId))]));
-      } else section.append(node('p', label + ' · ' + cell(definition, value)));
-    }
-    ui.details.append(section);
-  }
-  ui.details.append(node('h3', 'Compute stack'));
-  for (const [index, { computeId, role }] of object.stack.entries()) {
-    const compute = objectFor(computeId);
-    const key = object.id + '/' + computeId;
-    const entry = node('details', undefined, { open: expanded.has(key) });
-    entry.ontoggle = () => entry.open ? expanded.add(key) : expanded.delete(key);
-    const isPreview = preview?.objectId === object.id && preview.computeId === computeId;
-    const controls = node('div');
-    controls.className = 'stack-actions';
-    controls.append(button('Up', () => move(object, index, -1)), button('Down', () => move(object, index, 1)),
-      button(isPreview ? 'Hide preview' : 'Preview stage', () => {
-        preview = isPreview ? undefined : { objectId: object.id, computeId };
-        render();
-      }),
-      button('Remove', () => {
-        object.stack.splice(index, 1);
-        if (isPreview) preview = undefined;
-        changed();
-      }),
-      button('Open compute', () => pick(computeId)));
-    controls.children[0].disabled = index === 0;
-    controls.children[1].disabled = index === object.stack.length - 1;
-    entry.append(node('summary', compute.name + ' · ' + role + ' · ' + (stages.get(computeId)?.state ?? 'pending')),
-      controls, ...configPanel(compute));
-    ui.details.append(entry);
-  }
+  renderInspector(ui.details, {
+    object: objectFor(selected), file: path ? { path, content: withManifest(project, files).get(path) } : undefined,
+    data: visibleContents(selected), objects: project.objects, objectFor, selection: selectionFor(selected), pick, openFile, back,
+    canGoBack: inspectionHistory.length > 0, add: showStackDialog, role: (computeId, id) => stages.get(computeId)?.roles.get(id) ?? 'pending',
+    composition: () => getComposition(selected), viewIssues: () => viewRepresentation(selected).issues, canvasItem,
+    selectCanvasItem: id => { canvasItem = id; inspector(); markCanvas(); },
+    computeContext, move,
+    detach: (target, compute) => {
+      if (confirm('Clear all references in ' + compute.name + ' that participate in ' + target.name + '?')) detach(target.id, compute.id);
+    },
+    isPreview: (objectId, computeId) => preview?.objectId === objectId && preview.computeId === computeId,
+    togglePreview: (objectId, computeId) => {
+      preview = preview?.objectId === objectId && preview.computeId === computeId ? undefined : { objectId, computeId };
+      if (!preview) render();
+      else if (objectFor(objectId)?.type === 'Model') freeViewport();
+      else activate(objectId);
+    },
+  });
 }
 
 function move(object, index, offset) {
-  const other = index + offset;
-  [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
-  try { planProject(project); }
-  catch (error) {
-    [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
-    return report(error);
-  }
-  changed();
+  try {
+    project = reorderParticipation(project, interfaces, files, object.id, index, offset);
+    changed();
+  } catch (error) { report(error); }
+}
+
+function detach(objectId, computeId) {
+  try {
+    project = removeParticipation(project, interfaces, files, computeId, objectId);
+    if (preview?.computeId === computeId && preview.objectId === objectId) preview = undefined;
+    changed();
+  } catch (error) { report(error); }
 }
 
 function visibleContents(id) {
@@ -416,134 +445,103 @@ function visibleContents(id) {
     stages.get(preview.computeId)?.values.get(id) ?? contents.get(id) : contents.get(id);
 }
 
-function cell(definition, value) {
-  const type = propertyType(definition);
-  if (value === undefined) return '—';
-  if (type === 'geometry') return value.length + (value.length === 1 ? ' body' : ' bodies');
-  if (type === 'object' || type === 'element') return value.objectId + (value.elementId ? '/' + value.elementId : '');
-  return typeof value === 'string' ? value : JSON.stringify(value) ?? '—';
-}
-
 function table() {
-  const data = visibleContents(selected);
-  ui.elements.replaceChildren();
-  if (!data?.elements?.length) return ui.elements.append(node('p', 'No evaluated elements.'));
-  const grid = node('table');
-  const search = node('input', undefined, { type: 'search', value: filter, placeholder: 'Filter elements' });
-  search.setAttribute('aria-label', 'Filter elements');
-  const columns = Object.keys(data.schema);
-  const labels = grid.createTHead().insertRow();
-  const body = grid.createTBody();
-  function rows() {
-    body.replaceChildren();
-    const query = filter.toLowerCase();
-    const items = data.elements.filter(element => !query || [element.id,
-      ...columns.map(key => cell(data.schema[key], element.values[key]))].some(value => value.toLowerCase().includes(query)));
-    items.sort((a, b) => {
-      const left = sortKey ? a.values[sortKey] : a.id;
-      const right = sortKey ? b.values[sortKey] : b.id;
-      return sortDirection * (typeof left === 'number' && typeof right === 'number' ?
-        left - right : String(left ?? '').localeCompare(String(right ?? ''), undefined, { numeric: true }));
-    });
-    for (const element of items) {
-      const row = body.insertRow();
-      row.setAttribute('aria-selected', String(selection.has(element.id)));
-      row.insertCell().append(button(element.id, event => pick(selected, element.id, event.shiftKey || event.ctrlKey || event.metaKey)));
-      for (const key of columns) row.insertCell().textContent = cell(data.schema[key], element.values[key]);
-    }
-  }
-  for (const key of ['', ...columns]) {
-    const label = key ? propertyLabel(key, data.schema[key]) + ' · ' + propertyType(data.schema[key]) : 'Element';
-    const head = node('th');
-    head.append(button(label, () => {
-      sortDirection = sortKey === key ? -sortDirection : 1;
-      for (const column of labels.cells) column.removeAttribute('aria-sort');
-      head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
-      sortKey = key;
-      rows();
-    }));
-    if (sortKey === key) head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
-    labels.append(head);
-  }
-  search.oninput = () => { filter = search.value; rows(); };
-  rows();
-  ui.elements.append(search, grid);
+  elementsTable.update({ id: selected, data: visibleContents(selected), selection: selectionFor(selected),
+    objects: new Map(project.objects.map(object => [object.id, object])), contents, pick });
 }
 
-function editor() {
-  ui.editor.replaceChildren();
-  if (!path) return ui.editor.append(node('p', 'Select a source file to open it.'));
-  const filename = path;
-  const value = drafts.get(filename) ?? withManifest(project, files).get(filename);
-  ui.editor.append(node('code', path));
-  if (typeof value !== 'string') return ui.editor.append(node('p', 'Binary reference'));
-  const input = node('textarea', undefined, { value, spellcheck: false });
-  input.setAttribute('aria-label', 'Source text');
-  input.oninput = () => {
-    if (input.value === withManifest(project, files).get(filename)) drafts.delete(filename);
-    else drafts.set(filename, input.value);
-    title();
-  };
-  ui.editor.append(input, button('Apply source', () => {
-    try {
-      const updated = new Map(files).set(filename, input.value);
-      if (filename === manifestPath) {
-        const parsed = parseProject(updated);
-        planProject(parsed);
-        project = parsed;
-      }
-      files = updated;
-      drafts.delete(filename);
-      changed();
-    } catch (error) { report(error); }
-  }));
-}
-
-function applyDrafts() {
-  if (!drafts.size) return;
-  const updated = new Map([...withManifest(project, files), ...drafts]);
-  const parsed = parseProject(updated);
-  planProject(parsed);
-  files = updated;
-  project = parsed;
-  drafts.clear();
-  changed();
+async function validateSource(candidate, source) {
+  if (!trusted && candidate.objects.some(object => object.type === 'Compute')) {
+    throw new Error('Run the project before validating compute source.');
+  }
+  const start = revision;
+  const prepared = await runtime.prepare(candidate, source);
+  try {
+    if (start !== revision) throw new Error('Project changed during source validation.');
+    applyStacks(candidate, prepared.reconcile(stages));
+  } finally { prepared.dispose(); }
 }
 
 function render() {
-  const scroll = ui.elements.scrollTop;
   title(); explorer(); inspector(); table();
-  ui.elements.scrollTop = scroll;
-  if (!ui.editor.contains(document.activeElement)) editor();
+  updateViewport();
+}
+
+function updateViewport(selectionOnly = false) {
   const canvas = objectFor(activeCanvas);
   const view = objectFor(activeView);
-  const viewData = view && visibleContents(view.id);
+  const representation = view && viewRepresentation(view.id);
+  const label = ui['representation-status'];
+  const displayed = canvas?.id ?? view?.id ?? preview?.objectId;
+  const showingPreview = preview && displayed === preview.objectId;
+  const previewLabel = showingPreview ? 'Stage preview · ' + (objectFor(preview.computeId)?.name ?? '') : '';
+  const note = (canvas ? getComposition(canvas.id).issues : representation?.issues)?.[0];
+  label.textContent = [previewLabel, note].filter(Boolean).join(' · ');
+  label.hidden = !label.textContent;
   ui.viewport.hidden = !!canvas;
   ui.canvas.hidden = !canvas;
   ui['display-name'].textContent = canvas?.name ?? view?.name ?? 'Model';
+  modelMode.value = workspaceSelection.mode;
+  modelMode.hidden = !!canvas;
+  frameButton.hidden = !!canvas;
+  showAllButton.hidden = !hidden.size && !isolated;
+  freeButton.setAttribute('aria-pressed', String(!canvas && !view));
   if (canvas) {
+    if (selectionOnly) return;
     const drawing = getComposition(canvas.id);
     if (drawing.svg) {
-      ui.canvas.innerHTML = drawing.svg;
-      for (const item of ui.canvas.querySelectorAll('[data-item]')) {
-        if (item.dataset.item === canvasItem) item.setAttribute('data-selected', '');
-        item.onclick = () => { selected = canvas.id; canvasItem = item.dataset.item; inspector(); markCanvas(); };
+      if (ui.canvas.renderedDrawing !== drawing) {
+        ui.canvas.innerHTML = drawing.svg;
+        for (const item of ui.canvas.querySelectorAll('[data-item]')) {
+          item.onclick = () => {
+            canvasItem = item.dataset.item;
+            pick(canvas.id);
+            inspector();
+            markCanvas();
+          };
+        }
       }
-    } else ui.canvas.replaceChildren(node('p', drawing.issues[0]));
+      markCanvas();
+    } else if (ui.canvas.renderedDrawing !== drawing) ui.canvas.replaceChildren(node('p', drawing.issues[0]));
+    ui.canvas.renderedDrawing = drawing;
     return;
   }
-  const models = project.objects.filter(object => object.type === 'Model' && contents.has(object.id))
+  const models = representation ? representation.models : project.objects
+    .filter(object => object.type === 'Model' && contents.has(object.id))
     .map(({ id }) => [id, visibleContents(id)]);
   viewport?.update(models, ({ objectId, elementId }) =>
-    selected === objectId && (!selection.size || selection.has(elementId)), ({ objectId, elementId }) =>
-    !hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
-    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId))),
-    viewData?.models ? viewData : undefined);
+    workspaceSelection.mode === 'Element' && selection.size ?
+      workspaceSelection.modelId === objectId && selection.has(elementId) : selected === objectId, ({ objectId, elementId }) =>
+    !!representation || (!hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
+    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId)))),
+    representation?.settings, view?.id);
 }
 
-function getComposition(id) {
-  const current = new Map([...contents.keys()].map(key => [key, visibleContents(key)]));
-  return composeCanvas(id, project.objects, current, files);
+function previewStage(id) {
+  return preview?.objectId === id ? stages.get(preview.computeId) : undefined;
+}
+
+function representationResolver() {
+  return createRepresentationResolver(project.objects, snapshots, staleObjects);
+}
+
+function viewRepresentation(id) {
+  const resolver = representationResolver();
+  const { state, issue } = resolver.root(id, 'View', previewStage(id));
+  const result = resolver.view(state);
+  if (issue) result.issues.unshift(issue);
+  return result;
+}
+
+function getComposition(id, allowPreview = true) {
+  const stage = allowPreview ? previewStage(id) : undefined;
+  const key = JSON.stringify([id, stage ? preview.computeId : null]);
+  let record = compositionCache.get(key);
+  if (!record || record.objects !== project.objects || record.files !== files) {
+    record = { objects: project.objects, files, drawing: composeCanvas(id, representationResolver(), files, stage) };
+    compositionCache.set(key, record);
+  }
+  return record.drawing;
 }
 
 function markCanvas() {
@@ -555,78 +553,107 @@ function markCanvas() {
 const visibilityKey = (id, element) => JSON.stringify([id, element]);
 
 function create(type) {
+  if (type === 'Compute') return showStackDialog();
   const name = prompt(type + ' name', type);
   if (!name?.trim()) return;
-  let source;
-  if (type === 'Compute') {
-    source = prompt('Compute source path', 'src/' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.js');
-    if (!source) return;
-    sourcePath(source);
-    if (!source.endsWith('.js')) throw new Error('Use a .js source file.');
-    if (!files.has(source)) files.set(source, template);
-    path = source;
-  }
-  selected = addObject(project, type, name.trim(), source).id;
+  const object = addObject(project, type, name.trim());
   perspective = 'Project';
-  selection.clear();
+  pick(object.id);
   changed();
 }
 
-function participation(role) {
-  const object = objectFor(selected);
-  const computes = project.objects.filter(item => item.type === 'Compute' &&
-    !object.stack.some(entry => entry.computeId === item.id));
-  if (!computes.length) throw new Error('Create an independent Compute Object first.');
-  const labels = computes.map((item, i) => (i + 1) + '. ' + item.name);
-  const answer = prompt('Add a ' + role + ' participation\n' + labels.join('\n'), '1');
-  if (answer === null) return;
-  const compute = computes[Number(answer) - 1];
-  if (!compute) throw new Error('Choose a compute from the list.');
-  object.stack.push({ computeId: compute.id, role });
-  try { planProject(project); }
-  catch (error) { object.stack.pop(); throw error; }
+function renameObject(object) {
+  const name = prompt('Object name', object.name);
+  if (!name?.trim()) return;
+  object.name = name.trim();
   changed();
+}
+
+function deleteObject(object) {
+  if (!confirm('Delete ' + object.name + '?')) return;
+  removeObject(project, object.id);
+  if (selected === object.id) {
+    selected = undefined;
+  }
+  if (workspaceSelection.modelId === object.id) workspaceSelection.useModel(undefined);
+  if (activeView === object.id) activeView = undefined;
+  if (activeCanvas === object.id) activeCanvas = undefined;
+  if (preview?.objectId === object.id || preview?.computeId === object.id) preview = undefined;
+  changed();
+}
+
+function showStackDialog(target) {
+  openStackDialog(ui['stack-dialog'], {
+    target,
+    computes: target ? project.objects.filter(item => item.type === 'Compute') : [],
+    scripts: [...files.keys()].filter(path => path.endsWith('.js')).sort(),
+    execute: async ({ mode, source, name }) => {
+      if (target && !objectFor(target.id)) throw new Error('The target was removed.');
+      if (mode === 'attach') {
+        const compute = objectFor(source);
+        if (!target || !compute) throw new Error('Choose a registered compute.');
+        attach(target, compute);
+        return;
+      }
+      if (!name) throw new Error('Enter a compute name.');
+      sourcePath(source);
+      if (!source.endsWith('.js')) throw new Error('Use a .js source file.');
+      const nextFiles = new Map(files);
+      if (mode === 'new') {
+        if (nextFiles.has(source)) throw new Error('That source already exists. Choose Create from existing script.');
+        nextFiles.set(source, template);
+      }
+      const start = revision;
+      const resolver = browserModules(nextFiles);
+      try {
+        if (!trusted) throw new Error('Run the project before registering a compute.');
+        const module = await resolver.load(source);
+        if (revision !== start) throw new Error('The project changed while loading the script.');
+        const created = createCompute(project, interfaces, nextFiles, { name, source, module, target: target?.id });
+        project = created.project;
+        files = nextFiles;
+        interfaces = created.definitions;
+        if (target && objectFor(target.id).stack.includes(created.computeId)) {
+          expanded.add(target.id + '/' + created.computeId);
+          if (selected !== target.id) pick(target.id);
+        } else {
+          perspective = 'Compute';
+          pick(created.computeId);
+        }
+        changed();
+      } finally { resolver.dispose(); }
+    },
+  });
+}
+
+function attach(target, compute) {
+  const next = bindObject(project, interfaces, files, compute.id, target.id);
+  if (!next) {
+    pick(compute.id);
+    status('Choose a compatible reference in ' + compute.name + '.');
+  } else {
+    expanded.add(target.id + '/' + compute.id);
+    if (next === project) {
+      if (selected !== target.id) pick(target.id);
+      else inspector();
+    } else {
+      project = next;
+      if (selected !== target.id) pick(target.id);
+      changed();
+    }
+  }
 }
 
 async function saveFolder(copy = false) {
-  if (!window.showDirectoryPicker) throw new Error('Folder access is unavailable in this browser. Download project instead.');
-  if (saving) throw new Error('A folder save is already in progress.');
-  saving = true;
-  try {
-    const root = !copy && projectRoot ? projectRoot : await window.showDirectoryPicker({ mode: 'readwrite' });
-    await allowFolderWrite(root);
-    const same = projectRoot && await projectRoot.isSameEntry(root);
-    const disk = await readFolder(root, true);
-    if (same && !equalFiles(disk, baseline)) {
-      throw new Error('Folder source changed on disk. Reload project folder or save to another folder.');
-    }
-    if (!same && disk.size && !confirm('This folder already has source files. Replace files with matching paths?')) return;
-    applyDrafts();
-    const savedRevision = authoredRevision;
-    const authored = structuredClone(project);
-    const source = new Map(files);
-    await writeFolder(root, authored, source);
-    bindFolder(root, new Map([...disk, ...withManifest(authored, source)]));
-    dirty = authoredRevision !== savedRevision;
+  const saved = await sourceSession.save(copy, async () => {
+    const snapshot = { project: structuredClone(project), files: new Map(files), authoredRevision };
+    if (dirty) await validateSource(snapshot.project, snapshot.files);
+    return snapshot;
+  });
+  if (saved) {
+    dirty = authoredRevision !== saved.authoredRevision;
     title();
-    status('Source saved to ' + root.name);
-  } finally { saving = false; }
-}
-
-async function allowFolderWrite(root) {
-  const mode = { mode: 'readwrite' };
-  if (root.queryPermission && await root.queryPermission(mode) !== 'granted' &&
-      await root.requestPermission(mode) !== 'granted') throw new Error('Folder write permission was denied.');
-}
-
-async function deliver(name, value, type) {
-  if (!projectRoot) {
-    download(name, value, type);
-    return status('Downloaded ' + name);
   }
-  await allowFolderWrite(projectRoot);
-  const output = await writeOutput(projectRoot, name, value);
-  status('Saved output/' + output);
 }
 
 const outputName = name => name.trim().replace(/[/\\:*?"<>|\x00-\x1f]/g, '-') || 'archbook';
@@ -637,7 +664,7 @@ async function requireEvaluation() {
 }
 
 function hasStale(ids) {
-  return [...stages.values()].some(stage => [...stage.stale].some(id => ids.has(id)));
+  return [...ids].some(id => staleObjects.has(id));
 }
 
 async function exportRhino() {
@@ -647,7 +674,7 @@ async function exportRhino() {
     throw new Error('Recompute stale Model Objects before Rhino export.');
   }
   const output = encodeRhino(await getRhino(), project.objects, contents);
-  await deliver(outputName(project.name) + '.3dm', output.bytes, 'application/octet-stream');
+  await sourceSession.deliver(outputName(project.name) + '.3dm', output.bytes, 'application/octet-stream');
 }
 
 function commands() {
@@ -666,57 +693,48 @@ function commands() {
     }],
     ['Save source folder', () => saveFolder()],
     ['Save source to another folder', () => saveFolder(true)],
-    ...(projectRoot ? [['Reload project folder', reloadFolder]] : []),
-    ['Download project', () => {
-      applyDrafts();
-      download(outputName(project.name) + '.archbook', packProject(project, files));
-      if (!projectRoot) dirty = false;
+    ...(sourceSession.root ? [['Reload project folder', reloadFolder]] : []),
+    ['Download project', async () => {
+
+      const authored = structuredClone(project);
+      if (dirty) await validateSource(authored, files);
+      download(outputName(project.name) + '.archbook', packProject(authored, files));
+      if (!sourceSession.root) dirty = false;
       title();
       status('Project downloaded');
     }],
     ['Rename project', () => { const name = prompt('Project name', project.name); if (name?.trim()) { project.name = name.trim(); changed(); } }],
     ...objectTypes.map(type => ['Create ' + type + ' Object', () => create(type)]),
     ...(object ? [
-      ['Rename selected object', () => { const name = prompt('Object name', object.name); if (name?.trim()) { object.name = name.trim(); changed(); } }],
-      ['Delete selected object', () => {
-        if (confirm('Delete ' + object.name + '?')) { removeObject(project, object.id); selected = undefined; selection.clear(); changed(); }
-      }],
+      ['Rename selected object', () => renameObject(object)],
+      ['Delete selected object', () => deleteObject(object)],
     ] : []),
     ...(object?.type === 'Model' ? [
       ['Hide selection', () => {
-        for (const id of selection.size ? selection : [undefined]) hidden.add(visibilityKey(object.id, id));
+        for (const id of selectionFor(object.id).size ? selection : [undefined]) hidden.add(visibilityKey(object.id, id));
         render();
       }],
-      ['Isolate selection', () => { isolated = { id: object.id, elements: new Set(selection) }; render(); viewport?.frame(); }],
+      ['Isolate selection', () => isolate(object.id, selectionFor(object.id))],
     ] : []),
-    ['Show all geometry', () => { hidden.clear(); isolated = undefined; render(); viewport?.frame(); }],
-    ['Open free model viewport', () => { activeCanvas = activeView = undefined; render(); }],
+    ['Show all geometry', showAll],
+    ['Open free model viewport', freeViewport],
     ...(activeCanvas ? [['Export canvas SVG', async () => {
       await requireEvaluation();
-      const drawing = getComposition(activeCanvas);
+      const drawing = getComposition(activeCanvas, false);
       if (!drawing.svg) throw new Error(drawing.issues[0]);
       if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
-      if (hasStale(drawing.references)) throw new Error('Recompute stale sheet references before SVG export.');
-      await deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
+      await sourceSession.deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
     }]] : []),
     ['Export Rhino 3DM', exportRhino],
     ['Import source files', () => ui['source-files'].click()],
-    ...(object?.stack ? [
-      ['Add compute participation', () => participation('write')],
-      ['Add read-only compute participation', () => participation('read')],
-      ...object.stack.map(({ computeId }) => ['Remove participation · ' + objectFor(computeId).name, () => {
-        object.stack = object.stack.filter(entry => entry.computeId !== computeId);
-        changed();
-      }]),
-    ] : []),
+    ...(object?.stack ? [['Add compute to ' + object.name, () => showStackDialog(object)]] : []),
     ['Create source file', () => {
       const name = prompt('Source path', 'src/helper.js');
       if (!name) return;
       sourcePath(name);
       if (withManifest(project, files).has(name)) throw new Error('That source file already exists.');
       files.set(name, '');
-      path = name;
-      perspective = 'Files';
+      pickFile(name);
       changed();
     }],
     ['Run project', () => run()],
@@ -734,12 +752,8 @@ function commands() {
 
 function filterCommands() {
   const query = ui.query.value.trim().toLowerCase();
-  ui.actions.replaceChildren(...commands().filter(([label]) => label.toLowerCase().includes(query)).map(([label, execute]) =>
-    button(label, async () => {
-      ui.palette.close();
-      try { await execute(); }
-      catch (error) { if (error.name !== 'AbortError') report(error); }
-    })));
+  ui.actions.replaceChildren(...commands().filter(([label]) => label.toLowerCase().includes(query)).map(([label, action]) =>
+    button(label, () => { ui.palette.close(); return execute(action); })));
 }
 function openCommands() {
   if (ui.palette.open) return;
@@ -764,7 +778,12 @@ ui['project-file'].onchange = async event => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
-  try { replace(unpackProject(await file.text()), undefined, false); }
+  const start = authoredRevision;
+  try {
+    const archive = unpackProject(await file.text());
+    if (start !== authoredRevision || sourceSession.saving) throw new Error('The project changed while reading the archive. Open it again.');
+    replace(archive, undefined, false);
+  }
   catch (error) { report(error); }
 };
 ui['source-files'].onchange = async event => {
@@ -776,18 +795,17 @@ ui['source-files'].onchange = async event => {
     for (const file of chosen) {
       const name = sourcePath('src/' + file.name);
       if (name === manifestPath) throw new Error('Open the project to replace its manifest.');
-      if ((files.has(name) || drafts.has(name)) && !confirm('Replace ' + name + '?')) continue;
+      if (files.has(name) && !confirm('Replace ' + name + '?')) continue;
       updates.set(name, await readSource(file));
     }
     if (!updates.size || current !== project) return;
-    for (const [name, value] of updates) {
-      files.set(name, value);
-      drafts.delete(name);
-      path = name;
-    }
-    perspective = 'Files';
+    const updated = new Map([...files, ...updates]);
+    const candidate = structuredClone(project);
+    await validateSource(candidate, updated);
+    project = candidate;
+    files = updated;
+    pickFile([...updates.keys()].at(-1));
     changed();
-    editor();
   } catch (error) { report(error); }
 };
 replace(new Map(), undefined, true);

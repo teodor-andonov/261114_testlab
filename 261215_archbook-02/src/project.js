@@ -34,8 +34,10 @@ export function validateProject(project) {
     } else {
       if (!Array.isArray(object.stack)) throw new Error('Missing stack: ' + object.name);
       const seen = new Set();
-      for (const { computeId, role } of object.stack) {
-        if (byId.get(computeId)?.type !== 'Compute' || seen.has(computeId) || !['read', 'write'].includes(role)) {
+      for (const entry of object.stack) {
+        const computeId = stackId(entry);
+        if (byId.get(computeId)?.type !== 'Compute' || seen.has(computeId) ||
+            (typeof entry !== 'string' && !['read', 'write'].includes(entry?.role))) {
           throw new Error('Invalid compute participation in ' + object.name + ': ' + computeId);
         }
         seen.add(computeId);
@@ -53,10 +55,12 @@ export function addObject(project, type, name, source) {
   return object;
 }
 
+export const stackId = entry => typeof entry === 'string' ? entry : entry?.computeId;
+
 export function removeObject(project, id) {
   project.objects = project.objects.filter(object => object.id !== id);
   for (const object of project.objects) {
-    if (object.stack) object.stack = object.stack.filter(item => item.computeId !== id);
+    if (object.stack) object.stack = object.stack.filter(item => stackId(item) !== id);
   }
 }
 

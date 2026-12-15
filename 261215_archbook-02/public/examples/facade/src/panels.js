@@ -1,4 +1,9 @@
-export const controls = [{ type: 'group', label: 'Construction', controls: [
+export const controls = [
+  { type: 'object', key: 'panels', label: 'Panels', objectType: 'Model', intent: 'write', required: true },
+  { type: 'object', key: 'framing', label: 'Framing', objectType: 'Model', intent: 'write', required: true },
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'read', required: true },
+  { type: 'object', key: 'host', label: 'Host', objectType: 'Model', intent: 'read', required: true },
+{ type: 'group', label: 'Construction', controls: [
   { type: 'number', key: 'joint', label: 'Joint inset', min: 0, max: .25, step: .01, default: .035 },
   { type: 'number', key: 'thickness', label: 'Panel thickness (m)', min: .01, step: .01, default: .09 },
   { type: 'number', key: 'frameWidth', label: 'Frame width (m)', min: .01, step: .01, default: .12 },

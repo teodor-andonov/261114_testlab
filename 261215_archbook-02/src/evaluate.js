@@ -1,42 +1,25 @@
-import { validateProject } from './project.js';
+import { reconcileProject } from './relationships.js';
 import { validateDataset } from './dataset.js';
 import { validateView } from './view.js';
 import { validateCanvas } from './canvas.js';
+import { snapshot } from './representation.js';
 
 const EMPTY_MODEL = Object.freeze({ schema: Object.freeze({}), elements: Object.freeze([]) });
 const EMPTY = Object.freeze({});
-export const emptyObject = object => object.type === 'Model' ? EMPTY_MODEL : EMPTY;
+const emptyModel = snapshot('Model', EMPTY_MODEL);
+const emptyRepresentation = snapshot('View', EMPTY);
+const emptyState = object => object.type === 'Model' ? emptyModel : emptyRepresentation;
 
-export function planProject(project) {
-  const byId = validateProject(project);
-  const plan = new Map();
-  for (const object of byId.values()) {
-    if (object.type === 'Compute') plan.set(object.id, { object, participants: new Map(), before: new Set() });
+export async function loadComputes(project, load) {
+  const bySource = new Map();
+  const modules = new Map();
+  const errors = new Map();
+  for (const object of project.objects.filter(object => object.type === 'Compute')) {
+    if (!bySource.has(object.source)) bySource.set(object.source, Promise.resolve().then(() => load(object.source)));
+    try { modules.set(object.id, await bySource.get(object.source)); }
+    catch (error) { errors.set(object.id, error instanceof Error ? error : new Error(String(error))); }
   }
-  for (const object of byId.values()) {
-    let previous;
-    for (const { computeId, role } of object.stack ?? []) {
-      const stage = plan.get(computeId);
-      stage.participants.set(object.id, { object, role, previous });
-      if (previous) stage.before.add(previous);
-      previous = computeId;
-    }
-  }
-  const ordered = [];
-  const seen = new Set();
-  const visiting = new Set();
-  function visit(id) {
-    if (visiting.has(id)) throw new Error('Compute stack cycle at ' + plan.get(id).object.name);
-    if (seen.has(id)) return;
-    visiting.add(id);
-    const stage = plan.get(id);
-    for (const predecessor of stage.before) visit(predecessor);
-    visiting.delete(id);
-    seen.add(id);
-    ordered.push(stage);
-  }
-  for (const id of plan.keys()) visit(id);
-  return ordered;
+  return { modules, errors };
 }
 
 function equalMap(left, right) {
@@ -58,34 +41,41 @@ function passThrough(values, participants, good) {
   return result;
 }
 
-export async function evaluateStages(project, { load, dependencies, cad, files, prior = new Map(), force = new Set() }) {
-  const ordered = planProject(project);
+export async function evaluateStages(project, { load, dependencies, cad, files, prior = new Map(), force = new Set(), definitions }) {
+  const { modules, errors } = definitions ?? await loadComputes(project, load);
+  const relationships = reconcileProject(project, modules, files, errors, prior);
+  const { ordered } = relationships;
   const stages = new Map();
-  const contents = new Map(project.objects.filter(object => object.stack).map(object => [object.id, emptyObject(object)]));
-  for (const { object, participants } of ordered) {
-    const { id, config, source } = object;
+  const snapshots = new Map(project.objects.filter(object => object.stack).map(object => [object.id, emptyState(object)]));
+  const staleObjects = new Set();
+  for (const stage of ordered) {
+    const { object, participants, config, module } = stage;
+    const { id, source } = object;
     const key = JSON.stringify([source, config, [...participants].map(([id, part]) => [id, part.role])]);
-    const inputs = new Map([...participants].map(([target, part]) =>
-      [target, stages.get(part.previous)?.values.get(target) ?? emptyObject(part.object)]));
+    const preceding = new Map([...participants].map(([target, part]) =>
+      [target, stages.get(part.previous)?.snapshots.get(target) ?? emptyState(part.object)]));
+    const inputs = new Map([...preceding].map(([target, snapshot]) => [target, snapshot.data]));
     const staleInput = new Set([...participants].filter(([target, part]) =>
       stages.get(part.previous)?.stale.has(target)).map(([id]) => id));
     const old = prior.get(id)?.good;
     let good = old;
     let state = 'current';
     let message = '';
-    let values = inputs;
     let stale = staleInput;
     if (object.enabled === false) {
       state = 'disabled';
       good = undefined;
-    } else if (!files.has(source)) {
+    } else if (stage.issue || stage.errors?.length) {
       state = 'error';
-      message = 'Missing source ' + source;
+      message = stage.issue ?? stage.errors.join(' ');
+    } else if (stage.unset?.length) {
+      state = 'incomplete';
+      message = stage.unset.join(' ');
     } else if (!participants.size) {
       state = 'unattached';
       good = undefined;
     } else {
-      const current = prior.get(id)?.state !== 'error' && old?.key === key && equalMap(old.inputs, inputs) &&
+      const current = !['error', 'incomplete', 'blocked'].includes(prior.get(id)?.state) && old?.key === key && equalMap(old.preceding, preceding) &&
         [...old.files].every(([path, value]) => files.get(path) === value);
       if (staleInput.size) {
         state = 'blocked';
@@ -95,8 +85,6 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
         message = current ? '' : 'Paused with changed inputs.';
       } else if (!current || force.has(id)) {
         try {
-          const module = await load(source);
-          if (typeof module.run !== 'function') throw new Error('Missing run() in ' + source);
           const used = new Map([[source, files.get(source)]]);
           for (const path of dependencies?.(source) ?? []) used.set(path, files.get(path));
           const get = path => {
@@ -121,9 +109,9 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
             if (type === 'Model') validateDataset(result);
             if (type === 'View') validateView(result);
             if (type === 'Canvas') validateCanvas(result);
-            outputs.set(target, freezeData(result));
+            outputs.set(target, snapshot(type, freezeData(result), preceding, preceding.get(target)));
           }
-          good = { key, inputs, outputs, files: used };
+          good = { key, preceding, inputs, outputs, files: used };
           if (object.paused) state = 'paused';
         } catch (error) {
           state = 'error';
@@ -131,14 +119,22 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
         }
       }
     }
-    values = passThrough(inputs, participants, good);
-    if (['error', 'stale', 'blocked'].includes(state)) {
-      stale = new Set([...staleInput, ...[...participants].filter(([, p]) => p.role === 'write').map(([target]) => target)]);
+    const stageSnapshots = passThrough(preceding, participants, good);
+    if (['error', 'stale', 'blocked', 'incomplete'].includes(state)) {
+      stale = new Set([...staleInput, ...[...participants].filter(([, p]) => p.role !== 'read').map(([target]) => target)]);
     }
-    for (const [target, value] of values) contents.set(target, value);
-    stages.set(id, { values, stale, state, message, good });
+    const values = new Map();
+    for (const [target, record] of stageSnapshots) {
+      snapshots.set(target, record);
+      values.set(target, record.data);
+      if (stale.has(target)) staleObjects.add(target);
+      else staleObjects.delete(target);
+    }
+    stages.set(id, { values, snapshots: stageSnapshots, stale, state, message, good,
+      roles: new Map([...participants].map(([key, part]) => [key, part.role])) });
   }
-  return { contents, stages, ordered };
+  const contents = new Map([...snapshots].map(([id, record]) => [id, record.data]));
+  return { contents, snapshots, staleObjects, stages, ordered, relationships };
 }
 
 export async function evaluate(project, load, cad, files) {

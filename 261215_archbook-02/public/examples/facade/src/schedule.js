@@ -1,3 +1,8 @@
+export const controls = [
+  { type: 'object', key: 'canvas', label: 'Schedule canvas', objectType: 'Canvas', intent: 'write', required: true },
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'read', required: true },
+];
+
 export function run({ input, config, targets }) {
   const floors = new Map();
   for (const element of input[config.cells].elements) {

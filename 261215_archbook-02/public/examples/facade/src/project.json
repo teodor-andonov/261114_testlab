@@ -6,18 +6,9 @@
       "type": "Model",
       "name": "Boundaries",
       "stack": [
-        {
-          "computeId": "import",
-          "role": "write"
-        },
-        {
-          "computeId": "draw",
-          "role": "write"
-        },
-        {
-          "computeId": "grid",
-          "role": "read"
-        }
+        "import",
+        "draw",
+        "grid"
       ]
     },
     {
@@ -25,14 +16,8 @@
       "type": "Model",
       "name": "Host",
       "stack": [
-        {
-          "computeId": "grid",
-          "role": "write"
-        },
-        {
-          "computeId": "panels-compute",
-          "role": "read"
-        }
+        "grid",
+        "panels-compute"
       ]
     },
     {
@@ -40,49 +25,15 @@
       "type": "Model",
       "name": "Cells",
       "stack": [
-        {
-          "computeId": "grid",
-          "role": "write"
-        },
-        {
-          "computeId": "measure",
-          "role": "read"
-        },
-        {
-          "computeId": "planarity",
-          "role": "write"
-        },
-        {
-          "computeId": "make-schedule",
-          "role": "read"
-        },
-        {
-          "computeId": "classify",
-          "role": "write"
-        },
-        {
-          "computeId": "gradient",
-          "role": "write"
-        },
-        {
-          "computeId": "assign",
-          "role": "write"
-        },
-        {
-          "computeId": "panels-compute",
-          "role": "read"
-        }
-      ]
-    },
-    {
-      "id": "analysis",
-      "type": "Model",
-      "name": "Analysis",
-      "stack": [
-        {
-          "computeId": "measure",
-          "role": "write"
-        }
+        "grid",
+        "analyse-area",
+        "planarity",
+        "make-area-view",
+        "make-schedule",
+        "classify",
+        "gradient",
+        "assign",
+        "panels-compute"
       ]
     },
     {
@@ -91,7 +42,8 @@
       "name": "Import boundaries",
       "source": "src/boundaries.js",
       "config": {
-        "file": "src/boundary-curves.3dm"
+        "file": "src/boundary-curves.3dm",
+        "boundary": "boundaries"
       }
     },
     {
@@ -108,13 +60,12 @@
       }
     },
     {
-      "id": "measure",
+      "id": "analyse-area",
       "type": "Compute",
-      "name": "Count unclassified cells",
-      "source": "src/measure.js",
+      "name": "Analyse cell area",
+      "source": "src/area.js",
       "config": {
-        "cells": "cells",
-        "analysis": "analysis"
+        "cells": "cells"
       }
     },
     {
@@ -122,25 +73,18 @@
       "type": "Compute",
       "name": "Classify cells",
       "source": "src/classify.js",
-      "config": {}
+      "config": {
+        "cells": "cells"
+      }
     },
     {
       "id": "panels",
       "type": "Model",
       "name": "Panels",
       "stack": [
-        {
-          "computeId": "panels-compute",
-          "role": "write"
-        },
-        {
-          "computeId": "make-technical",
-          "role": "read"
-        },
-        {
-          "computeId": "make-analysis",
-          "role": "read"
-        }
+        "panels-compute",
+        "make-technical",
+        "make-analysis"
       ]
     },
     {
@@ -148,14 +92,8 @@
       "type": "Model",
       "name": "Framing",
       "stack": [
-        {
-          "computeId": "panels-compute",
-          "role": "write"
-        },
-        {
-          "computeId": "make-technical",
-          "role": "read"
-        }
+        "panels-compute",
+        "make-technical"
       ]
     },
     {
@@ -163,7 +101,9 @@
       "type": "Compute",
       "name": "Measure planarity",
       "source": "src/planarity.js",
-      "config": {}
+      "config": {
+        "cells": "cells"
+      }
     },
     {
       "id": "panels-compute",
@@ -182,7 +122,9 @@
       "type": "Compute",
       "name": "Opening gradient",
       "source": "src/gradient.js",
-      "config": {}
+      "config": {
+        "cells": "cells"
+      }
     },
     {
       "id": "assign",
@@ -264,7 +206,8 @@
             "y": 0,
             "z": 16
           }
-        ]
+        ],
+        "boundary": "boundaries"
       }
     },
     {
@@ -272,14 +215,8 @@
       "type": "View",
       "name": "Technical elevation",
       "stack": [
-        {
-          "computeId": "make-technical",
-          "role": "write"
-        },
-        {
-          "computeId": "make-sheet",
-          "role": "read"
-        }
+        "make-technical",
+        "make-sheet"
       ]
     },
     {
@@ -287,14 +224,8 @@
       "type": "View",
       "name": "Classification view",
       "stack": [
-        {
-          "computeId": "make-analysis",
-          "role": "write"
-        },
-        {
-          "computeId": "make-sheet",
-          "role": "read"
-        }
+        "make-analysis",
+        "make-sheet"
       ]
     },
     {
@@ -302,14 +233,8 @@
       "type": "Canvas",
       "name": "Cell schedule",
       "stack": [
-        {
-          "computeId": "make-schedule",
-          "role": "write"
-        },
-        {
-          "computeId": "make-sheet",
-          "role": "read"
-        }
+        "make-schedule",
+        "make-sheet"
       ]
     },
     {
@@ -317,10 +242,7 @@
       "type": "Canvas",
       "name": "Facade sheet",
       "stack": [
-        {
-          "computeId": "make-sheet",
-          "role": "write"
-        }
+        "make-sheet"
       ]
     },
     {
@@ -332,7 +254,8 @@
         "primary": "panels",
         "secondary": "framing",
         "style": "wireframe",
-        "scale": 21
+        "scale": 21,
+        "view": "technical"
       }
     },
     {
@@ -343,7 +266,8 @@
       "config": {
         "primary": "panels",
         "colorBy": "classification",
-        "scale": 25
+        "scale": 25,
+        "view": "analysis-view"
       }
     },
     {
@@ -352,7 +276,8 @@
       "name": "Compose schedule",
       "source": "src/schedule.js",
       "config": {
-        "cells": "cells"
+        "cells": "cells",
+        "canvas": "schedule"
       }
     },
     {
@@ -365,7 +290,45 @@
         "elevation": "technical",
         "analysis": "analysis-view",
         "schedule": "schedule",
-        "margin": 26
+        "margin": 26,
+        "canvas": "sheet",
+        "area": "area-view"
+      }
+    },
+    {
+      "id": "area-view",
+      "type": "View",
+      "name": "Cell area view",
+      "stack": [
+        "make-area-view",
+        "make-sheet"
+      ]
+    },
+    {
+      "id": "make-area-view",
+      "type": "Compute",
+      "name": "Configure cell area view",
+      "source": "src/elevation.js",
+      "config": {
+        "view": "area-view",
+        "primary": "cells",
+        "style": "wireframe",
+        "colorBy": "areaStatus",
+        "scale": 22,
+        "colors": [
+          {
+            "value": "Below range",
+            "color": "#a15040"
+          },
+          {
+            "value": "Within range",
+            "color": "#477c59"
+          },
+          {
+            "value": "Above range",
+            "color": "#445f9a"
+          }
+        ]
       }
     }
   ]

@@ -5,6 +5,7 @@ export function validateView(view) {
       !Array.isArray(view.models) || !view.models.every(id => typeof id === 'string') ||
       (view.target !== undefined && (!Array.isArray(view.target) || view.target.length !== 3 ||
        !view.target.every(Number.isFinite))) ||
+      (view.distance !== undefined && (!(view.distance > 0) || !Number.isFinite(view.distance))) ||
       (view.scale !== undefined && (!(view.scale > 0) || !Number.isFinite(view.scale))) ||
       (view.clip !== undefined && (!Array.isArray(view.clip) || view.clip.length !== 2 ||
        !view.clip.every(Number.isFinite) || view.clip[0] < 0 || view.clip[0] >= view.clip[1]))) {

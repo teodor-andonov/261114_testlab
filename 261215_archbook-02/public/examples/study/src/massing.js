@@ -1,12 +1,14 @@
 export const controls = [
+  { type: 'object', key: 'model', label: 'Model', objectType: 'Model', intent: 'write', required: true },
+
   { type: 'text', key: 'label', label: 'Mass label', default: 'Study mass' },
   { type: 'number', key: 'width', label: 'Width', min: .01, default: 7 },
   { type: 'number', key: 'height', label: 'Height', min: .01, default: 3 },
   { type: 'boolean', key: 'outline', label: 'Include outline', default: true },
 ];
 
-export function run({ input, config, cad }) {
-  const target = Object.keys(input)[0];
+export function run({ config, cad }) {
+  const target = config.model;
   const { width = 7, height = 3, label = 'Study mass', outline = true } = config;
   return {
     [target]: {

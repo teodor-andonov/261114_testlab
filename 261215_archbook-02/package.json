@@ -1,6 +1,6 @@
 {
   "name": "testlab-archbook-02",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,9 +9,10 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "es-module-lexer": "1.7.0",
+    "lucide": "1.92.0",
     "rhino3dm": "8.35.0",
-    "three": "0.185.1",
-    "es-module-lexer": "1.7.0"
+    "three": "0.185.1"
   },
   "devDependencies": {
     "vite": "8.2.1"

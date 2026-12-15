@@ -2,7 +2,7 @@
   "src/project.json",
   "src/boundaries.js",
   "src/grid.js",
-  "src/measure.js",
+  "src/area.js",
   "src/classify.js",
   "src/boundary-curves.3dm",
   "src/planarity.js",
