@@ -1,4 +1,5 @@
 import { validateProject } from './project.js';
+import { validateDataset } from './dataset.js';
 
 const EMPTY_MODEL = Object.freeze({ schema: Object.freeze({}), elements: Object.freeze([]) });
 const EMPTY = Object.freeze({});
@@ -41,7 +42,7 @@ function equalMap(left, right) {
 }
 
 function freezeData(value, seen = new WeakSet()) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value) || seen.has(value)) return value;
+  if (!value || typeof value !== 'object' || seen.has(value)) return value;
   seen.add(value);
   for (const child of Object.values(value)) freezeData(child, seen);
   return Object.freeze(value);
@@ -114,6 +115,7 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
           for (const [target, result] of Object.entries(data ?? {})) {
             if (participants.get(target)?.role !== 'write') throw new Error('Write role required for ' + target);
             if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid contents for ' + target);
+            if (participants.get(target).object.type === 'Model') validateDataset(result);
             outputs.set(target, freezeData(result));
           }
           good = { key, inputs, outputs, files: used };

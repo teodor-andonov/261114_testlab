@@ -4,5 +4,7 @@
   "src/grid.js",
   "src/measure.js",
   "src/classify.js",
-  "src/boundary-curves.3dm"
+  "src/boundary-curves.3dm",
+  "src/planarity.js",
+  "src/panels.js"
 ]

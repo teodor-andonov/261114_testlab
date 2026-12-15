@@ -53,11 +53,10 @@ export function createCad(rhino) {
       doc.delete();
     }
   }
-  function ruled(lower, upper) {
+  function ruled(lower, upper, count = 40) {
     const surface = rhino.NurbsSurface.createRuledSurface(nativeGeometry(lower), nativeGeometry(upper));
     if (!surface) throw new Error('Ruled surface requires compatible curves.');
     try {
-      const count = 40;
       const [u0, u1] = surface.domain(0);
       const [v0, v1] = surface.domain(1);
       const edge = v => Array.from({ length: count + 1 }, (_, i) => surface.pointAt(u0 + (u1 - u0) * i / count, v));

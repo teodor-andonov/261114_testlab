@@ -4,7 +4,7 @@ export function run({ input, config, targets }) {
   return { [id]: {
     schema: { ...data.schema, classification: 'text' },
     elements: data.elements.map(e => ({ ...e, values: { ...e.values,
-      classification: e.values.row === 1 ? 'Base' : 'Typical',
+      classification: e.values.row === 1 ? 'Base' : e.values.planarity > (config.threshold ?? .025) ? 'Warped' : 'Typical',
     } })),
   } };
 }

@@ -6,6 +6,7 @@ import { createCad } from './cad-core.js';
 import { evaluateStages, planProject } from './evaluate.js';
 import { byId, button, field, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
+import { propertyLabel, propertyType, referenceState } from './dataset.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
   'commands','project-file','viewport'].map(id => [id, byId(id)]));
@@ -29,14 +30,19 @@ let stages = new Map();
 let order = [];
 const expanded = new Set();
 const forced = new Set();
-let selectedElement;
+const selection = new Set();
+const hidden = new Set();
+let isolated;
+let sortKey = '';
+let sortDirection = 1;
+let filter = '';
 let perspective = 'Project';
 let dirty = false;
 let trusted = true;
 let revision = 0;
 let frameOnResult = true;
 let viewport;
-try { viewport = createViewport(ui.viewport, hit => pick(hit.objectId, hit.elementId)); }
+try { viewport = createViewport(ui.viewport, (hit, extend) => pick(hit.objectId, hit.elementId, extend)); }
 catch { ui.viewport.textContent = 'WebGL is unavailable. Project files and evaluated data are still accessible.'; }
 
 const objectFor = id => project.objects.find(object => object.id === id);
@@ -109,7 +115,10 @@ function replace(nextFiles, root, allowRun) {
   project = next;
   files = nextFiles;
   projectRoot = root;
-  selected = path = selectedElement = preview = undefined;
+  selected = path = preview = isolated = undefined;
+  selection.clear();
+  hidden.clear();
+  filter = sortKey = '';
   contents = new Map();
   stages = new Map();
   order = [];
@@ -129,9 +138,17 @@ function mayReplace() {
   return !dirty || window.confirm('Discard unsaved project changes?');
 }
 
-function pick(id, element) {
+function pick(id, element, extend = false) {
+  if (id !== selected) {
+    filter = sortKey = '';
+    sortDirection = 1;
+  }
+  if (id !== selected || !extend || !element) selection.clear();
   selected = id;
-  selectedElement = element;
+  if (element !== undefined) {
+    if (selection.has(element)) selection.delete(element);
+    else selection.add(element);
+  }
   render();
 }
 
@@ -192,12 +209,23 @@ function inspector() {
     return;
   }
   const data = visibleContents(object.id);
-  const element = data?.elements?.find(item => item.id === selectedElement);
-  if (element) {
-    ui.details.append(node('h3', element.id));
+  if (data?.elements) ui.details.append(node('p', data.elements.length + ' elements · ' + selection.size + ' selected'));
+  const objects = new Map(project.objects.map(item => [item.id, item]));
+  for (const element of data?.elements?.filter(item => selection.has(item.id)) ?? []) {
+    const section = node('details', undefined, { open: selection.size <= 3 });
+    section.append(node('summary', element.id));
     for (const [key, value] of Object.entries(element.values)) {
-      ui.details.append(node('p', key + ' · ' + cell(data.schema[key], value)));
+      const definition = data.schema[key];
+      const type = propertyType(definition);
+      const label = propertyLabel(key, definition);
+      if (type === 'object' || type === 'element') {
+        const problem = referenceState(value, objects, contents);
+        section.append(node('p', label + ' · ' + (problem || '')),
+          ...(problem ? [] : [button(objects.get(value.objectId).name + (value.elementId ? ' / ' + value.elementId : ''),
+            () => pick(value.objectId, value.elementId))]));
+      } else section.append(node('p', label + ' · ' + cell(definition, value)));
     }
+    ui.details.append(section);
   }
   ui.details.append(node('h3', 'Compute stack'));
   for (const [index, { computeId, role }] of object.stack.entries()) {
@@ -243,8 +271,11 @@ function visibleContents(id) {
     stages.get(preview.computeId)?.values.get(id) ?? contents.get(id) : contents.get(id);
 }
 
-function cell(type, value) {
+function cell(definition, value) {
+  const type = propertyType(definition);
+  if (value === undefined) return '—';
   if (type === 'geometry') return value.length + (value.length === 1 ? ' body' : ' bodies');
+  if (type === 'object' || type === 'element') return value.objectId + (value.elementId ? '/' + value.elementId : '');
   return typeof value === 'string' ? value : JSON.stringify(value) ?? '—';
 }
 
@@ -253,18 +284,45 @@ function table() {
   ui.elements.replaceChildren();
   if (!data?.elements?.length) return ui.elements.append(node('p', 'No evaluated elements.'));
   const grid = node('table');
-  const labels = grid.createTHead().insertRow();
+  const search = node('input', undefined, { type: 'search', value: filter, placeholder: 'Filter elements' });
+  search.setAttribute('aria-label', 'Filter elements');
   const columns = Object.keys(data.schema);
-  labels.append(node('th', 'Element'));
-  for (const key of columns) labels.append(node('th', key + ' · ' + data.schema[key]));
+  const labels = grid.createTHead().insertRow();
   const body = grid.createTBody();
-  for (const element of data.elements) {
-    const row = body.insertRow();
-    row.setAttribute('aria-selected', String(element.id === selectedElement));
-    row.insertCell().append(button(element.id, () => pick(selected, element.id)));
-    for (const key of columns) row.insertCell().textContent = cell(data.schema[key], element.values[key]);
+  function rows() {
+    body.replaceChildren();
+    const query = filter.toLowerCase();
+    const items = data.elements.filter(element => !query || [element.id,
+      ...columns.map(key => cell(data.schema[key], element.values[key]))].some(value => value.toLowerCase().includes(query)));
+    items.sort((a, b) => {
+      const left = sortKey ? a.values[sortKey] : a.id;
+      const right = sortKey ? b.values[sortKey] : b.id;
+      return sortDirection * (typeof left === 'number' && typeof right === 'number' ?
+        left - right : String(left ?? '').localeCompare(String(right ?? ''), undefined, { numeric: true }));
+    });
+    for (const element of items) {
+      const row = body.insertRow();
+      row.setAttribute('aria-selected', String(selection.has(element.id)));
+      row.insertCell().append(button(element.id, event => pick(selected, element.id, event.shiftKey || event.ctrlKey || event.metaKey)));
+      for (const key of columns) row.insertCell().textContent = cell(data.schema[key], element.values[key]);
+    }
   }
-  ui.elements.append(grid);
+  for (const key of ['', ...columns]) {
+    const label = key ? propertyLabel(key, data.schema[key]) + ' · ' + propertyType(data.schema[key]) : 'Element';
+    const head = node('th');
+    head.append(button(label, () => {
+      sortDirection = sortKey === key ? -sortDirection : 1;
+      for (const column of labels.cells) column.removeAttribute('aria-sort');
+      head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
+      sortKey = key;
+      rows();
+    }));
+    if (sortKey === key) head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
+    labels.append(head);
+  }
+  search.oninput = () => { filter = search.value; rows(); };
+  rows();
+  ui.elements.append(search, grid);
 }
 
 function editor() {
@@ -286,12 +344,18 @@ function editor() {
 }
 
 function render() {
+  const scroll = ui.elements.scrollTop;
   title(); explorer(); inspector(); table();
+  ui.elements.scrollTop = scroll;
   if (!ui.editor.contains(document.activeElement)) editor();
   const models = [...contents.keys()].map(id => [id, visibleContents(id)]);
   viewport?.update(models, ({ objectId, elementId }) =>
-    selected === objectId && (!selectedElement || selectedElement === elementId));
+    selected === objectId && (!selection.size || selection.has(elementId)), ({ objectId, elementId }) =>
+    !hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
+    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId))));
 }
+
+const visibilityKey = (id, element) => JSON.stringify([id, element]);
 
 function create(type) {
   const name = prompt(type + ' name', type);
@@ -307,7 +371,7 @@ function create(type) {
   }
   selected = addObject(project, type, name.trim(), source).id;
   perspective = 'Project';
-  selectedElement = undefined;
+  selection.clear();
   changed();
 }
 
@@ -362,9 +426,17 @@ function commands() {
     ...(object ? [
       ['Rename selected object', () => { const name = prompt('Object name', object.name); if (name?.trim()) { object.name = name.trim(); changed(); } }],
       ['Delete selected object', () => {
-        if (confirm('Delete ' + object.name + '?')) { removeObject(project, object.id); selected = undefined; changed(); }
+        if (confirm('Delete ' + object.name + '?')) { removeObject(project, object.id); selected = undefined; selection.clear(); changed(); }
       }],
     ] : []),
+    ...(object?.type === 'Model' ? [
+      ['Hide selection', () => {
+        for (const id of selection.size ? selection : [undefined]) hidden.add(visibilityKey(object.id, id));
+        render();
+      }],
+      ['Isolate selection', () => { isolated = { id: object.id, elements: new Set(selection) }; render(); viewport?.frame(); }],
+    ] : []),
+    ['Show all geometry', () => { hidden.clear(); isolated = undefined; render(); viewport?.frame(); }],
     ...(object?.stack ? [
       ['Add compute participation', () => participation('write')],
       ['Add read-only compute participation', () => participation('read')],

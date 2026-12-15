@@ -52,3 +52,18 @@ source files actually used. Superseded evaluations are discarded. Rhino WASM
 handles are retained across stages and released when no retained snapshot refers
 to them. The facade example imports two synthetic Rhino NURBS curves and creates
 a native ruled B-rep with a separate display approximation.
+
+## Model Object data
+
+A Model Object contains elements and a shared property schema. Property
+definitions declare numbers, text, booleans, structured JSON, native geometry
+lists, or object/element references. Values can be absent. Element IDs are
+unique within their Model Object and assigned by project code. The runtime
+checks schema and value types before a stage publishes. Inspector resolves
+references against the evaluated project and identifies missing targets.
+
+The facade test used 160 cells in Chromium. The table filters and sorts live
+elements, and Ctrl-click or Shift-click extends selection. Inspector can
+navigate from a panel to its cell or its multi-body framing element. The
+table and viewport redraw their contents when selection changes, so larger
+models remain a performance question.

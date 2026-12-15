@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { geometryOf } from './dataset.js';
 
 export function createViewport(host, pick) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -40,7 +41,8 @@ export function createViewport(host, pick) {
     const rect = renderer.domElement.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2((e.clientX - rect.left) / rect.width * 2 - 1,
       -(e.clientY - rect.top) / rect.height * 2 + 1), camera);
-    const hit = ray.intersectObjects(group.children)[0];
+    const hits = ray.intersectObjects(group.children);
+    const hit = hits.find(item => item.object.isLine) ?? hits[0];
     if (hit) pick(hit.object.userData, e.shiftKey || e.ctrlKey);
   });
   function frame() {
@@ -66,7 +68,7 @@ export function createViewport(host, pick) {
     shape.userData = ids;
     group.add(shape);
   }
-  function update(models, isSelected) {
+  function update(models, isSelected, isVisible) {
     for (const shape of group.children) {
       shape.geometry.dispose();
       shape.material.dispose();
@@ -75,8 +77,9 @@ export function createViewport(host, pick) {
     for (const [objectId, data] of models) {
       for (const element of data.elements ?? []) {
         const ids = { objectId, elementId: element.id };
+        if (!isVisible(ids)) continue;
         const active = isSelected(ids);
-        for (const body of element.values.shape ?? []) {
+        for (const body of geometryOf(data, element)) {
           if (body.triangles.length) primitive(body.triangles, new THREE.MeshStandardMaterial({
             color: active ? 0xe5a54f : 0x8a9db1, side: THREE.DoubleSide,
           }), false, ids);

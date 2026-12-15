@@ -5,6 +5,7 @@ import factory from 'rhino3dm';
 import { createCad, nativeGeometry } from '../src/cad-core.js';
 import { evaluateStages, planProject } from '../src/evaluate.js';
 import { parseProject } from '../src/project.js';
+import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
 
 test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
   const base = new URL('../public/examples/facade/', import.meta.url);
@@ -36,6 +37,15 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.ok(nativeGeometry(result.contents.get('host').elements[0].values.shape[0]) instanceof rhino.Brep);
     assert.strictEqual(result.stages.get('measure').values.get('cells'), result.stages.get('grid').values.get('cells'));
     assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
+    assert.equal(typeof result.contents.get('cells').elements[0].values.planarity, 'number');
+    const frames = result.contents.get('framing');
+    const frame = frames.elements[0];
+    assert.equal([...geometryOf(frames, frame)].length, 4);
+    const objects = new Map(project.objects.map(o => [o.id, o]));
+    assert.equal(referenceState(frame.values.panel, objects, result.contents), '');
+    assert.match(referenceState({ objectId: 'panels', elementId: 'missing' }, objects, result.contents), /Missing Element/);
+    assert.throws(() => validateDataset({ ...frames, elements: [frame, frame] }), /duplicate/);
+    assert.throws(() => validateDataset({ ...frames, schema: { ...frames.schema, cell: 'text' } }), /invalid value/);
 
     calls.length = 0;
     item('grid').paused = true;
@@ -46,7 +56,7 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('classify').state, 'blocked');
     assert.equal(value(result), 60);
     result = await run(['grid']);
-    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/classify.js']);
+    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js', 'src/panels.js']);
     assert.equal(result.stages.get('grid').state, 'paused');
     assert.equal(value(result), 50);
 
@@ -58,8 +68,8 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('measure').state, 'current');
 
     files.set('src/classify.js', 'restored');
-    const [grid, measure, classify] = item('cells').stack;
-    item('cells').stack = [grid, classify, measure];
+    const [grid, measure, planarity, classify, panels] = item('cells').stack;
+    item('cells').stack = [grid, planarity, classify, measure, panels];
     result = await run();
     assert.equal(value(result), 0);
     item('classify').enabled = false;

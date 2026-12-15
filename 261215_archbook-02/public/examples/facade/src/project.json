@@ -41,8 +41,16 @@
           "role": "read"
         },
         {
+          "computeId": "planarity",
+          "role": "write"
+        },
+        {
           "computeId": "classify",
           "role": "write"
+        },
+        {
+          "computeId": "panels-compute",
+          "role": "read"
         }
       ]
     },
@@ -95,6 +103,46 @@
       "name": "Classify cells",
       "source": "src/classify.js",
       "config": {}
+    },
+    {
+      "id": "panels",
+      "type": "Model",
+      "name": "Panels",
+      "stack": [
+        {
+          "computeId": "panels-compute",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "framing",
+      "type": "Model",
+      "name": "Framing",
+      "stack": [
+        {
+          "computeId": "panels-compute",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "planarity",
+      "type": "Compute",
+      "name": "Measure planarity",
+      "source": "src/planarity.js",
+      "config": {}
+    },
+    {
+      "id": "panels-compute",
+      "type": "Compute",
+      "name": "Build panels and framing",
+      "source": "src/panels.js",
+      "config": {
+        "cells": "cells",
+        "panels": "panels",
+        "framing": "framing"
+      }
     }
   ]
 }
