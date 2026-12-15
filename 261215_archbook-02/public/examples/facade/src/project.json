@@ -1,0 +1,100 @@
+{
+  "name": "Facade study",
+  "objects": [
+    {
+      "id": "boundaries",
+      "type": "Model",
+      "name": "Boundaries",
+      "stack": [
+        {
+          "computeId": "import",
+          "role": "write"
+        },
+        {
+          "computeId": "grid",
+          "role": "read"
+        }
+      ]
+    },
+    {
+      "id": "host",
+      "type": "Model",
+      "name": "Host",
+      "stack": [
+        {
+          "computeId": "grid",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "cells",
+      "type": "Model",
+      "name": "Cells",
+      "stack": [
+        {
+          "computeId": "grid",
+          "role": "write"
+        },
+        {
+          "computeId": "measure",
+          "role": "read"
+        },
+        {
+          "computeId": "classify",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "analysis",
+      "type": "Model",
+      "name": "Analysis",
+      "stack": [
+        {
+          "computeId": "measure",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "import",
+      "type": "Compute",
+      "name": "Import boundaries",
+      "source": "src/boundaries.js",
+      "config": {
+        "file": "src/boundary-curves.3dm"
+      }
+    },
+    {
+      "id": "grid",
+      "type": "Compute",
+      "name": "Subdivide host",
+      "source": "src/grid.js",
+      "config": {
+        "boundaries": "boundaries",
+        "host": "host",
+        "cells": "cells",
+        "bays": 12,
+        "floors": 5
+      }
+    },
+    {
+      "id": "measure",
+      "type": "Compute",
+      "name": "Count unclassified cells",
+      "source": "src/measure.js",
+      "config": {
+        "cells": "cells",
+        "analysis": "analysis"
+      }
+    },
+    {
+      "id": "classify",
+      "type": "Compute",
+      "name": "Classify cells",
+      "source": "src/classify.js",
+      "config": {}
+    }
+  ]
+}

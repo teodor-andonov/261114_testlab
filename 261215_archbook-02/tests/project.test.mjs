@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import factory from 'rhino3dm';
-import { createCad } from '../src/cad-core.js';
+import { createCad, nativeGeometry } from '../src/cad-core.js';
 import { evaluate } from '../src/evaluate.js';
 import { addObject, blankProject, parseProject, removeObject } from '../src/project.js';
 import { packProject, unpackProject } from '../src/files.js';
@@ -32,14 +32,14 @@ test('blank project, registered shared source, exact bodies and source round-tri
   try {
     const result = await evaluate(project, loader, cad.api, reopened);
     const [solid, curve] = result.get(mass.id).elements[0].values.shape;
-    assert.ok(solid.native instanceof rhino.Extrusion);
-    assert.ok(solid.native.isSolid);
-    assert.ok(curve.native instanceof rhino.Curve);
+    assert.ok(nativeGeometry(solid) instanceof rhino.Extrusion);
+    assert.ok(nativeGeometry(solid).isSolid);
+    assert.ok(nativeGeometry(curve) instanceof rhino.Curve);
     assert.deepEqual(loaded, ['src/build.js']);
     compute.enabled = false;
     assert.deepEqual((await evaluate(project, loader, cad.api, reopened)).get(mass.id).elements, []);
     removeObject(project, compute.id);
     assert.deepEqual(mass.stack, []);
     assert.equal(project.objects[0].id, mass.id);
-  } finally { cad.dispose(); }
+  } finally { cad.prune([]); }
 });

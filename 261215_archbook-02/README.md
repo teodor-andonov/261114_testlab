@@ -30,3 +30,25 @@ using the local WASM loading pattern from Renderer Navigation. Project scripts
 construct native polylines and capped extrusions. Three.js consumes line and
 triangle buffers for display. Those buffers never replace the native geometry
 in evaluated data.
+
+## Compute stacks
+
+A read participation receives the previous state's immutable data and passes it
+through. A write participation can replace that state in the returned results.
+Computes with several participants run once with all their preceding states.
+Stack edges determine execution order and cycles are rejected before evaluation.
+No result publishes partially across a compute's outputs.
+
+Disabling a compute removes its contribution. A paused compute keeps its last
+result and becomes stale when its authored inputs or predecessors change.
+Manually recomputing updates that result while leaving pause enabled. A failed
+compute keeps its last successful write results, if any. Downstream computes
+that depend on stale states are blocked and show their own last good results.
+Stage previews use the saved state at the selected participation.
+
+The browser keeps successful snapshots, including native geometry, in memory.
+It skips unchanged stages based on preceding state identity, configuration, and
+source files actually used. Superseded evaluations are discarded. Rhino WASM
+handles are retained across stages and released when no retained snapshot refers
+to them. The facade example imports two synthetic Rhino NURBS curves and creates
+a native ruled B-rep with a separate display approximation.

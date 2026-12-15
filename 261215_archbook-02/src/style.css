@@ -30,6 +30,9 @@ button { cursor: pointer; } button:hover, button[aria-pressed="true"], tr[aria-s
 #details p { margin: 0 0 .6rem; }
 #details code { color: var(--muted); overflow-wrap: anywhere; }
 #details label { display: grid; gap: .2rem; margin-bottom: .45rem; }
+#details details { padding: .35rem 0; border-bottom: 1px solid var(--line); }
+#details summary { cursor: pointer; }
+.stack-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin: .35rem 0; }
 #editor { display: flex; flex-direction: column; gap: .35rem; }
 textarea { width: 100%; min-height: 4rem; flex: 1; resize: none; tab-size: 2; font-family: ui-monospace, monospace; }
 table { width: 100%; border-collapse: collapse; }

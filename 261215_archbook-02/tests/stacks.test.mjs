@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import factory from 'rhino3dm';
+import { createCad, nativeGeometry } from '../src/cad-core.js';
+import { evaluateStages, planProject } from '../src/evaluate.js';
+import { parseProject } from '../src/project.js';
+
+test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
+  const base = new URL('../public/examples/facade/', import.meta.url);
+  const paths = JSON.parse(await readFile(new URL('files.json', base), 'utf8'));
+  const files = new Map(await Promise.all(paths.map(async path => [path,
+    await readFile(new URL(path, base), path.endsWith('.3dm') ? undefined : 'utf8')])));
+  const project = parseProject(files);
+  const calls = [];
+  const load = async source => {
+    calls.push(source);
+    if (files.get(source) === 'broken') throw new Error('Source error');
+    return import(new URL(source, base));
+  };
+  const rhino = await factory();
+  const cad = createCad(rhino);
+  let prior;
+  async function run(force = []) {
+    const result = await evaluateStages(project, { prior, load, files, cad: cad.api, force: new Set(force) });
+    prior = result.stages;
+    cad.prune([result.contents, result.stages]);
+    return result;
+  }
+  const item = id => project.objects.find(object => object.id === id);
+  const value = result => result.contents.get('analysis').elements[0].values.value;
+  try {
+    let result = await run();
+    assert.deepEqual([...result.stages.values()].filter(s => s.message).map(s => s.message), []);
+    assert.equal(value(result), 60);
+    assert.ok(nativeGeometry(result.contents.get('host').elements[0].values.shape[0]) instanceof rhino.Brep);
+    assert.strictEqual(result.stages.get('measure').values.get('cells'), result.stages.get('grid').values.get('cells'));
+    assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
+
+    calls.length = 0;
+    item('grid').paused = true;
+    item('grid').config.bays = 10;
+    result = await run();
+    assert.deepEqual(calls, []);
+    assert.equal(result.stages.get('grid').state, 'stale');
+    assert.equal(result.stages.get('classify').state, 'blocked');
+    assert.equal(value(result), 60);
+    result = await run(['grid']);
+    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/classify.js']);
+    assert.equal(result.stages.get('grid').state, 'paused');
+    assert.equal(value(result), 50);
+
+    item('grid').paused = false;
+    files.set('src/classify.js', 'broken');
+    result = await run();
+    assert.equal(result.stages.get('classify').state, 'error');
+    assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
+    assert.equal(result.stages.get('measure').state, 'current');
+
+    files.set('src/classify.js', 'restored');
+    const [grid, measure, classify] = item('cells').stack;
+    item('cells').stack = [grid, classify, measure];
+    result = await run();
+    assert.equal(value(result), 0);
+    item('classify').enabled = false;
+    result = await run();
+    assert.equal(value(result), 50);
+    assert.equal(result.contents.get('cells').elements[0].values.classification, undefined);
+
+    item('host').stack.unshift({ computeId: 'measure', role: 'read' });
+    assert.throws(() => planProject(project), /cycle/);
+  } finally { cad.prune([]); }
+});

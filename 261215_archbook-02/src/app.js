@@ -3,7 +3,7 @@ import { download, openExample, packProject, readFolder, unpackProject, withMani
 import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createCad } from './cad-core.js';
-import { evaluate, planProject } from './evaluate.js';
+import { evaluateStages, planProject } from './evaluate.js';
 import { byId, button, field, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
 
@@ -23,7 +23,12 @@ const template = `export function run({ input, config, cad }) {
 let project = blankProject();
 let files = new Map();
 let contents = new Map();
-let projectRoot, selected, path, lifetime, modules;
+let projectRoot, selected, path, preview;
+let lifetime, activeRun;
+let stages = new Map();
+let order = [];
+const expanded = new Set();
+const forced = new Set();
 let selectedElement;
 let perspective = 'Project';
 let dirty = false;
@@ -47,33 +52,45 @@ function changed() {
 }
 
 let requested = 0;
-function schedule() {
+function schedule(id) {
+  if (id) forced.add(id);
   const ticket = ++revision;
   window.clearTimeout(requested);
   if (trusted) requested = window.setTimeout(() => run(ticket), 100);
 }
 
 async function run(ticket = ++revision) {
+  if (activeRun) {
+    await activeRun;
+    if (ticket !== revision) return;
+  }
+  if (ticket !== revision) return;
   if (!trusted) {
     if (!window.confirm('Run JavaScript from this project? Only run source you trust.')) return;
     trusted = true;
   }
+  activeRun = evaluateTicket(ticket);
+  try { await activeRun; }
+  finally { activeRun = undefined; }
+}
+
+async function evaluateTicket(ticket) {
   const authored = structuredClone(project);
   const source = withManifest(authored, files);
   const resolver = browserModules(source);
-  let next;
+  const force = new Set(forced);
   try {
     planProject(authored);
-    next = createCad(await getRhino());
-    const result = await evaluate(authored, path => resolver.load(path), next.api, source);
+    lifetime ??= createCad(await getRhino());
+    const result = await evaluateStages(authored, {
+      prior: stages, force, files: source, cad: lifetime.api,
+      load: path => resolver.load(path), dependencies: path => resolver.dependencies(path),
+    });
     if (ticket !== revision) return;
-    lifetime?.dispose();
-    modules?.dispose();
-    lifetime = next;
-    modules = resolver;
-    next = undefined;
-    contents = result;
-    status('Evaluated');
+    for (const id of force) forced.delete(id);
+    ({ contents, stages, ordered: order } = result);
+    const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked'].includes(stage.state));
+    status(errors.length ? errors.length + ' stale, blocked or failed stages. ' + errors[0].message : 'Evaluated');
     render();
     if (frameOnResult) {
       frameOnResult = !viewport?.frame();
@@ -81,22 +98,24 @@ async function run(ticket = ++revision) {
   } catch (error) {
     if (ticket === revision) status('Evaluation failed. Showing prior results. ' + error.message);
   } finally {
-    next?.dispose();
-    if (modules !== resolver) resolver.dispose();
+    resolver.dispose();
+    lifetime?.prune([contents, stages]);
   }
 }
 
 function replace(nextFiles, root, allowRun) {
   const next = nextFiles.size ? parseProject(nextFiles) : blankProject();
   ++revision;
-  lifetime?.dispose();
-  modules?.dispose();
-  lifetime = modules = undefined;
   project = next;
   files = nextFiles;
   projectRoot = root;
-  selected = path = selectedElement = undefined;
+  selected = path = selectedElement = preview = undefined;
   contents = new Map();
+  stages = new Map();
+  order = [];
+  expanded.clear();
+  forced.clear();
+  if (!activeRun) lifetime?.prune([]);
   dirty = false;
   trusted = allowRun;
   frameOnResult = true;
@@ -141,8 +160,13 @@ function configPanel(object) {
   const config = node('textarea', undefined, { value: JSON.stringify(object.config, null, 2), rows: 4 });
   config.setAttribute('aria-label', 'Authored configuration');
   const enabled = node('input', undefined, { type: 'checkbox', checked: object.enabled !== false });
+  const paused = node('input', undefined, { type: 'checkbox', checked: !!object.paused });
   const editSource = button(object.source, () => { path = object.source; editor(); });
-  return [editSource, field('Enabled', enabled, input => { object.enabled = input.checked; changed(); }),
+  const stage = stages.get(object.id);
+  return [node('p', stage ? stage.state + (stage.message ? ' · ' + stage.message : '') : 'Pending evaluation'),
+    editSource, field('Enabled', enabled, input => { object.enabled = input.checked; changed(); }),
+    field('Paused', paused, input => { object.paused = input.checked; changed(); }),
+    button('Recompute', () => { if (trusted) schedule(object.id); else run(); }),
     field('Authored configuration', config), button('Apply configuration', () => {
       try {
         const value = JSON.parse(config.value);
@@ -161,22 +185,62 @@ function inspector() {
   ui.details.lastChild.append(node('code', object.id));
   if (object.type === 'Compute') {
     ui.details.append(...configPanel(object));
+    for (const target of project.objects.filter(item => item.stack?.some(entry => entry.computeId === object.id))) {
+      const role = target.stack.find(entry => entry.computeId === object.id).role;
+      ui.details.append(button(target.name + ' · ' + role, () => pick(target.id)));
+    }
     return;
   }
-  const element = contents.get(object.id)?.elements?.find(item => item.id === selectedElement);
+  const data = visibleContents(object.id);
+  const element = data?.elements?.find(item => item.id === selectedElement);
   if (element) {
     ui.details.append(node('h3', element.id));
     for (const [key, value] of Object.entries(element.values)) {
-      ui.details.append(node('p', key + ' · ' + cell(contents.get(object.id).schema[key], value)));
+      ui.details.append(node('p', key + ' · ' + cell(data.schema[key], value)));
     }
   }
   ui.details.append(node('h3', 'Compute stack'));
-  for (const { computeId, role } of object.stack) {
+  for (const [index, { computeId, role }] of object.stack.entries()) {
     const compute = objectFor(computeId);
-    const entry = node('details');
-    entry.append(node('summary', compute.name + ' · ' + role), ...configPanel(compute));
+    const key = object.id + '/' + computeId;
+    const entry = node('details', undefined, { open: expanded.has(key) });
+    entry.ontoggle = () => entry.open ? expanded.add(key) : expanded.delete(key);
+    const isPreview = preview?.objectId === object.id && preview.computeId === computeId;
+    const controls = node('div');
+    controls.className = 'stack-actions';
+    controls.append(button('Up', () => move(object, index, -1)), button('Down', () => move(object, index, 1)),
+      button(isPreview ? 'Hide preview' : 'Preview stage', () => {
+        preview = isPreview ? undefined : { objectId: object.id, computeId };
+        render();
+      }),
+      button('Remove', () => {
+        object.stack.splice(index, 1);
+        if (isPreview) preview = undefined;
+        changed();
+      }),
+      button('Open compute', () => pick(computeId)));
+    controls.children[0].disabled = index === 0;
+    controls.children[1].disabled = index === object.stack.length - 1;
+    entry.append(node('summary', compute.name + ' · ' + role + ' · ' + (stages.get(computeId)?.state ?? 'pending')),
+      controls, ...configPanel(compute));
     ui.details.append(entry);
   }
+}
+
+function move(object, index, offset) {
+  const other = index + offset;
+  [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
+  try { planProject(project); }
+  catch (error) {
+    [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
+    return report(error);
+  }
+  changed();
+}
+
+function visibleContents(id) {
+  return preview && preview.objectId === id ?
+    stages.get(preview.computeId)?.values.get(id) ?? contents.get(id) : contents.get(id);
 }
 
 function cell(type, value) {
@@ -185,7 +249,7 @@ function cell(type, value) {
 }
 
 function table() {
-  const data = contents.get(selected);
+  const data = visibleContents(selected);
   ui.elements.replaceChildren();
   if (!data?.elements?.length) return ui.elements.append(node('p', 'No evaluated elements.'));
   const grid = node('table');
@@ -224,7 +288,8 @@ function editor() {
 function render() {
   title(); explorer(); inspector(); table();
   if (!ui.editor.contains(document.activeElement)) editor();
-  viewport?.update(contents, ({ objectId, elementId }) =>
+  const models = [...contents.keys()].map(id => [id, visibleContents(id)]);
+  viewport?.update(models, ({ objectId, elementId }) =>
     selected === objectId && (!selectedElement || selectedElement === elementId));
 }
 
@@ -246,17 +311,19 @@ function create(type) {
   changed();
 }
 
-function participation() {
+function participation(role) {
   const object = objectFor(selected);
   const computes = project.objects.filter(item => item.type === 'Compute' &&
     !object.stack.some(entry => entry.computeId === item.id));
   if (!computes.length) throw new Error('Create an independent Compute Object first.');
   const labels = computes.map((item, i) => (i + 1) + '. ' + item.name);
-  const answer = prompt('Add a write participation\n' + labels.join('\n'), '1');
+  const answer = prompt('Add a ' + role + ' participation\n' + labels.join('\n'), '1');
   if (answer === null) return;
   const compute = computes[Number(answer) - 1];
   if (!compute) throw new Error('Choose a compute from the list.');
-  object.stack.push({ computeId: compute.id, role: 'write' });
+  object.stack.push({ computeId: compute.id, role });
+  try { planProject(project); }
+  catch (error) { object.stack.pop(); throw error; }
   changed();
 }
 
@@ -274,6 +341,7 @@ function commands() {
   const object = objectFor(selected);
   return [
     ['Open example project', async () => { if (mayReplace()) replace(await openExample('study'), undefined, true); }],
+    ['Open facade example', async () => { if (mayReplace()) replace(await openExample('facade'), undefined, true); }],
     ['New blank project', () => { if (mayReplace()) replace(new Map(), undefined, true); }],
     ['Open project file', () => { if (mayReplace()) ui['project-file'].click(); }],
     ['Open project folder', async () => {
@@ -298,7 +366,8 @@ function commands() {
       }],
     ] : []),
     ...(object?.stack ? [
-      ['Add compute participation', participation],
+      ['Add compute participation', () => participation('write')],
+      ['Add read-only compute participation', () => participation('read')],
       ...object.stack.map(({ computeId }) => ['Remove participation · ' + objectFor(computeId).name, () => {
         object.stack = object.stack.filter(entry => entry.computeId !== computeId);
         changed();
@@ -315,6 +384,14 @@ function commands() {
       changed();
     }],
     ['Run project', () => run()],
+    ['Inspect compute dependencies', () => {
+      ui.details.replaceChildren(node('h3', 'Compute dependencies'));
+      for (const { object, participants, before } of order) {
+        ui.details.append(button(object.name, () => pick(object.id)), node('p',
+          [...participants.values()].map(part => part.object.name + ' (' + part.role + ')').join(', ') || 'Unattached'));
+        if (before.size) ui.details.append(node('p', 'After ' + [...before].map(id => objectFor(id)?.name).join(', ')));
+      }
+    }],
     ['Frame geometry', () => viewport?.frame()],
   ];
 }
