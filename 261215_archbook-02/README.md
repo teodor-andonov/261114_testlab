@@ -2,8 +2,10 @@
 
 This prototype tests a file-first architectural workspace. Run `npm ci`, then
 `npm run dev`. Open Commands with Ctrl+K and choose Open example project, or
-start with an empty workspace and create a Model Object and a Compute Object.
-Add the compute to the model's stack, then edit its authored configuration.
+start with an empty workspace and create a Model Object. Use the plus button
+in its Compute stack to attach a compute or create one from a script. Select a
+row to inspect it, and use the Explorer's row controls to change visibility or
+activate a View or Canvas. Drag the workspace separators to resize its panels.
 
 ## Source and evaluated project
 
@@ -103,8 +105,9 @@ exact hidden-line solver. Optional raster image items remain embedded images.
 Open facade example starts the bundled design study. Open example project
 starts the smaller Massing study. Save source folder writes ordinary files in
 `src/`, with the manifest written last. Download project packages those same
-files for browsers that cannot open directories. The editor keeps unapplied
-text until it is applied, included in a save, or explicitly discarded.
+files for browsers that cannot open directories. The Files perspective lists
+source files by folder. Edit downloaded or linked files in your usual editor,
+then import replacement source files or reload the linked folder.
 
 Reload project folder reads external changes. Where the browser exposes a
 folder observer, the workspace can signal that the disk source changed.

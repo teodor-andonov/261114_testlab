@@ -59,8 +59,11 @@ export function createViewport(host, pick) {
     const hit = hits.find(item => item.object.isLine) ?? hits[0];
     if (hit) pick(hit.object.userData, e.shiftKey || e.ctrlKey);
   });
-  function frame() {
-    const box = new THREE.Box3().setFromObject(group);
+  function frame(matches = () => true) {
+    const box = new THREE.Box3();
+    for (const shape of group.children) {
+      if (shape.visible && matches(shape.userData)) box.expandByObject(shape);
+    }
     if (box.isEmpty()) return false;
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;

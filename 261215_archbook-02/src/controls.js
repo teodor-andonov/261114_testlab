@@ -1,4 +1,5 @@
-import { button, field, node, select } from './dom.js';
+import { ExternalLink } from 'lucide';
+import { button, field, iconButton, node, select } from './dom.js';
 
 function referenceCollection(definition, value, context, commit) {
   const group = node('fieldset');
@@ -43,12 +44,19 @@ function typedInput(definition, value, context, commit) {
     const entries = type === 'options' ? definition.options.map(option =>
       typeof option === 'string' ? [option, option] : [option.value, option.label]) :
       type === 'object' ? context.objects.filter(object => !definition.objectType || object.type === definition.objectType)
-        .map(object => [object.id, object.name]) :
+        .map(object => [object.id, object.name + ' · ' + object.type]) :
         [...context.files.keys()].filter(path => !definition.suffix || path.endsWith(definition.suffix))
           .map(path => [path, path]);
     const current = value ?? '';
     if (current && !entries.some(([id]) => id === current)) entries.unshift([current, 'Missing · ' + current]);
-    return field(label ?? key, select([['', 'Choose…'], ...entries], current, next => commit(next || (type === 'object' ? null : ''))));
+    const row = field(label ?? key, select([['', 'Choose…'], ...entries], current,
+      next => commit(next || (type === 'object' ? null : ''))));
+    if (definition.intent) row.firstChild.textContent += definition.intent === 'read' ? ' · reads' : ' · writes';
+    const target = type === 'object' && context.objects.find(object => object.id === current);
+    if (!target || !context.navigate) return row;
+    const controls = node('div', undefined, { className: 'reference-control' });
+    controls.append(row, iconButton(ExternalLink, 'Inspect ' + target.name, () => context.navigate(target.id)));
+    return controls;
   }
   const input = node('input', undefined, {
     type: type === 'boolean' ? 'checkbox' : type === 'number' ? 'number' : 'text',
