@@ -6,5 +6,8 @@
   "src/classify.js",
   "src/boundary-curves.3dm",
   "src/planarity.js",
-  "src/panels.js"
+  "src/panels.js",
+  "src/gradient.js",
+  "src/assign.js",
+  "src/draw-boundaries.js"
 ]

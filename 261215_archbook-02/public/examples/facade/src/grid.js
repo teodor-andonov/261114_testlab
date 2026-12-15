@@ -1,3 +1,10 @@
+export const controls = [{ type: 'group', label: 'Subdivision', controls: [
+  { type: 'number', key: 'bays', label: 'Bays', min: 1, max: 100, step: 1, default: 12 },
+  { type: 'number', key: 'floors', label: 'Floors', min: 1, max: 100, step: 1, default: 5 },
+  { type: 'feedback', key: 'count' },
+] }];
+export const feedback = { count: ({ config }) => (config.bays ?? 12) * (config.floors ?? 5) + ' cells requested' };
+
 export function run({ input, config, cad }) {
   const { boundaries, host, cells, bays = 12, floors = 5 } = config;
   const edges = input[boundaries]?.elements;

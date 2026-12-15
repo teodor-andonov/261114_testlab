@@ -1,3 +1,5 @@
+export const controls = [{ type: 'number', key: 'threshold', label: 'Warp threshold (m)', min: 0, step: .001, default: .025 }];
+
 export function run({ input, config, targets }) {
   const id = targets[0];
   const data = input[id];

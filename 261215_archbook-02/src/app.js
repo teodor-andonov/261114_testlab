@@ -7,11 +7,14 @@ import { evaluateStages, planProject } from './evaluate.js';
 import { byId, button, field, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
 import { propertyLabel, propertyType, referenceState } from './dataset.js';
+import { renderControls } from './controls.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
   'commands','project-file','viewport'].map(id => [id, byId(id)]));
-const template = `export function run({ input, config, cad }) {
-  const id = Object.keys(input)[0];
+const template = `export const controls = [{ type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 }];
+
+export function run({ targets, config, cad }) {
+  const id = targets[0];
   if (!id) return {};
   const width = Number(config.width ?? 4);
   return { [id]: {
@@ -25,7 +28,9 @@ let project = blankProject();
 let files = new Map();
 let contents = new Map();
 let projectRoot, selected, path, preview;
-let lifetime, activeRun;
+let lifetime, activeRun, activeResolver;
+let interfaces = new Map();
+let rememberedSelection = [];
 let stages = new Map();
 let order = [];
 const expanded = new Set();
@@ -84,6 +89,7 @@ async function evaluateTicket(ticket) {
   const authored = structuredClone(project);
   const source = withManifest(authored, files);
   const resolver = browserModules(source);
+  const definitions = new Map();
   const force = new Set(forced);
   try {
     planProject(authored);
@@ -93,8 +99,16 @@ async function evaluateTicket(ticket) {
       load: path => resolver.load(path), dependencies: path => resolver.dependencies(path),
     });
     if (ticket !== revision) return;
+    for (const compute of authored.objects.filter(object => object.type === 'Compute')) {
+      try { definitions.set(compute.id, await resolver.load(compute.source)); }
+      catch { /* The evaluator reports source errors for participating stages. */ }
+      if (ticket !== revision) return;
+    }
     for (const id of force) forced.delete(id);
     ({ contents, stages, ordered: order } = result);
+    interfaces = definitions;
+    activeResolver?.dispose();
+    activeResolver = resolver;
     const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked'].includes(stage.state));
     status(errors.length ? errors.length + ' stale, blocked or failed stages. ' + errors[0].message : 'Evaluated');
     render();
@@ -104,7 +118,7 @@ async function evaluateTicket(ticket) {
   } catch (error) {
     if (ticket === revision) status('Evaluation failed. Showing prior results. ' + error.message);
   } finally {
-    resolver.dispose();
+    if (activeResolver !== resolver) resolver.dispose();
     lifetime?.prune([contents, stages]);
   }
 }
@@ -122,6 +136,10 @@ function replace(nextFiles, root, allowRun) {
   contents = new Map();
   stages = new Map();
   order = [];
+  interfaces = new Map();
+  activeResolver?.dispose();
+  activeResolver = undefined;
+  rememberedSelection = [];
   expanded.clear();
   forced.clear();
   if (!activeRun) lifetime?.prune([]);
@@ -148,6 +166,9 @@ function pick(id, element, extend = false) {
   if (element !== undefined) {
     if (selection.has(element)) selection.delete(element);
     else selection.add(element);
+  }
+  if (objectFor(id)?.type === 'Model') {
+    rememberedSelection = [...selection].map(elementId => ({ objectId: id, elementId }));
   }
   render();
 }
@@ -180,18 +201,45 @@ function configPanel(object) {
   const paused = node('input', undefined, { type: 'checkbox', checked: !!object.paused });
   const editSource = button(object.source, () => { path = object.source; editor(); });
   const stage = stages.get(object.id);
+  const commit = value => {
+    if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Enter a JSON object.');
+    object.config = JSON.parse(JSON.stringify(value));
+    changed();
+  };
+  const workingSelection = () => rememberedSelection.filter(ref =>
+    contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
+  const action = async execute => {
+    try {
+      if (typeof execute !== 'function') throw new Error('Action is missing from the compute source.');
+      const start = revision;
+      const current = stage?.good?.inputs;
+      const context = {
+        config: structuredClone(object.config), selection: workingSelection(),
+        input: Object.freeze(Object.fromEntries(current ?? [])),
+      };
+      const value = await execute(context);
+      if (start !== revision || objectFor(object.id) !== object) throw new Error('Project changed before the action finished.');
+      commit(value);
+    } catch (error) { report(error); }
+  };
+  let controls;
+  try {
+    controls = renderControls(interfaces.get(object.id), object, {
+      objects: project.objects, files, commit, action, stage: stage?.state, selection: workingSelection,
+    });
+  } catch (error) { controls = [node('p', 'Invalid compute controls · ' + error.message)]; }
+  const raw = node('details', undefined, { open: !controls.length || expanded.has(object.id + '/configuration') });
+  raw.ontoggle = () => raw.open ? expanded.add(object.id + '/configuration') : expanded.delete(object.id + '/configuration');
+  raw.append(node('summary', 'Configuration JSON'), field('Authored configuration', config),
+    button('Apply configuration', () => {
+      try { commit(JSON.parse(config.value)); }
+      catch (error) { report(error); }
+    }));
   return [node('p', stage ? stage.state + (stage.message ? ' · ' + stage.message : '') : 'Pending evaluation'),
     editSource, field('Enabled', enabled, input => { object.enabled = input.checked; changed(); }),
     field('Paused', paused, input => { object.paused = input.checked; changed(); }),
     button('Recompute', () => { if (trusted) schedule(object.id); else run(); }),
-    field('Authored configuration', config), button('Apply configuration', () => {
-      try {
-        const value = JSON.parse(config.value);
-        if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Enter a JSON object.');
-        object.config = value;
-        changed();
-      } catch (error) { report(error); }
-    })];
+    ...controls, raw];
 }
 
 function inspector() {

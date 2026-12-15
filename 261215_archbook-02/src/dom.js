@@ -10,6 +10,7 @@ export const button = (text, onclick) => node('button', text, { type: 'button', 
 
 export function field(label, input, onCommit) {
   if (onCommit) input.onchange = () => onCommit(input);
+  if (!input.hasAttribute('aria-label')) input.setAttribute('aria-label', label);
   const wrapper = node('label', label);
   wrapper.append(input);
   return wrapper;

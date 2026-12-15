@@ -67,3 +67,19 @@ elements, and Ctrl-click or Shift-click extends selection. Inspector can
 navigate from a panel to its cell or its multi-body framing element. The
 table and viewport redraw their contents when selection changes, so larger
 models remain a performance question.
+
+## Authored controls
+
+Compute source can export `controls`, `actions`, and `feedback`. The
+same inspector renders a compute's controls in its stack and in direct
+selection. Evaluation consumes authored configuration; explicit actions
+return a replacement configuration. Capture selection records object and
+element IDs. The facade code decides whether a manual assignment follows an
+ID or searches for the nearest stored host UV after a subdivision change.
+Disabling manual openings exposes the gradient again.
+
+The panel compute builds capped native extrusions from planar triangles. On
+warped cells, separate triangular bodies approximate the desired panel form.
+Framing uses native rectangular extrusions. The Rhino file and the alternate
+authored control-point compute populate the same Boundaries Object. The
+independent Massing study uses the same controls and execution contract.

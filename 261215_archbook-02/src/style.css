@@ -33,6 +33,9 @@ button { cursor: pointer; } button:hover, button[aria-pressed="true"], tr[aria-s
 #details details { padding: .35rem 0; border-bottom: 1px solid var(--line); }
 #details summary { cursor: pointer; }
 .stack-actions { display: flex; flex-wrap: wrap; gap: .25rem; margin: .35rem 0; }
+fieldset { min-width: 0; border: 1px solid var(--line); margin: .45rem 0; }
+#details input, #details select { min-width: 0; max-width: 100%; }
+.input-table { overflow: auto; margin: .5rem 0; }
 #editor { display: flex; flex-direction: column; gap: .35rem; }
 textarea { width: 100%; min-height: 4rem; flex: 1; resize: none; tab-size: 2; font-family: ui-monospace, monospace; }
 table { width: 100%; border-collapse: collapse; }

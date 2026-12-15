@@ -5,6 +5,7 @@ import factory from 'rhino3dm';
 import { createCad, nativeGeometry } from '../src/cad-core.js';
 import { evaluateStages, planProject } from '../src/evaluate.js';
 import { parseProject } from '../src/project.js';
+import { packProject, unpackProject } from '../src/files.js';
 import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
 
 test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
@@ -41,6 +42,9 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     const frames = result.contents.get('framing');
     const frame = frames.elements[0];
     assert.equal([...geometryOf(frames, frame)].length, 4);
+    assert.ok([...geometryOf(frames, frame)].every(body => nativeGeometry(body).isSolid));
+    assert.ok([...geometryOf(result.contents.get('panels'), result.contents.get('panels').elements[0])]
+      .every(body => nativeGeometry(body).isSolid));
     const objects = new Map(project.objects.map(o => [o.id, o]));
     assert.equal(referenceState(frame.values.panel, objects, result.contents), '');
     assert.match(referenceState({ objectId: 'panels', elementId: 'missing' }, objects, result.contents), /Missing Element/);
@@ -56,7 +60,8 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('classify').state, 'blocked');
     assert.equal(value(result), 60);
     result = await run(['grid']);
-    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js', 'src/panels.js']);
+    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js',
+      'src/gradient.js', 'src/assign.js', 'src/panels.js']);
     assert.equal(result.stages.get('grid').state, 'paused');
     assert.equal(value(result), 50);
 
@@ -68,14 +73,38 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('measure').state, 'current');
 
     files.set('src/classify.js', 'restored');
-    const [grid, measure, planarity, classify, panels] = item('cells').stack;
-    item('cells').stack = [grid, planarity, classify, measure, panels];
+    const [grid, measure, planarity, classify, ...remaining] = item('cells').stack;
+    item('cells').stack = [grid, planarity, classify, measure, ...remaining];
     result = await run();
     assert.equal(value(result), 0);
     item('classify').enabled = false;
     result = await run();
     assert.equal(value(result), 50);
     assert.equal(result.contents.get('cells').elements[0].values.classification, undefined);
+
+    const manual = item('assign');
+    const author = await import(new URL(manual.source, base));
+    const capture = [{ objectId: 'cells', elementId: 'r2c9' }];
+    manual.config = author.actions.apply({
+      config: { ...manual.config, capture },
+      input: Object.fromEntries(result.stages.get(manual.id).good.inputs),
+    });
+    result = await run();
+    const opening = (state, id) => state.contents.get('cells').elements.find(e => e.id === id)?.values.opening;
+    assert.equal(opening(result, 'r2c9'), .75);
+    assert.deepEqual(parseProject(unpackProject(packProject(project, files))), project);
+    item('grid').config.bays = 5;
+    result = await run();
+    assert.notEqual(opening(result, 'r2c5'), .75);
+    manual.config.mapping = 'uv';
+    result = await run();
+    assert.equal(opening(result, 'r2c5'), .75);
+
+    item('import').enabled = false;
+    item('draw').enabled = true;
+    result = await run();
+    assert.equal(result.stages.get('draw').state, 'current');
+    assert.equal(result.contents.get('cells').elements.length, 25);
 
     item('host').stack.unshift({ computeId: 'measure', role: 'read' });
     assert.throws(() => planProject(project), /cycle/);

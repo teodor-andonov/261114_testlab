@@ -71,18 +71,48 @@ export function createCad(rhino) {
     const [x, y, z] = origin;
     const [w, d, h] = size;
     const base = [[x,y,z], [x+w,y,z], [x+w,y+d,z], [x,y+d,z]];
+    return extrude(base, h);
+  }
+  function extrude(base, height) {
+    if (!Number.isFinite(height) || height <= 0 || base.length < 3) throw new Error('Invalid planar extrusion.');
     const profile = new rhino.PolylineCurve([...base, base[0]]);
     let solid;
-    try { solid = rhino.Extrusion.create(profile, h, true); }
+    try { solid = rhino.Extrusion.create(profile, height, true); }
     finally { profile.delete(); }
-    const top = base.map(([a,b,c]) => [a,b,c+h]);
-    const ring = [...base, ...top];
-    const faces = [[3,2,1,0], [4,5,6,7], [0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7]];
-    const triangles = faces.flatMap(([a,b,c,d]) => [ring[a],ring[b],ring[c],ring[a],ring[c],ring[d]]);
+    if (!solid) throw new Error('The extrusion profile must be planar.');
+    const end = solid.pathEnd;
+    const axis = solid.pathStart.map((start, i) => end[i] - start);
+    const top = base.map(point => point.map((value, i) => value + axis[i]));
+    const triangles = [];
+    for (let i = 1; i < base.length - 1; i++) {
+      triangles.push(base[0],base[i+1],base[i],top[0],top[i],top[i+1]);
+    }
+    for (let i = 0; i < base.length; i++) {
+      const j = (i + 1) % base.length;
+      triangles.push(base[i],base[j],top[j],base[i],top[j],top[i]);
+    }
     return body(solid, [[...base,base[0]], [...top,top[0]], ...base.map((p,i) => [p,top[i]])], triangles);
   }
+  function member(a, b, width) {
+    const direction = b.map((value, i) => value - a[i]);
+    const length = Math.hypot(...direction);
+    if (!length || !Number.isFinite(width) || width <= 0) throw new Error('Invalid framing member.');
+    const [x,y,z] = direction.map(value => value / length);
+    const u = Math.abs(z) < .9 ? [-y,x,0] : [0,-z,y];
+    const normal = Math.hypot(...u);
+    const p = u.map(value => value / normal);
+    const q = [y*p[2]-z*p[1], z*p[0]-x*p[2], x*p[1]-y*p[0]];
+    const base = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j]) =>
+      a.map((value, axis) => value + width/2*(p[axis]*i + q[axis]*j)));
+    const result = extrude(base, length);
+    const native = nativeGeometry(result);
+    const end = native.pathEnd;
+    const delta = native.pathStart.map((value, i) => end[i] - value);
+    return delta.reduce((sum, value, i) => sum + value * direction[i], 0) >= 0 ?
+      result : extrude(base.toReversed(), length);
+  }
   return {
-    api: Object.freeze({ curve, box, spline, readCurves, ruled }),
+    api: Object.freeze({ curve, box, spline, readCurves, ruled, extrude, member }),
     prune(values) {
       const keep = new WeakSet();
       function visit(data) {

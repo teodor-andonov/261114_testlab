@@ -11,6 +11,10 @@
           "role": "write"
         },
         {
+          "computeId": "draw",
+          "role": "write"
+        },
+        {
           "computeId": "grid",
           "role": "read"
         }
@@ -24,6 +28,10 @@
         {
           "computeId": "grid",
           "role": "write"
+        },
+        {
+          "computeId": "panels-compute",
+          "role": "read"
         }
       ]
     },
@@ -46,6 +54,14 @@
         },
         {
           "computeId": "classify",
+          "role": "write"
+        },
+        {
+          "computeId": "gradient",
+          "role": "write"
+        },
+        {
+          "computeId": "assign",
           "role": "write"
         },
         {
@@ -141,7 +157,98 @@
       "config": {
         "cells": "cells",
         "panels": "panels",
-        "framing": "framing"
+        "framing": "framing",
+        "host": "host"
+      }
+    },
+    {
+      "id": "gradient",
+      "type": "Compute",
+      "name": "Opening gradient",
+      "source": "src/gradient.js",
+      "config": {}
+    },
+    {
+      "id": "assign",
+      "type": "Compute",
+      "name": "Manual openings",
+      "source": "src/assign.js",
+      "config": {
+        "cells": "cells",
+        "mapping": "id",
+        "value": 0.75,
+        "assignments": []
+      }
+    },
+    {
+      "id": "draw",
+      "type": "Compute",
+      "name": "Author boundary curves",
+      "source": "src/draw-boundaries.js",
+      "enabled": false,
+      "config": {
+        "points": [
+          {
+            "edge": "lower",
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "edge": "lower",
+            "x": 7,
+            "y": -1,
+            "z": 0
+          },
+          {
+            "edge": "lower",
+            "x": 14,
+            "y": -2,
+            "z": 0
+          },
+          {
+            "edge": "lower",
+            "x": 21,
+            "y": -1,
+            "z": 0
+          },
+          {
+            "edge": "lower",
+            "x": 28,
+            "y": 0,
+            "z": 0
+          },
+          {
+            "edge": "upper",
+            "x": 0,
+            "y": 0,
+            "z": 16
+          },
+          {
+            "edge": "upper",
+            "x": 7,
+            "y": 1,
+            "z": 16
+          },
+          {
+            "edge": "upper",
+            "x": 14,
+            "y": -1,
+            "z": 16
+          },
+          {
+            "edge": "upper",
+            "x": 21,
+            "y": -2,
+            "z": 16
+          },
+          {
+            "edge": "upper",
+            "x": 28,
+            "y": 0,
+            "z": 16
+          }
+        ]
       }
     }
   ]
