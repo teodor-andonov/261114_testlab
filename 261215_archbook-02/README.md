@@ -1,0 +1,135 @@
+# Archbook Prototype 02
+
+This prototype tests a file-first architectural workspace. Run `npm ci`, then
+`npm run dev`. Open Commands with Ctrl+K and choose Open example project, or
+start with an empty workspace and create a Model Object and a Compute Object.
+Add the compute to the model's stack, then edit its authored configuration.
+
+## Source and evaluated project
+
+`src/project.json` registers each Object by its immutable ID and type. A Compute
+Object points to an ordinary ES module. Multiple Compute Objects can share that
+file and carry independent configurations. Other JS files are helpers. Source
+modules can use relative imports. Folder access requires browser support for
+the File System Access API. The portable `.archbook` file stores the same source
+files and can be downloaded and opened with ordinary browser file controls.
+Evaluated contents stay in memory. Only run JavaScript from project sources
+you trust.
+
+## Implementation
+
+The file workflow adapts Archbook 01's directory-handle approach and the
+standalone Archbook browser file/session workflow. The fixed docks follow
+Modular Studio and the Archbook workspace. Viewport orbit, ray picking and
+framing use Three.js OrbitControls, as in Archbook 01. USD Studio's separation
+of preview and model state also applies here.
+
+The Replicad Studio and standalone Direction 2 paths exchange exact CAD across
+multiple engines. This prototype starts with a single Rhino/OpenNURBS runtime,
+using the local WASM loading pattern from Renderer Navigation. Project scripts
+construct native polylines and capped extrusions. Three.js consumes line and
+triangle buffers for display. Those buffers never replace the native geometry
+in evaluated data.
+
+## Compute stacks
+
+A read participation receives the previous state's immutable data and passes it
+through. A write participation can replace that state in the returned results.
+Computes with several participants run once with all their preceding states.
+Stack edges determine execution order and cycles are rejected before evaluation.
+No result publishes partially across a compute's outputs.
+
+Disabling a compute removes its contribution. A paused compute keeps its last
+result and becomes stale when its authored inputs or predecessors change.
+Manually recomputing updates that result while leaving pause enabled. A failed
+compute keeps its last successful write results, if any. Downstream computes
+that depend on stale states are blocked and show their own last good results.
+Stage previews use the saved state at the selected participation.
+
+The browser keeps successful snapshots, including native geometry, in memory.
+It skips unchanged stages based on preceding state identity, configuration, and
+source files actually used. Superseded evaluations are discarded. Rhino WASM
+handles are retained across stages and released when no retained snapshot refers
+to them. The facade example imports two synthetic Rhino NURBS curves and creates
+a native ruled B-rep with a separate display approximation.
+
+## Model Object data
+
+A Model Object contains elements and a shared property schema. Property
+definitions declare numbers, text, booleans, structured JSON, native geometry
+lists, or object/element references. Values can be absent. Element IDs are
+unique within their Model Object and assigned by project code. The runtime
+checks schema and value types before a stage publishes. Inspector resolves
+references against the evaluated project and identifies missing targets.
+
+The facade test used 160 cells in Chromium. The table filters and sorts live
+elements, and Ctrl-click or Shift-click extends selection. Inspector can
+navigate from a panel to its cell or its multi-body framing element. The
+table and viewport redraw their contents when selection changes, so larger
+models remain a performance question.
+
+## Authored controls
+
+Compute source can export `controls`, `actions`, and `feedback`. The
+same inspector renders a compute's controls in its stack and in direct
+selection. Evaluation consumes authored configuration; explicit actions
+return a replacement configuration. Capture selection records object and
+element IDs. The facade code decides whether a manual assignment follows an
+ID or searches for the nearest stored host UV after a subdivision change.
+Disabling manual openings exposes the gradient again.
+
+The panel compute builds capped native extrusions from planar triangles. On
+warped cells, separate triangular bodies approximate the desired panel form.
+Framing uses native rectangular extrusions. The Rhino file and the alternate
+authored control-point compute populate the same Boundaries Object. The
+independent Massing study uses the same controls and execution contract.
+
+## Views and drawings
+
+View Objects hold projection, camera, visible Model Object IDs, scale,
+clipping, and optional property colors. Canvas Objects hold placements of
+Views and nested Canvases along with line, rectangle, text, image and table
+items. The facade schedule reads the cell stack after planarity measurement
+and before classification. The sheet places it alongside two views of the
+finished facade. The same Canvas renderer makes the interactive sheet and
+the downloadable SVG.
+
+SVG exports contain vector paths from projected display edges and real SVG
+text. Curves may be sampled and edges can overlap. There is no occlusion or
+exact hidden-line solver. Optional raster image items remain embedded images.
+
+## Save and export
+
+Open facade example starts the bundled design study. Open example project
+starts the smaller Massing study. Save source folder writes ordinary files in
+`src/`, with the manifest written last. Download project packages those same
+files for browsers that cannot open directories. The editor keeps unapplied
+text until it is applied, included in a save, or explicitly discarded.
+
+Reload project folder reads external changes. Where the browser exposes a
+folder observer, the workspace can signal that the disk source changed.
+Before saving into a linked folder it also compares the current source with
+the last read or write and stops on a conflict. Save to another folder or
+reload the external source before continuing. The project evaluates without
+an `output/` folder. Export writes a new filename under `output/` for linked
+projects or downloads the file for unlinked projects.
+
+Rhino export writes native curves and B-reps, converting capped extrusions
+to B-reps. User strings record object and element IDs, body index, and ordinary
+properties. Model coordinates are interpreted as metres. Imported curves keep
+their native coordinates, so the fixture and authored examples use metre units.
+
+## Findings
+
+The facade archive reopened in Rhino's reader with 783 objects, including 62
+native curves, 720 closed B-reps, and one open host B-rep. The browser workflow
+also reloaded an edited manifest, JavaScript helper and separate input file,
+and reopened a portable source archive. Folder tests used Chromium file handles
+with a test-selected directory. The native directory chooser is left to manual
+acceptance.
+
+Shared compute placement supported both an intermediate schedule and later
+adaptive geometry. ID and UV assignment give different results when subdivision
+changes. Test this distinction, stack discoverability, and the file handoff
+with designers before migrating standalone Archbook. Higher-order CAD queries,
+hidden-line projection and larger-model rendering remain open questions.
