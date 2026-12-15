@@ -8,6 +8,7 @@ import { parseProject } from '../src/project.js';
 import { packProject, unpackProject } from '../src/files.js';
 import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
 import { composeCanvas } from '../src/canvas.js';
+import { encodeRhino } from '../src/rhino-export.js';
 
 test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
   const base = new URL('../public/examples/facade/', import.meta.url);
@@ -45,6 +46,41 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.match(sheet.svg, /<text[^>]*>Cell schedule/);
     assert.match(sheet.svg, /#8c653f/);
     assert.match(sheet.svg, /<text[^>]*>12<\/text>/);
+    const archive = encodeRhino(rhino,project.objects,result.contents);
+    assert.equal(archive.count, 3 + 60 * (1 + 8 + 4));
+    const doc = rhino.File3dm.fromByteArray(archive.bytes);
+    const table = doc.objects();
+    try {
+      assert.equal(table.count, archive.count);
+      let curves = 0;
+      let closed = 0;
+      for (let i = 0; i < table.count; i++) {
+        const entry = table.get(i);
+        const geometry = entry.geometry();
+        const attrs = entry.attributes();
+        try {
+          if (geometry instanceof rhino.Curve) {
+            curves++;
+            if (attrs.getUserString('Archbook.ObjectId') === 'boundaries') assert.ok(geometry instanceof rhino.NurbsCurve);
+          }
+          else {
+            assert.ok(geometry instanceof rhino.Brep);
+            if (geometry.isSolid) closed++;
+          }
+          assert.ok(attrs.getUserString('Archbook.ObjectId'));
+          assert.ok(attrs.getUserString('Archbook.ElementId'));
+          if (attrs.getUserString('Archbook.ObjectId') === 'panels') {
+            assert.ok(Number(attrs.getUserString('Property.thickness')) > 0);
+            assert.match(attrs.getUserString('Property.cell'), /"objectId":"cells"/);
+          }
+        } finally { attrs.delete(); geometry.delete(); entry.delete(); }
+      }
+      assert.equal(curves, 62);
+      assert.equal(closed, 720);
+    } finally {
+      Object.getPrototypeOf(rhino.File3dmObjectTable.prototype).delete.call(table);
+      doc.delete();
+    }
     assert.equal(typeof result.contents.get('cells').elements[0].values.planarity, 'number');
     const frames = result.contents.get('framing');
     const frame = frames.elements[0];

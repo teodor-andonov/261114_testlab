@@ -1,5 +1,6 @@
 import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath } from './project.js';
-import { download, openExample, packProject, readFolder, unpackProject, withManifest, writeFolder } from './files.js';
+import { download, equalFiles, openExample, packProject, readFolder, readSource, unpackProject,
+  withManifest, writeFolder, writeOutput } from './files.js';
 import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createCad } from './cad-core.js';
@@ -9,9 +10,10 @@ import { createViewport } from './viewport.js';
 import { propertyLabel, propertyType, referenceState } from './dataset.js';
 import { renderControls } from './controls.js';
 import { composeCanvas } from './canvas.js';
+import { encodeRhino } from './rhino-export.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
-  'commands','project-file','viewport','canvas','display-name'].map(id => [id, byId(id)]));
+  'commands','project-file','source-files','viewport','canvas','display-name'].map(id => [id, byId(id)]));
 const template = `export const controls = [{ type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 }];
 
 export function run({ targets, config, cad }) {
@@ -29,6 +31,13 @@ let project = blankProject();
 let files = new Map();
 let contents = new Map();
 let projectRoot, selected, path, preview, activeView, activeCanvas, canvasItem;
+let baseline = new Map();
+let observer;
+let saving = false;
+const drafts = new Map();
+let authoredRevision = 0;
+let evaluatedRevision = -1;
+let statusRevision = 0;
 let lifetime, activeRun, activeResolver;
 let interfaces = new Map();
 let rememberedSelection = [];
@@ -52,12 +61,14 @@ try { viewport = createViewport(ui.viewport, (hit, extend) => pick(hit.objectId,
 catch { ui.viewport.textContent = 'WebGL is unavailable. Project files and evaluated data are still accessible.'; }
 
 const objectFor = id => project.objects.find(object => object.id === id);
-const status = text => { ui.status.textContent = text; };
+const status = text => { statusRevision++; ui.status.textContent = text; };
 const report = error => status(error.message);
-window.addEventListener('beforeunload', event => { if (dirty) event.preventDefault(); });
+const unsaved = () => dirty || drafts.size > 0;
+window.addEventListener('beforeunload', event => { if (unsaved()) event.preventDefault(); });
 
-function title() { ui['project-name'].textContent = project.name + (dirty ? ' •' : ''); }
+function title() { ui['project-name'].textContent = project.name + (unsaved() ? ' •' : ''); }
 function changed() {
+  authoredRevision++;
   dirty = true;
   render();
   schedule();
@@ -67,11 +78,12 @@ let requested = 0;
 function schedule(id) {
   if (id) forced.add(id);
   const ticket = ++revision;
+  const atRequest = statusRevision;
   window.clearTimeout(requested);
-  if (trusted) requested = window.setTimeout(() => run(ticket), 100);
+  if (trusted) requested = window.setTimeout(() => run(ticket, atRequest), 100);
 }
 
-async function run(ticket = ++revision) {
+async function run(ticket = ++revision, atRequest = statusRevision) {
   if (activeRun) {
     await activeRun;
     if (ticket !== revision) return;
@@ -81,12 +93,12 @@ async function run(ticket = ++revision) {
     if (!window.confirm('Run JavaScript from this project? Only run source you trust.')) return;
     trusted = true;
   }
-  activeRun = evaluateTicket(ticket);
+  activeRun = evaluateTicket(ticket, atRequest);
   try { await activeRun; }
   finally { activeRun = undefined; }
 }
 
-async function evaluateTicket(ticket) {
+async function evaluateTicket(ticket, atRequest) {
   const authored = structuredClone(project);
   const source = withManifest(authored, files);
   const resolver = browserModules(source);
@@ -107,11 +119,13 @@ async function evaluateTicket(ticket) {
     }
     for (const id of force) forced.delete(id);
     ({ contents, stages, ordered: order } = result);
+    evaluatedRevision = ticket;
     interfaces = definitions;
     activeResolver?.dispose();
     activeResolver = resolver;
     const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked'].includes(stage.state));
-    status(errors.length ? errors.length + ' stale, blocked or failed stages. ' + errors[0].message : 'Evaluated');
+    if (errors.length) status(errors.length + ' stale, blocked or failed stages. ' + errors[0].message);
+    else if (atRequest === statusRevision) status('Evaluated');
     render();
     if (frameOnResult) {
       frameOnResult = !viewport?.frame();
@@ -127,9 +141,10 @@ async function evaluateTicket(ticket) {
 function replace(nextFiles, root, allowRun) {
   const next = nextFiles.size ? parseProject(nextFiles) : blankProject();
   ++revision;
+  authoredRevision++;
   project = next;
   files = nextFiles;
-  projectRoot = root;
+  bindFolder(root, nextFiles);
   selected = path = preview = isolated = activeView = activeCanvas = canvasItem = undefined;
   selection.clear();
   hidden.clear();
@@ -141,6 +156,7 @@ function replace(nextFiles, root, allowRun) {
   activeResolver?.dispose();
   activeResolver = undefined;
   rememberedSelection = [];
+  drafts.clear();
   expanded.clear();
   forced.clear();
   if (!activeRun) lifetime?.prune([]);
@@ -154,7 +170,50 @@ function replace(nextFiles, root, allowRun) {
 }
 
 function mayReplace() {
-  return !dirty || window.confirm('Discard unsaved project changes?');
+  if (saving) { status('A folder save is in progress.'); return false; }
+  return !unsaved() || window.confirm('Discard unsaved project changes?');
+}
+
+function bindFolder(root, disk) {
+  observer?.disconnect();
+  observer = undefined;
+  projectRoot = root;
+  baseline = new Map(disk);
+  if (root && window.FileSystemObserver) {
+    const next = new FileSystemObserver(records => {
+      if (root === projectRoot && !saving && records.some(record => record.relativePathComponents[0] === 'src')) {
+        void checkFolder();
+      }
+    });
+    observer = next;
+    void next.observe(root, { recursive: true }).catch(() => {});
+  }
+}
+
+async function checkFolder() {
+  if (!projectRoot || saving) return;
+  const root = projectRoot;
+  const previous = baseline;
+  try {
+    const latest = await readFolder(root, true);
+    if (root === projectRoot && previous === baseline && !equalFiles(latest, previous)) {
+      status('Folder source changed. Reload project folder to review the disk version.');
+    }
+  } catch (error) { if (root === projectRoot) report(error); }
+}
+
+window.addEventListener('focus', () => { void checkFolder(); });
+
+async function reloadFolder() {
+  if (!projectRoot || saving) return;
+  const root = projectRoot;
+  const latest = await readFolder(root);
+  if (root !== projectRoot) return;
+  if (equalFiles(latest, baseline)) return status('Folder source matches the last opened or saved version.');
+  if (unsaved() && !confirm('Reload disk source and discard unsaved changes?')) return;
+  parseProject(latest);
+  const allowRun = trusted && confirm('Run the updated project source from this folder?');
+  replace(latest, root, allowRun);
 }
 
 function pick(id, element, extend = false) {
@@ -414,19 +473,41 @@ function table() {
 function editor() {
   ui.editor.replaceChildren();
   if (!path) return ui.editor.append(node('p', 'Select a source file to open it.'));
-  const value = withManifest(project, files).get(path);
+  const filename = path;
+  const value = drafts.get(filename) ?? withManifest(project, files).get(filename);
   ui.editor.append(node('code', path));
   if (typeof value !== 'string') return ui.editor.append(node('p', 'Binary reference'));
   const input = node('textarea', undefined, { value, spellcheck: false });
   input.setAttribute('aria-label', 'Source text');
+  input.oninput = () => {
+    if (input.value === withManifest(project, files).get(filename)) drafts.delete(filename);
+    else drafts.set(filename, input.value);
+    title();
+  };
   ui.editor.append(input, button('Apply source', () => {
     try {
-      const updated = new Map(files).set(path, input.value);
-      if (path === manifestPath) project = parseProject(updated);
+      const updated = new Map(files).set(filename, input.value);
+      if (filename === manifestPath) {
+        const parsed = parseProject(updated);
+        planProject(parsed);
+        project = parsed;
+      }
       files = updated;
+      drafts.delete(filename);
       changed();
     } catch (error) { report(error); }
   }));
+}
+
+function applyDrafts() {
+  if (!drafts.size) return;
+  const updated = new Map([...withManifest(project, files), ...drafts]);
+  const parsed = parseProject(updated);
+  planProject(parsed);
+  files = updated;
+  project = parsed;
+  drafts.clear();
+  changed();
 }
 
 function render() {
@@ -509,12 +590,64 @@ function participation(role) {
 
 async function saveFolder(copy = false) {
   if (!window.showDirectoryPicker) throw new Error('Folder access is unavailable in this browser. Download project instead.');
-  const root = !copy && projectRoot ? projectRoot : await window.showDirectoryPicker({ mode: 'readwrite' });
-  await writeFolder(root, project, files);
-  projectRoot = root;
-  dirty = false;
-  title();
-  status('Source saved to ' + root.name);
+  if (saving) throw new Error('A folder save is already in progress.');
+  saving = true;
+  try {
+    const root = !copy && projectRoot ? projectRoot : await window.showDirectoryPicker({ mode: 'readwrite' });
+    await allowFolderWrite(root);
+    const same = projectRoot && await projectRoot.isSameEntry(root);
+    const disk = await readFolder(root, true);
+    if (same && !equalFiles(disk, baseline)) {
+      throw new Error('Folder source changed on disk. Reload project folder or save to another folder.');
+    }
+    if (!same && disk.size && !confirm('This folder already has source files. Replace files with matching paths?')) return;
+    applyDrafts();
+    const savedRevision = authoredRevision;
+    const authored = structuredClone(project);
+    const source = new Map(files);
+    await writeFolder(root, authored, source);
+    bindFolder(root, new Map([...disk, ...withManifest(authored, source)]));
+    dirty = authoredRevision !== savedRevision;
+    title();
+    status('Source saved to ' + root.name);
+  } finally { saving = false; }
+}
+
+async function allowFolderWrite(root) {
+  const mode = { mode: 'readwrite' };
+  if (root.queryPermission && await root.queryPermission(mode) !== 'granted' &&
+      await root.requestPermission(mode) !== 'granted') throw new Error('Folder write permission was denied.');
+}
+
+async function deliver(name, value, type) {
+  if (!projectRoot) {
+    download(name, value, type);
+    return status('Downloaded ' + name);
+  }
+  await allowFolderWrite(projectRoot);
+  const output = await writeOutput(projectRoot, name, value);
+  status('Saved output/' + output);
+}
+
+const outputName = name => name.trim().replace(/[/\\:*?"<>|\x00-\x1f]/g, '-') || 'archbook';
+
+async function requireEvaluation() {
+  if (evaluatedRevision !== revision) await run();
+  if (evaluatedRevision !== revision) throw new Error('Evaluate the current project before export.');
+}
+
+function hasStale(ids) {
+  return [...stages.values()].some(stage => [...stage.stale].some(id => ids.has(id)));
+}
+
+async function exportRhino() {
+  await requireEvaluation();
+  const models = new Set(project.objects.filter(object => object.type === 'Model').map(object => object.id));
+  if (hasStale(models)) {
+    throw new Error('Recompute stale Model Objects before Rhino export.');
+  }
+  const output = encodeRhino(await getRhino(), project.objects, contents);
+  await deliver(outputName(project.name) + '.3dm', output.bytes, 'application/octet-stream');
 }
 
 function commands() {
@@ -533,9 +666,13 @@ function commands() {
     }],
     ['Save source folder', () => saveFolder()],
     ['Save source to another folder', () => saveFolder(true)],
+    ...(projectRoot ? [['Reload project folder', reloadFolder]] : []),
     ['Download project', () => {
-      download((project.name.trim() || 'project') + '.archbook', packProject(project, files));
-      dirty = false; title(); status('Project downloaded');
+      applyDrafts();
+      download(outputName(project.name) + '.archbook', packProject(project, files));
+      if (!projectRoot) dirty = false;
+      title();
+      status('Project downloaded');
     }],
     ['Rename project', () => { const name = prompt('Project name', project.name); if (name?.trim()) { project.name = name.trim(); changed(); } }],
     ...objectTypes.map(type => ['Create ' + type + ' Object', () => create(type)]),
@@ -554,12 +691,16 @@ function commands() {
     ] : []),
     ['Show all geometry', () => { hidden.clear(); isolated = undefined; render(); viewport?.frame(); }],
     ['Open free model viewport', () => { activeCanvas = activeView = undefined; render(); }],
-    ...(activeCanvas ? [['Export canvas SVG', () => {
+    ...(activeCanvas ? [['Export canvas SVG', async () => {
+      await requireEvaluation();
       const drawing = getComposition(activeCanvas);
       if (!drawing.svg) throw new Error(drawing.issues[0]);
       if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
-      download(objectFor(activeCanvas).name + '.svg', drawing.svg, 'image/svg+xml');
+      if (hasStale(drawing.references)) throw new Error('Recompute stale sheet references before SVG export.');
+      await deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
     }]] : []),
+    ['Export Rhino 3DM', exportRhino],
+    ['Import source files', () => ui['source-files'].click()],
     ...(object?.stack ? [
       ['Add compute participation', () => participation('write')],
       ['Add read-only compute participation', () => participation('read')],
@@ -625,6 +766,29 @@ ui['project-file'].onchange = async event => {
   if (!file) return;
   try { replace(unpackProject(await file.text()), undefined, false); }
   catch (error) { report(error); }
+};
+ui['source-files'].onchange = async event => {
+  const chosen = [...event.target.files];
+  event.target.value = '';
+  const current = project;
+  try {
+    const updates = new Map();
+    for (const file of chosen) {
+      const name = sourcePath('src/' + file.name);
+      if (name === manifestPath) throw new Error('Open the project to replace its manifest.');
+      if ((files.has(name) || drafts.has(name)) && !confirm('Replace ' + name + '?')) continue;
+      updates.set(name, await readSource(file));
+    }
+    if (!updates.size || current !== project) return;
+    for (const [name, value] of updates) {
+      files.set(name, value);
+      drafts.delete(name);
+      path = name;
+    }
+    perspective = 'Files';
+    changed();
+    editor();
+  } catch (error) { report(error); }
 };
 replace(new Map(), undefined, true);
 status('Use Commands to create objects or open the example project.');

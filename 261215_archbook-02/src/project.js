@@ -61,7 +61,9 @@ export function removeObject(project, id) {
 }
 
 export function parseProject(files) {
-  const project = JSON.parse(files.get(manifestPath));
+  const source = files.get(manifestPath);
+  if (typeof source !== 'string') throw new Error('Missing ' + manifestPath);
+  const project = JSON.parse(source.replace(/^\uFEFF/, ''));
   validateProject(project);
   return project;
 }

@@ -1,12 +1,32 @@
 import { manifestPath, sourcePath } from './project.js';
 
+export function encodeBytes(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 32768) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  }
+  return btoa(binary);
+}
+
+export function equalFiles(a, b) {
+  if (a.size !== b.size) return false;
+  for (const [path, value] of a) {
+    if (!b.has(path)) return false;
+    const other = b.get(path);
+    if (value === other) continue;
+    if (!(value instanceof Uint8Array && other instanceof Uint8Array) ||
+        value.length !== other.length || !value.every((byte, i) => byte === other[i])) return false;
+  }
+  return true;
+}
+
 export function withManifest(project, files) {
   return new Map(files).set(manifestPath, JSON.stringify(project, null, 2) + '\n');
 }
 
 export function packProject(project, files) {
   return JSON.stringify({ format: 'archbook-project-1', files: [...withManifest(project, files)].map(([path, value]) =>
-    [path, typeof value === 'string' ? value : { base64: value.toBase64() }]) }, null, 2);
+    [path, typeof value === 'string' ? value : { base64: encodeBytes(value) }]) }, null, 2);
 }
 
 export function unpackProject(text) {
@@ -18,30 +38,33 @@ export function unpackProject(text) {
   for (const [path, value] of archive.files) {
     sourcePath(path);
     if (files.has(path)) throw new Error('Duplicate source: ' + path);
-    files.set(path, typeof value === 'string' ? value : Uint8Array.fromBase64(value.base64));
+    if (typeof value !== 'string' && typeof value?.base64 !== 'string') throw new Error('Invalid file: ' + path);
+    files.set(path, typeof value === 'string' ? value : Uint8Array.from(atob(value.base64), c => c.charCodeAt(0)));
   }
   return files;
 }
 
-export async function readFolder(root) {
+export async function readSource(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.(?:3dm|png|jpe?g|webp)$/i.test(file.name)) return bytes;
+  try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { return bytes; }
+}
+
+export async function readFolder(root, allowEmpty = false) {
   const files = new Map();
   async function walk(directory, prefix) {
     for await (const [name, handle] of directory.entries()) {
-      if (name.startsWith('.')) continue;
+      if (name === '.git' || name === 'node_modules') continue;
       const path = sourcePath(prefix + name);
       if (handle.kind === 'directory') await walk(handle, path + '/');
-      else {
-        const file = await handle.getFile();
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        try {
-          files.set(path, new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
-        } catch {
-          files.set(path, bytes);
-        }
-      }
+      else files.set(path, await readSource(await handle.getFile()));
     }
   }
-  await walk(await root.getDirectoryHandle('src'), 'src/');
+  let source;
+  try { source = await root.getDirectoryHandle('src'); }
+  catch (error) { if (!allowEmpty || error.name !== 'NotFoundError') throw error; }
+  if (source) await walk(source, 'src/');
   return files;
 }
 
@@ -51,19 +74,39 @@ export async function writeFolder(root, project, files) {
   entries.delete(manifestPath);
   entries.set(manifestPath, manifest);
   for (const [path, value] of entries) {
-    const parts = sourcePath(path).split('/');
-    const name = parts.pop();
-    let directory = root;
-    for (const part of parts) directory = await directory.getDirectoryHandle(part, { create: true });
-    const file = await directory.getFileHandle(name, { create: true });
-    const writer = await file.createWritable();
-    try {
-      await writer.write(value);
-      await writer.close();
-    } catch (error) {
-      await writer.abort().catch(() => {});
-      throw error;
+    await writeFile(root, sourcePath(path), value);
+  }
+}
+
+export async function writeOutput(root, name, value) {
+  if (!name || /[/\\:*?"<>|]/.test(name)) throw new Error('Invalid output filename.');
+  const output = await root.getDirectoryHandle('output', { create: true });
+  const dot = name.lastIndexOf('.');
+  let candidate = name;
+  for (let index = 2; ; index++) {
+    try { await output.getFileHandle(candidate); }
+    catch (error) {
+      if (error.name !== 'NotFoundError') throw error;
+      await writeFile(output, candidate, value);
+      return candidate;
     }
+    candidate = name.slice(0,dot) + '-' + index + name.slice(dot);
+  }
+}
+
+async function writeFile(root, path, value) {
+  const parts = path.split('/');
+  const name = parts.pop();
+  let directory = root;
+  for (const part of parts) directory = await directory.getDirectoryHandle(part, { create: true });
+  const file = await directory.getFileHandle(name, { create: true });
+  const writer = await file.createWritable();
+  try {
+    await writer.write(value);
+    await writer.close();
+  } catch (error) {
+    await writer.abort().catch(() => {});
+    throw error;
   }
 }
 

@@ -1,5 +1,6 @@
 import { geometryOf } from './dataset.js';
 import { colorValue, modelColor } from './view.js';
+import { encodeBytes } from './files.js';
 
 const MAX_SIZE = 5000;
 const number = value => Number(value.toFixed(3));
@@ -87,11 +88,13 @@ function markupText(x, y, text, attributes = '') {
 
 export function composeCanvas(id, objects, contents, files) {
   const issues = [];
+  const references = new Set([id]);
   const objectsById = new Map(objects.map(object => [object.id, object]));
   const root = contents.get(id);
-  if (!root?.items) return { svg: '', issues: ['This Canvas has no evaluated composition.'] };
+  if (!root?.items) return { svg: '', references, issues: ['This Canvas has no evaluated composition.'] };
 
   function reference(id, type, ancestors, dimensions) {
+    references.add(id);
     if (objectsById.get(id)?.type !== type) throw new Error('Missing ' + type + ' Object · ' + id);
     const data = contents.get(id);
     if (type === 'Canvas') {
@@ -103,6 +106,7 @@ export function composeCanvas(id, objects, contents, files) {
     }
     if (!data?.models) throw new Error('View has no evaluated settings · ' + id);
     for (const target of data.models) {
+      references.add(target);
       if (objectsById.get(target)?.type !== 'Model') throw new Error('View references missing Model Object · ' + target);
     }
     return '<svg width="' + dimensions.width + '" height="' + dimensions.height + '" overflow="hidden">' +
@@ -125,7 +129,7 @@ export function composeCanvas(id, objects, contents, files) {
         const type = ({ png:'png', jpg:'jpeg', jpeg:'jpeg', webp:'webp' })[item.file.split('.').at(-1).toLowerCase()];
         const data = files.get(item.file);
         if (!type || !(data instanceof Uint8Array)) throw new Error('Missing PNG, JPEG or WebP image · ' + item.file);
-        return '<image' + bounds + ' href="data:image/' + type + ';base64,' + data.toBase64() + '"/>';
+        return '<image' + bounds + ' href="data:image/' + type + ';base64,' + encodeBytes(data) + '"/>';
       }
       case 'table': {
         const step = isSize(item.columnWidth) ? item.columnWidth : 100;
@@ -158,5 +162,5 @@ export function composeCanvas(id, objects, contents, files) {
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Canvas composition" ' +
     'width="' + root.width + '" height="' + root.height + '" viewBox="0 0 ' + root.width + ' ' + root.height +
     '" font-family="system-ui, sans-serif">' + render(root,[id]) + '</svg>';
-  return { svg, issues };
+  return { svg, issues, references };
 }

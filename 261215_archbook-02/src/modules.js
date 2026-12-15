@@ -15,7 +15,7 @@ export function browserModules(files) {
     for (const item of [...imports].reverse()) {
       if (item.d === -2) continue;
       if (!item.n?.match(/^\.\.?\//)) throw new Error('Use relative project source imports in ' + path);
-      const target = new URL(item.n, 'https://project.local/' + path);
+      const target = new URL(item.n, 'https://project.local/' + path.split('/').map(encodeURIComponent).join('/'));
       if (target.search || target.hash || target.origin !== 'https://project.local') {
         throw new Error('Invalid source import: ' + item.n);
       }

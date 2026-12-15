@@ -97,3 +97,39 @@ the downloadable SVG.
 SVG exports contain vector paths from projected display edges and real SVG
 text. Curves may be sampled and edges can overlap. There is no occlusion or
 exact hidden-line solver. Optional raster image items remain embedded images.
+
+## Save and export
+
+Open facade example starts the bundled design study. Open example project
+starts the smaller Massing study. Save source folder writes ordinary files in
+`src/`, with the manifest written last. Download project packages those same
+files for browsers that cannot open directories. The editor keeps unapplied
+text until it is applied, included in a save, or explicitly discarded.
+
+Reload project folder reads external changes. Where the browser exposes a
+folder observer, the workspace can signal that the disk source changed.
+Before saving into a linked folder it also compares the current source with
+the last read or write and stops on a conflict. Save to another folder or
+reload the external source before continuing. The project evaluates without
+an `output/` folder. Export writes a new filename under `output/` for linked
+projects or downloads the file for unlinked projects.
+
+Rhino export writes native curves and B-reps, converting capped extrusions
+to B-reps. User strings record object and element IDs, body index, and ordinary
+properties. Model coordinates are interpreted as metres. Imported curves keep
+their native coordinates, so the fixture and authored examples use metre units.
+
+## Findings
+
+The facade archive reopened in Rhino's reader with 783 objects, including 62
+native curves, 720 closed B-reps, and one open host B-rep. The browser workflow
+also reloaded an edited manifest, JavaScript helper and separate input file,
+and reopened a portable source archive. Folder tests used Chromium file handles
+with a test-selected directory. The native directory chooser is left to manual
+acceptance.
+
+Shared compute placement supported both an intermediate schedule and later
+adaptive geometry. ID and UV assignment give different results when subdivision
+changes. Test this distinction, stack discoverability, and the file handoff
+with designers before migrating standalone Archbook. Higher-order CAD queries,
+hidden-line projection and larger-model rendering remain open questions.
