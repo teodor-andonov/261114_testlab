@@ -1,4 +1,5 @@
 import { button, field, node, select } from './dom.js';
+import { referenceLabel, referencePicker } from './identity.js';
 
 const modes = [['attach', 'Attach existing compute'], ['source', 'Create from existing script'], ['new', 'Create with new script']];
 
@@ -14,13 +15,15 @@ export function openStackDialog(dialog, { target, computes, scripts, execute }) 
   function update() {
     const attach = mode.value === 'attach';
     const create = mode.value === 'new';
-    const choices = attach ? computes.map(item => [item.id, item.name]) : scripts.map(path => [path, path]);
+    const choices = attach ? computes.map(item => [item.id, referenceLabel(item)]) : scripts.map(path => [path, path]);
     source = create ? node('input', undefined, { required: true, value: 'src/compute.js', spellcheck: false }) :
       select([['', 'Choose…'], ...choices], '', () => {});
     source.required = true;
     name = node('input', undefined, { required: !attach, placeholder: 'Compute name' });
     error.textContent = '';
-    controls.replaceChildren(field(attach ? 'Compute' : 'Script source', source));
+    const sourceField = field(attach ? 'Compute' : 'Script source', source);
+    if (attach) sourceField.append(referencePicker(source, id => computes.find(item => item.id === id)));
+    controls.replaceChildren(sourceField);
     if (!attach) controls.append(field('Name', name));
     if (!create && !choices.length) error.textContent = attach ? 'No registered computes.' : 'No JavaScript source files.';
   }

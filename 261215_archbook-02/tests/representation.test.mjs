@@ -2,9 +2,8 @@
 import test from 'node:test';
 import rhinoFactory from 'rhino3dm';
 import { createCad, nativeGeometry } from '../src/cad-core.js';
-import { composeCanvas } from '../src/canvas.js';
 import { evaluateStages } from '../src/evaluate.js';
-import { createRepresentationResolver } from '../src/representation.js';
+import { createWorkspaceRepresentations } from '../src/workspace-representations.js';
 
 const ref = (key, objectType, intent, required = true) => ({ key, type: 'object', objectType, intent, required });
 const moduleWith = (controls, run) => ({ controls, run });
@@ -48,12 +47,14 @@ test('View, nested Canvas and SVG resolve the actual stage and preserve earlier 
   const rhino = await rhinoFactory();
   const cad = createCad(rhino);
   let prior;
+  let active, preview;
+  const representations = createWorkspaceRepresentations(() => ({ ...active, objects: project.objects, files, preview }));
   async function run() {
     const result = await evaluateStages(project, { prior, load: source => modules.get(source), files, cad: cad.api });
     prior = result.stages;
     cad.prune([result.snapshots, result.stages]);
-    const reader = createRepresentationResolver(project.objects, result.snapshots, result.staleObjects);
-    return { ...result, view: reader.view(result.snapshots.get('view-object')), sheet: composeCanvas('sheet-canvas', reader, files) };
+    active = result;
+    return { ...result, view: representations.view('view-object'), sheet: representations.canvas('sheet-canvas') };
   }
   try {
     let result = await run();
@@ -61,11 +62,18 @@ test('View, nested Canvas and SVG resolve the actual stage and preserve earlier 
     assert.strictEqual(early, result.stages.get('build').values.get('geometry'));
     assert.equal(result.view.settings.scale, 12);
     assert.equal(result.contents.get('geometry').elements[0].values.status, 'late');
-    assert.ok(nativeGeometry(early.elements[0].values.shape[0]) instanceof rhino.Curve);
+    const earlyBody = early.elements[0].values.shape[0];
+    const oldLateBody = result.contents.get('geometry').elements[0].values.shape[0];
+    assert.ok(nativeGeometry(earlyBody) instanceof rhino.Curve);
     assert.deepEqual(result.sheet.issues, []);
     assert.match(result.sheet.svg, /#aa0000/);
     assert.doesNotMatch(result.sheet.svg, /#0000aa/);
     const earlySvg = result.sheet.svg;
+    assert.strictEqual(representations.canvas('sheet-canvas'), result.sheet);
+    preview = { objectId: 'sheet-canvas', computeId: 'sheet' };
+    assert.notStrictEqual(representations.canvas('sheet-canvas'), result.sheet);
+    assert.strictEqual(representations.canvas('sheet-canvas', false), result.sheet);
+    preview = undefined;
 
     finisher.paused = true;
     finisher.config.length = 7;
@@ -93,5 +101,7 @@ test('View, nested Canvas and SVG resolve the actual stage and preserve earlier 
     result = await run();
     assert.match(result.sheet.svg, /#0000aa/);
     assert.equal(result.view.models[0][1].elements[0].values.shape[0].lines[0].at(-1)[0], 9);
+    assert.ok(nativeGeometry(earlyBody) instanceof rhino.Curve);
+    assert.equal(nativeGeometry(oldLateBody), undefined);
   } finally { cad.prune([]); }
 });

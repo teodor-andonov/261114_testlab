@@ -79,14 +79,27 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
 .inspector-head h3, .stack-title h3 { flex: 1; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 #details .compute-card { margin: .35rem 0; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 4px; }
 .compute-card[data-role="read"] { border-inline-start: 3px double var(--muted) !important; }
-.compute-card summary span { font-weight: 600; }
-.compute-card summary small { margin-inline-start: .45rem; color: var(--muted); }
+.compute-disclosure { display: flex; align-items: center; gap: .35rem; width: 100%; padding: 0; border: 0; background: transparent; text-align: start; }
+.compute-disclosure > span:first-child { display: flex; }
+.compute-disclosure .object-identity { font-weight: 600; }
+.compute-disclosure small { margin-inline-start: auto; color: var(--muted); text-align: end; }
+.object-identity { display: inline-flex; align-items: center; gap: .35rem; max-width: 100%; vertical-align: middle; }
+.object-identity > .ui-icon { flex: none; }
+.object-identity > span { min-width: 0; overflow-wrap: anywhere; }
+.object-identifiers { color: var(--muted); margin-bottom: .45rem; }
+.object-identifiers code { overflow-wrap: anywhere; }
+.stack-title { flex-wrap: wrap; }
+.stack-title label { display: inline-flex; align-items: center; gap: .2rem; white-space: nowrap; font-size: .75rem; }
+.stack-title label input { margin: 0; }
+.stack-filter-status, .binding-empty { color: var(--muted); margin: .2rem 0; }
 .compute-message { color: var(--muted); }
 .source-link { justify-content: start; gap: .3rem; max-width: 100%; margin-bottom: .4rem; }
 .source-link span { overflow-wrap: anywhere; text-align: left; }
 .compute-parameters label, #stack-dialog label { display: grid; align-items: center; grid-template-columns: minmax(60px, 1fr) minmax(65px, 1.15fr); gap: .35rem; margin: .25rem 0; }
 .compute-parameters input[type="checkbox"] { justify-self: start; }
 .compute-parameters .reference-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .25rem; }
+.reference-picker { display: flex; align-items: center; gap: .2rem; min-width: 0; }
+.reference-picker select { flex: 1; min-width: 0; }
 .compute-parameters fieldset { padding: .3rem; }
 #stack-dialog .stack-actions { justify-content: flex-end; margin-top: .7rem; }
 #context-menu { position: fixed; inset: auto; margin: 0; padding: .35rem; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
@@ -118,10 +131,13 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
   padding: .12rem .2rem;
 }
 .table-scroll th > button:hover, .table-scroll td > button:hover { background: var(--active); }
+.table-scroll .object-identity > span { overflow: hidden; text-overflow: ellipsis; }
 .table-scroll th[aria-sort="ascending"] button::after { content: " ↑"; }
 .table-scroll th[aria-sort="descending"] button::after { content: " ↓"; }
 #value-dialog pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #representation-status { margin: 0; padding: .25rem .7rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+
+.app-tooltip { position: fixed; inset: auto; margin: 0; padding: .25rem .4rem; max-width: calc(100vw - 8px); pointer-events: none; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font-size: .75rem; }
 
 [hidden] { display: none; }

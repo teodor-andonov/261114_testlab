@@ -1,5 +1,6 @@
-import { button, node } from './dom.js';
+import { button, node, tooltip } from './dom.js';
 import { propertyLabel, propertyType, referenceState } from './dataset.js';
+import { referenceButton, referenceLabel } from './identity.js';
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const small = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
@@ -14,7 +15,7 @@ function display(definition, value, objects) {
     }
     case 'geometry': return value.length + (value.length === 1 ? ' body' : ' bodies');
     case 'object':
-    case 'element': return (objects.get(value.objectId)?.name ?? value.objectId) + (value.elementId ? ' / ' + value.elementId : '');
+    case 'element': return referenceLabel(objects.get(value.objectId), value.objectId, value.elementId);
     case 'data':
       if (Array.isArray(value)) return '[' + value.length + ' items]';
       if (value && typeof value === 'object') return '{' + Object.keys(value).length + ' fields}';
@@ -98,19 +99,17 @@ export function createElementsTable(host, detail) {
           const type = propertyType(definition);
           const summary = display(definition, value, objects);
           const cell = row.insertCell();
-          cell.title = summary;
           if (value !== undefined && ['object', 'element'].includes(type)) {
-            const navigate = button(summary, () => {
+            const navigate = referenceButton(objects.get(value.objectId), value.objectId, value.elementId, () => {
               const issue = referenceState(value, context.objects, context.contents);
               if (issue) details(label, issue + '\n' + raw(value));
               else context.pick(value.objectId, value.elementId);
             });
-            navigate.title = referenceState(value, context.objects, context.contents) || 'Inspect ' + summary;
             cell.append(navigate);
           } else if (value !== undefined) {
-            cell.append(button(summary, () => details(label, type === 'geometry' ?
+            cell.append(tooltip(button(summary, () => details(label, type === 'geometry' ?
               value.map((body, index) => 'Body ' + (index + 1) + ' · ' + body.lines.length + ' display paths, ' +
-                (body.triangles.length / 3) + ' display triangles').join('\n') || 'No geometry' : raw(value))));
+                (body.triangles.length / 3) + ' display triangles').join('\n') || 'No geometry' : raw(value))), 'Show value'));
           } else cell.textContent = summary;
         }
         rows.set(element.id, row);
