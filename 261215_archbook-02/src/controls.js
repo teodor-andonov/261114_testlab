@@ -1,7 +1,44 @@
 import { button, field, node, select } from './dom.js';
 
+function referenceCollection(definition, value, context, commit) {
+  const group = node('fieldset');
+  const list = definition.collection === 'list';
+  const entries = list ? (Array.isArray(value) ? [...value.entries()] : []) : Object.entries(value ?? {});
+  const update = items => commit(list ? items.map(([, id]) => id) : Object.fromEntries(items));
+  const single = { ...definition, collection: undefined };
+  group.append(node('legend', definition.label ?? definition.key));
+  for (const [index, [key, id]] of entries.entries()) {
+    const row = node('div');
+    row.append(typedInput({ ...single, label: String(list ? index + 1 : key) }, id, context, next => {
+      entries[index][1] = next;
+      update(entries);
+    }), button('Remove ' + (list ? index + 1 : key), () => {
+      entries.splice(index, 1);
+      update(entries);
+    }));
+    group.append(row);
+  }
+  const key = node('input', undefined, { placeholder: 'Reference name', ariaLabel: 'Reference name' });
+  const picker = typedInput({ ...single, label: 'Add reference' }, '', context, id => {
+    if (!id) return;
+    const name = list ? entries.length : key.value.trim();
+    if (!list && (!name || entries.some(([existing]) => existing === name))) {
+      key.setCustomValidity('Enter a unique reference name.');
+      key.reportValidity();
+      picker.querySelector('select').value = '';
+      return;
+    }
+    update([...entries, [name, id]]);
+  });
+  key.oninput = () => key.setCustomValidity('');
+  if (!list) group.append(key);
+  group.append(picker);
+  return group;
+}
+
 function typedInput(definition, value, context, commit) {
   const { type, label, key } = definition;
+  if (type === 'object' && definition.collection) return referenceCollection(definition, value, context, commit);
   if (type === 'options' || type === 'object' || type === 'file') {
     const entries = type === 'options' ? definition.options.map(option =>
       typeof option === 'string' ? [option, option] : [option.value, option.label]) :
@@ -11,7 +48,7 @@ function typedInput(definition, value, context, commit) {
           .map(path => [path, path]);
     const current = value ?? '';
     if (current && !entries.some(([id]) => id === current)) entries.unshift([current, 'Missing · ' + current]);
-    return field(label ?? key, select([['', 'Choose…'], ...entries], current, commit));
+    return field(label ?? key, select([['', 'Choose…'], ...entries], current, next => commit(next || (type === 'object' ? null : ''))));
   }
   const input = node('input', undefined, {
     type: type === 'boolean' ? 'checkbox' : type === 'number' ? 'number' : 'text',
@@ -68,7 +105,7 @@ export function renderControls(module, object, context) {
   const config = object.config;
   function render(definition) {
     const { key, type, label } = definition;
-    const value = config[key] ?? definition.default;
+    const value = Object.hasOwn(config, key) ? config[key] : definition.default;
     const commit = next => context.commit({ ...config, [key]: next });
     switch (type) {
       case 'group': {

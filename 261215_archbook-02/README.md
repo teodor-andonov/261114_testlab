@@ -133,3 +133,41 @@ adaptive geometry. ID and UV assignment give different results when subdivision
 changes. Test this distinction, stack discoverability, and the file handoff
 with designers before migrating standalone Archbook. Higher-order CAD queries,
 hidden-line projection and larger-model rendering remain open questions.
+
+## Compute references and stack order
+
+A registered Compute Object stores its ID, source path, authored parameters in
+`config`, and execution settings. Several computes can use the same script.
+Parameters are declared in the source's `controls` array, including controls in
+groups. A parameter can have a typed `default` and `required: true`. Actions
+and feedback have separate handlers and do not supply authored values.
+
+Use `type: 'object'` with `objectType: 'Model'`, `'View'` or `'Canvas'`
+and `intent: 'read'` or `'write'` for a compute reference. A value is an
+object ID, or with `collection: 'list'` or `'map'`, an array or named
+record of IDs. References without intent, element references and file paths
+do not create execution dependencies. Use `null` to clear a scalar default.
+
+Each target's `stack` is an ordered array of compute IDs. Bindings determine
+participation and role. Multiple bindings to the same object produce one entry,
+with write access if any binding requests it. Reconciliation preserves the
+order of surviving entries, appends new ones, and rejects contradictory orders.
+A required unset value leaves the compute incomplete. Each compute receives
+the preceding state of every participant and may return contents for its write
+targets.
+
+### Update a v0.1.0 source project
+
+Keep a copy of the old source. For each existing stack entry, add a compatible
+object parameter to the compute's source or add an intent to an existing
+parameter. Set that parameter's config value to the original target ID. If
+the script uses `targets` or `input`, retain those arguments or use the named
+config reference to resolve the target explicitly. Multiple registered computes
+can use the same updated script with different bindings.
+
+Keep the old stack entries and order for the first run. Archbook checks that
+the declared bindings reproduce the old roles before converting the entries to
+IDs. Save to persist the conversion. Existing parameters and assignments stay
+in config. Arbitrary v0.1.0 scripts without declarations require these source
+edits because their intended roles cannot be inferred from JS. The bundled
+Massing and facade sources already use the new contract.

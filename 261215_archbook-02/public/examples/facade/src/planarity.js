@@ -1,3 +1,7 @@
+export const controls = [
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'write', required: true },
+];
+
 export function run({ input, targets }) {
   const id = targets[0];
   const data = input[id];

@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import factory from 'rhino3dm';
 import { createCad, nativeGeometry } from '../src/cad-core.js';
-import { evaluateStages, planProject } from '../src/evaluate.js';
+import { evaluateStages, loadComputes } from '../src/evaluate.js';
+import { reconcileProject } from '../src/relationships.js';
 import { parseProject } from '../src/project.js';
 import { packProject, unpackProject } from '../src/files.js';
 import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
@@ -18,9 +19,9 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
   const project = parseProject(files);
   const calls = [];
   const load = async source => {
-    calls.push(source);
     if (files.get(source) === 'broken') throw new Error('Source error');
-    return import(new URL(source, base));
+    const module = await import(new URL(source, base));
+    return { ...module, run: context => { calls.push(source); return module.run(context); } };
   };
   const rhino = await factory();
   const cad = createCad(rhino);
@@ -118,8 +119,8 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
 
     files.set('src/classify.js', 'restored');
     const stack = item('cells').stack;
-    const [measure] = stack.splice(stack.findIndex(s => s.computeId === 'measure'), 1);
-    stack.splice(stack.findIndex(s => s.computeId === 'classify') + 1, 0, measure);
+    const [measure] = stack.splice(stack.indexOf('measure'), 1);
+    stack.splice(stack.indexOf('classify') + 1, 0, measure);
     result = await run();
     assert.equal(value(result), 0);
     item('classify').enabled = false;
@@ -151,7 +152,8 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('draw').state, 'current');
     assert.equal(result.contents.get('cells').elements.length, 25);
 
-    item('host').stack.unshift({ computeId: 'measure', role: 'read' });
-    assert.throws(() => planProject(project), /cycle/);
+    item('host').stack.reverse();
+    const { modules } = await loadComputes(project, load);
+    assert.throws(() => reconcileProject(project, modules, files), /Contradictory/);
   } finally { cad.prune([]); }
 });

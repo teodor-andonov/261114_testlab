@@ -1,10 +1,11 @@
-import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath } from './project.js';
+import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath, stackId } from './project.js';
 import { download, equalFiles, openExample, packProject, readFolder, readSource, unpackProject,
   withManifest, writeFolder, writeOutput } from './files.js';
 import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createCad } from './cad-core.js';
-import { evaluateStages, planProject } from './evaluate.js';
+import { evaluateStages, loadComputes } from './evaluate.js';
+import { applyStacks, bindObject, createCompute, editConfig, reconcileProject, removeParticipation, reorderParticipation } from './relationships.js';
 import { byId, button, field, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
 import { propertyLabel, propertyType, referenceState } from './dataset.js';
@@ -14,10 +15,13 @@ import { encodeRhino } from './rhino-export.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
   'commands','project-file','source-files','viewport','canvas','display-name'].map(id => [id, byId(id)]));
-const template = `export const controls = [{ type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 }];
+const template = `export const controls = [
+  { type: 'object', key: 'model', label: 'Target model', objectType: 'Model', intent: 'write', required: true },
+  { type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 },
+];
 
-export function run({ targets, config, cad }) {
-  const id = targets[0];
+export function run({ config, cad }) {
+  const id = config.model;
   if (!id) return {};
   const width = Number(config.width ?? 4);
   return { [id]: {
@@ -102,28 +106,24 @@ async function evaluateTicket(ticket, atRequest) {
   const authored = structuredClone(project);
   const source = withManifest(authored, files);
   const resolver = browserModules(source);
-  const definitions = new Map();
   const force = new Set(forced);
   try {
-    planProject(authored);
+    const definitions = await loadComputes(authored, filename => resolver.load(filename));
+    if (ticket !== revision) return;
     lifetime ??= createCad(await getRhino());
     const result = await evaluateStages(authored, {
-      prior: stages, force, files: source, cad: lifetime.api,
-      load: path => resolver.load(path), dependencies: path => resolver.dependencies(path),
+      prior: stages, force, files: source, cad: lifetime.api, definitions,
+      dependencies: path => resolver.dependencies(path),
     });
     if (ticket !== revision) return;
-    for (const compute of authored.objects.filter(object => object.type === 'Compute')) {
-      try { definitions.set(compute.id, await resolver.load(compute.source)); }
-      catch { /* The evaluator reports source errors for participating stages. */ }
-      if (ticket !== revision) return;
-    }
+    applyStacks(project, result.relationships);
     for (const id of force) forced.delete(id);
     ({ contents, stages, ordered: order } = result);
     evaluatedRevision = ticket;
-    interfaces = definitions;
+    interfaces = definitions.modules;
     activeResolver?.dispose();
     activeResolver = resolver;
-    const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked'].includes(stage.state));
+    const errors = [...stages.values()].filter(stage => ['error', 'stale', 'blocked', 'incomplete'].includes(stage.state));
     if (errors.length) status(errors.length + ' stale, blocked or failed stages. ' + errors[0].message);
     else if (atRequest === statusRevision) status('Evaluated');
     render();
@@ -211,9 +211,19 @@ async function reloadFolder() {
   if (root !== projectRoot) return;
   if (equalFiles(latest, baseline)) return status('Folder source matches the last opened or saved version.');
   if (unsaved() && !confirm('Reload disk source and discard unsaved changes?')) return;
-  parseProject(latest);
-  const allowRun = trusted && confirm('Run the updated project source from this folder?');
-  replace(latest, root, allowRun);
+  const candidate = parseProject(latest);
+  if (!trusted || !confirm('Run the updated project source from this folder?')) {
+    return status('Folder reload deferred. Run trusted source to check updated compute relationships.');
+  }
+  await validateSource(candidate, latest);
+  project = candidate;
+  files = latest;
+  drafts.clear();
+  bindFolder(root, latest);
+  dirty = false;
+  authoredRevision++;
+  render();
+  schedule();
 }
 
 function pick(id, element, extend = false) {
@@ -272,8 +282,10 @@ function configPanel(object) {
   const stage = stages.get(object.id);
   const commit = value => {
     if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Enter a JSON object.');
-    object.config = JSON.parse(JSON.stringify(value));
-    changed();
+    try {
+      project = editConfig(project, interfaces, files, object.id, value);
+      changed();
+    } catch (error) { report(error); }
   };
   const workingSelection = () => rememberedSelection.filter(ref =>
     contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
@@ -283,7 +295,7 @@ function configPanel(object) {
       const start = revision;
       const current = stage?.good?.inputs;
       const context = {
-        config: structuredClone(object.config), selection: workingSelection(),
+        config: structuredClone(order.find(entry => entry.object.id === object.id)?.config ?? object.config), selection: workingSelection(),
         input: Object.freeze(Object.fromEntries(current ?? [])),
       };
       const value = await execute(context);
@@ -319,8 +331,8 @@ function inspector() {
   ui.details.lastChild.append(node('code', object.id));
   if (object.type === 'Compute') {
     ui.details.append(...configPanel(object));
-    for (const target of project.objects.filter(item => item.stack?.some(entry => entry.computeId === object.id))) {
-      const role = target.stack.find(entry => entry.computeId === object.id).role;
+    for (const target of project.objects.filter(item => item.stack?.some(entry => stackId(entry) === object.id))) {
+      const role = stages.get(object.id)?.roles.get(target.id) ?? 'pending';
       ui.details.append(button(target.name + ' · ' + role, () => pick(target.id)));
     }
     return;
@@ -373,7 +385,9 @@ function inspector() {
     ui.details.append(section);
   }
   ui.details.append(node('h3', 'Compute stack'));
-  for (const [index, { computeId, role }] of object.stack.entries()) {
+  for (const [index, entryId] of object.stack.entries()) {
+    const computeId = stackId(entryId);
+    const role = stages.get(computeId)?.roles.get(object.id) ?? 'pending';
     const compute = objectFor(computeId);
     const key = object.id + '/' + computeId;
     const entry = node('details', undefined, { open: expanded.has(key) });
@@ -387,9 +401,8 @@ function inspector() {
         render();
       }),
       button('Remove', () => {
-        object.stack.splice(index, 1);
+        detach(object.id, computeId);
         if (isPreview) preview = undefined;
-        changed();
       }),
       button('Open compute', () => pick(computeId)));
     controls.children[0].disabled = index === 0;
@@ -401,14 +414,17 @@ function inspector() {
 }
 
 function move(object, index, offset) {
-  const other = index + offset;
-  [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
-  try { planProject(project); }
-  catch (error) {
-    [object.stack[index], object.stack[other]] = [object.stack[other], object.stack[index]];
-    return report(error);
-  }
-  changed();
+  try {
+    project = reorderParticipation(project, interfaces, files, object.id, index, offset);
+    changed();
+  } catch (error) { report(error); }
+}
+
+function detach(objectId, computeId) {
+  try {
+    project = removeParticipation(project, interfaces, files, computeId, objectId);
+    changed();
+  } catch (error) { report(error); }
 }
 
 function visibleContents(id) {
@@ -484,12 +500,12 @@ function editor() {
     else drafts.set(filename, input.value);
     title();
   };
-  ui.editor.append(input, button('Apply source', () => {
+  ui.editor.append(input, button('Apply source', async () => {
     try {
       const updated = new Map(files).set(filename, input.value);
       if (filename === manifestPath) {
         const parsed = parseProject(updated);
-        planProject(parsed);
+
         project = parsed;
       }
       files = updated;
@@ -499,15 +515,28 @@ function editor() {
   }));
 }
 
-function applyDrafts() {
+async function applyDrafts() {
   if (!drafts.size) return;
   const updated = new Map([...withManifest(project, files), ...drafts]);
   const parsed = parseProject(updated);
-  planProject(parsed);
+
   files = updated;
   project = parsed;
   drafts.clear();
   changed();
+}
+
+async function validateSource(candidate, source) {
+  if (!trusted && candidate.objects.some(object => object.type === 'Compute')) {
+    throw new Error('Run the project before validating compute source.');
+  }
+  const start = revision;
+  const resolver = browserModules(source);
+  try {
+    const { modules, errors } = await loadComputes(candidate, filename => resolver.load(filename));
+    if (start !== revision) throw new Error('Project changed during source validation.');
+    applyStacks(candidate, reconcileProject(candidate, modules, source, errors, stages));
+  } finally { resolver.dispose(); }
 }
 
 function render() {
@@ -554,7 +583,7 @@ function markCanvas() {
 
 const visibilityKey = (id, element) => JSON.stringify([id, element]);
 
-function create(type) {
+async function create(type, target) {
   const name = prompt(type + ' name', type);
   if (!name?.trim()) return;
   let source;
@@ -563,29 +592,37 @@ function create(type) {
     if (!source) return;
     sourcePath(source);
     if (!source.endsWith('.js')) throw new Error('Use a .js source file.');
-    if (!files.has(source)) files.set(source, template);
-    path = source;
-  }
-  selected = addObject(project, type, name.trim(), source).id;
+    const nextFiles = new Map(files);
+    if (!nextFiles.has(source)) nextFiles.set(source, template);
+    const start = revision;
+    const resolver = browserModules(nextFiles);
+    try {
+      if (!trusted) throw new Error('Run the project before registering a compute.');
+      const module = await resolver.load(source);
+      if (start !== revision) throw new Error('Project changed while loading the source.');
+      const created = createCompute(project, interfaces, nextFiles, { name: name.trim(), source, module, target });
+      project = created.project;
+      files = nextFiles;
+      interfaces = created.definitions;
+      selected = target && objectFor(target).stack.includes(created.computeId) ? target : created.computeId;
+      if (selected === target) expanded.add(target + '/' + created.computeId);
+      path = source;
+    } finally { resolver.dispose(); }
+  } else selected = addObject(project, type, name.trim(), source).id;
   perspective = 'Project';
   selection.clear();
   changed();
 }
 
-function participation(role) {
-  const object = objectFor(selected);
-  const computes = project.objects.filter(item => item.type === 'Compute' &&
-    !object.stack.some(entry => entry.computeId === item.id));
-  if (!computes.length) throw new Error('Create an independent Compute Object first.');
-  const labels = computes.map((item, i) => (i + 1) + '. ' + item.name);
-  const answer = prompt('Add a ' + role + ' participation\n' + labels.join('\n'), '1');
-  if (answer === null) return;
-  const compute = computes[Number(answer) - 1];
-  if (!compute) throw new Error('Choose a compute from the list.');
-  object.stack.push({ computeId: compute.id, role });
-  try { planProject(project); }
-  catch (error) { object.stack.pop(); throw error; }
-  changed();
+function attach(target, compute) {
+  const next = bindObject(project, interfaces, files, compute.id, target.id);
+  if (!next) {
+    pick(compute.id);
+    status('Choose a compatible reference in ' + compute.name + '.');
+  } else if (next !== project) {
+    project = next;
+    changed();
+  }
 }
 
 async function saveFolder(copy = false) {
@@ -601,10 +638,11 @@ async function saveFolder(copy = false) {
       throw new Error('Folder source changed on disk. Reload project folder or save to another folder.');
     }
     if (!same && disk.size && !confirm('This folder already has source files. Replace files with matching paths?')) return;
-    applyDrafts();
+    await applyDrafts();
     const savedRevision = authoredRevision;
     const authored = structuredClone(project);
     const source = new Map(files);
+    if (dirty) await validateSource(authored, source);
     await writeFolder(root, authored, source);
     bindFolder(root, new Map([...disk, ...withManifest(authored, source)]));
     dirty = authoredRevision !== savedRevision;
@@ -667,9 +705,11 @@ function commands() {
     ['Save source folder', () => saveFolder()],
     ['Save source to another folder', () => saveFolder(true)],
     ...(projectRoot ? [['Reload project folder', reloadFolder]] : []),
-    ['Download project', () => {
-      applyDrafts();
-      download(outputName(project.name) + '.archbook', packProject(project, files));
+    ['Download project', async () => {
+      await applyDrafts();
+      const authored = structuredClone(project);
+      if (dirty) await validateSource(authored, files);
+      download(outputName(project.name) + '.archbook', packProject(authored, files));
       if (!projectRoot) dirty = false;
       title();
       status('Project downloaded');
@@ -702,12 +742,11 @@ function commands() {
     ['Export Rhino 3DM', exportRhino],
     ['Import source files', () => ui['source-files'].click()],
     ...(object?.stack ? [
-      ['Add compute participation', () => participation('write')],
-      ['Add read-only compute participation', () => participation('read')],
-      ...object.stack.map(({ computeId }) => ['Remove participation · ' + objectFor(computeId).name, () => {
-        object.stack = object.stack.filter(entry => entry.computeId !== computeId);
-        changed();
-      }]),
+      ['Create compute for ' + object.name, () => create('Compute', object.id)],
+      ...project.objects.filter(item => item.type === 'Compute' && !object.stack.some(entry => stackId(entry) === item.id))
+        .map(compute => ['Attach compute ? ' + compute.name, () => attach(object, compute)]),
+      ...object.stack.map(entry => ['Remove participation ? ' + objectFor(stackId(entry)).name,
+        () => detach(object.id, stackId(entry))]),
     ] : []),
     ['Create source file', () => {
       const name = prompt('Source path', 'src/helper.js');
@@ -780,8 +819,12 @@ ui['source-files'].onchange = async event => {
       updates.set(name, await readSource(file));
     }
     if (!updates.size || current !== project) return;
-    for (const [name, value] of updates) {
-      files.set(name, value);
+    const updated = new Map([...files, ...updates]);
+    const candidate = structuredClone(project);
+    await validateSource(candidate, updated);
+    project = candidate;
+    files = updated;
+    for (const name of updates.keys()) {
       drafts.delete(name);
       path = name;
     }

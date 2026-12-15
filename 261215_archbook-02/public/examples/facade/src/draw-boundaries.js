@@ -1,4 +1,6 @@
 export const controls = [
+  { type: 'object', key: 'boundary', label: 'Boundaries', objectType: 'Model', intent: 'write', required: true },
+
   { type: 'table', key: 'points', label: 'Control points', columns: [
     { type: 'options', key: 'edge', label: 'Boundary', options: ['lower','upper'], default: 'lower' },
     { type: 'number', key: 'x', label: 'X' }, { type: 'number', key: 'y', label: 'Y' },

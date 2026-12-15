@@ -1,5 +1,6 @@
 export const controls = [
-  { type: 'object', key: 'cells', label: 'Cells object', objectType: 'Model' },
+  { type: 'object', key: 'cells', label: 'Cells', objectType: 'Model', intent: 'write', required: true },
+
   { type: 'options', key: 'mapping', label: 'Assignment mapping', default: 'id', options: [
     { value: 'id', label: 'Element ID' }, { value: 'uv', label: 'Nearest host UV' },
   ] },

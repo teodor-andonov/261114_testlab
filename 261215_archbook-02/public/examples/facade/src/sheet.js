@@ -1,8 +1,10 @@
 export const controls = [
+  { type: 'object', key: 'canvas', label: 'Sheet canvas', objectType: 'Canvas', intent: 'write', required: true },
+  { type: 'object', key: 'elevation', label: 'Elevation view', objectType: 'View', intent: 'read', required: true },
+  { type: 'object', key: 'analysis', label: 'Analysis view', objectType: 'View', intent: 'read', required: true },
+  { type: 'object', key: 'schedule', label: 'Schedule canvas', objectType: 'Canvas', intent: 'read', required: true },
+
   { type: 'text', key: 'title', label: 'Sheet title' },
-  { type: 'object', key: 'elevation', label: 'Elevation view', objectType: 'View' },
-  { type: 'object', key: 'analysis', label: 'Analysis view', objectType: 'View' },
-  { type: 'object', key: 'schedule', label: 'Schedule canvas', objectType: 'Canvas' },
   { type: 'number', key: 'margin', label: 'Page margin', min: 10, max: 80, default: 26 },
 ];
 
