@@ -127,6 +127,12 @@ try{
  await until(()=>evaluate("document.documentElement.style.getPropertyValue('--canvas-width')==='920px'"),5000);
  await evaluate("document.querySelector('#optionsClose').click()");
  console.log('Production editor appearance and local canvas preference');
+ // Independent known-text fixture: earlier rich paste and table edits may
+ // replace the selection from the scroll test. Do not depend on that text.
+ await evaluate("(()=>{const ed=document.querySelector('.ProseMirror'),p=ed.querySelector('p');ed.focus();const r=document.createRange();r.selectNodeContents(p);r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
+ await delay(150);
+ await send('Input.insertText',{text:' find-target-135 '});
+ await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('find-target-135')"),5000);
  await evaluate("document.querySelector('#shortcutsButton').click()");
  await until(()=>evaluate("!!document.querySelector('[data-command=find] .shortcut-key')"),5000);
  await evaluate("document.querySelector('[data-command=find] .shortcut-key').click()");
@@ -141,10 +147,10 @@ try{
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'g',code:'KeyG',windowsVirtualKeyCode:71,modifiers:2});
  await until(()=>evaluate("document.querySelector('#optionsPanel').dataset.panel==='find'&&!document.querySelector('#optionsPanel').hidden"),5000);
- await evaluate("(()=>{const n=document.querySelector('#findQuery');n.value='long line';n.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+ await evaluate("(()=>{const n=document.querySelector('#findQuery');n.value='find-target-135';n.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
  await until(()=>evaluate("parseInt(document.querySelector('#findCount').textContent,10)>0"),5000);
- await evaluate("(()=>{document.querySelector('#replaceQuery').value='short line';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Replace all').click();return true})()");
- await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('short line')&&!document.querySelector('.ProseMirror').textContent.includes('long line')"),5000);
+ await evaluate("(()=>{document.querySelector('#replaceQuery').value='replace-target-135';[...document.querySelectorAll('#optionsBody button')].find(b=>b.textContent==='Replace all').click();return true})()");
+ await until(()=>evaluate("document.querySelector('.ProseMirror').textContent.includes('replace-target-135')&&!document.querySelector('.ProseMirror').textContent.includes('find-target-135')"),5000);
  await evaluate("document.querySelector('#optionsClose').click()");
  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'z',code:'KeyZ',windowsVirtualKeyCode:90,modifiers:2});
  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'z',code:'KeyZ',windowsVirtualKeyCode:90,modifiers:2});
