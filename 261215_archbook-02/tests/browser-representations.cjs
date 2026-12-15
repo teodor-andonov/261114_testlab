@@ -38,14 +38,12 @@ async page => {
   const canvas = page.locator('#viewport canvas');
   await canvas.waitFor();
   await row('Cell area view').click();
-  const configuration = inspector.locator('details', {hasText: 'Configure cell area view'});
-  await configuration.locator('summary').click();
+  const configuration = inspector.locator('.compute-card', {hasText: 'Configure cell area view'});
   await button(configuration, 'Preview stage of Configure cell area view').click();
   await page.locator('#representation-status').getByText(/Stage preview/).waitFor();
 
   await row('Cells').click();
-  const read = inspector.locator('details', {hasText: 'Configure cell area view'});
-  await read.locator('summary').click();
+  const read = inspector.locator('.compute-card', {hasText: 'Configure cell area view'});
   await button(read, 'Move Configure cell area view down').click();
   await button(read, 'Move Configure cell area view down').click();
   await row('Activate Facade sheet').click();

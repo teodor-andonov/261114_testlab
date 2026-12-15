@@ -6,12 +6,12 @@ import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createProjectRuntime } from './project-runtime.js';
 import { applyStacks, bindObject, createCompute, editConfig, removeParticipation, reorderParticipation } from './relationships.js';
-import { byId, button, iconButton, node, select } from './dom.js';
+import { byId, button, iconButton, installTooltips, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
 import { createExplorer } from './explorer.js';
 import { createWorkspaceSelection } from './selection.js';
 import { createElementsTable } from './elements-table.js';
-import { renderInspector, updateInspectorSelection } from './inspector.js';
+import { createInspector } from './inspector.js';
 import { installSplitters } from './workspace.js';
 import { openStackDialog } from './stack-dialog.js';
 import { composeCanvas } from './canvas.js';
@@ -55,7 +55,7 @@ const runtime = createProjectRuntime();
 let interfaces = new Map();
 let stages = new Map();
 let order = [];
-const expanded = new Set();
+const expanded = new Map();
 const forced = new Set();
 const workspaceSelection = createWorkspaceSelection();
 const selection = workspaceSelection.elements;
@@ -82,9 +82,11 @@ const modelMode = select([['Object', 'Object'], ['Element', 'Element']], workspa
   renderSelection();
 });
 modelMode.setAttribute('aria-label', 'Selection mode');
-const freeButton = iconButton(Orbit, 'Free model viewport', () => freeViewport());
-const frameButton = iconButton(Focus, 'Frame visible geometry', () => viewport?.frame());
-const showAllButton = iconButton(Eye, 'Show all model geometry', () => showAll());
+installTooltips();
+const renderInspector = createInspector(ui.details);
+const freeButton = iconButton(Orbit, 'Free model viewport', () => freeViewport(), undefined, 'Free viewport');
+const frameButton = iconButton(Focus, 'Frame visible geometry', () => viewport?.frame(), undefined, 'Frame geometry');
+const showAllButton = iconButton(Eye, 'Show all model geometry', () => showAll(), undefined, 'Show all');
 ui['viewport-tools'].append(modelMode, freeButton, frameButton, showAllButton);
 
 const objectFor = id => project.objects.find(object => object.id === id);
@@ -243,7 +245,6 @@ function pick(id, element, options = {}) {
 function renderSelection(switched = false) {
   explorer();
   if (switched) inspector();
-  else updateInspectorSelection(ui.details, selectionFor(selected));
   table();
   updateViewport(true);
 }
@@ -405,9 +406,9 @@ function computeContext(object) {
 }
 
 function inspector() {
-  renderInspector(ui.details, {
+  renderInspector({
     object: objectFor(selected), file: path ? { path, content: withManifest(project, files).get(path) } : undefined,
-    data: visibleContents(selected), objects: project.objects, objectFor, selection: selectionFor(selected), pick, openFile, back,
+    data: visibleContents(selected), objects: project.objects, objectFor, pick, openFile, back,
     canGoBack: inspectionHistory.length > 0, add: showStackDialog, role: (computeId, id) => stages.get(computeId)?.roles.get(id) ?? 'pending',
     composition: () => getComposition(selected), viewIssues: () => viewRepresentation(selected).issues, canvasItem,
     selectCanvasItem: id => { canvasItem = id; inspector(); markCanvas(); },
@@ -614,7 +615,7 @@ function showStackDialog(target) {
         files = nextFiles;
         interfaces = created.definitions;
         if (target && objectFor(target.id).stack.includes(created.computeId)) {
-          expanded.add(target.id + '/' + created.computeId);
+          expanded.set(target.id + '/' + created.computeId, true);
           if (selected !== target.id) pick(target.id);
         } else {
           perspective = 'Compute';
@@ -632,7 +633,7 @@ function attach(target, compute) {
     pick(compute.id);
     status('Choose a compatible reference in ' + compute.name + '.');
   } else {
-    expanded.add(target.id + '/' + compute.id);
+    expanded.set(target.id + '/' + compute.id, true);
     if (next === project) {
       if (selected !== target.id) pick(target.id);
       else inspector();

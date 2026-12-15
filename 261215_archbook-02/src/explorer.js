@@ -1,23 +1,27 @@
-import { Box, ChevronDown, ChevronRight, Eye, EyeOff, File, FileCode, Folder, FolderOpen, ScanEye, Square, Workflow } from 'lucide';
+import { ChevronDown, ChevronRight, Eye, EyeOff, File, FileCode, Folder, FolderOpen } from 'lucide';
 import { button, icon, iconButton, node, select } from './dom.js';
 import { objectTypes } from './project.js';
-
-const glyph = { Model: Box, Compute: Workflow, View: ScanEye, Canvas: Square };
+import { objectIcon } from './identity.js';
 
 function treeRow(label, symbol, depth, action, toggle, open) {
   const row = node('div', undefined, { className: 'tree-row' });
   row.style.setProperty('--depth', depth);
-  const disclosure = toggle ? iconButton(open ? ChevronDown : ChevronRight, (open ? 'Collapse ' : 'Expand ') + label, toggle) :
+  const disclosure = toggle ? iconButton(open ? ChevronDown : ChevronRight, (open ? 'Collapse ' : 'Expand ') + label, toggle, undefined, open ? 'Collapse' : 'Expand') :
     node('span', undefined, { className: 'tree-arrow' });
-  if (toggle) disclosure.setAttribute('aria-expanded', String(open));
+
   const entry = button(label, action);
   entry.className = 'tree-entry';
+  if (toggle) {
+    disclosure.setAttribute('aria-expanded', String(open));
+    entry.setAttribute('aria-expanded', String(open));
+  }
   entry.prepend(icon(symbol));
   row.append(disclosure, entry);
   return { row, entry };
 }
 
 export function createExplorer(host, menu) {
+  const collapsedTypes = new Set();
   const folders = new Set(['src']);
   const rows = new Map();
   let signature;
@@ -58,7 +62,6 @@ export function createExplorer(host, menu) {
         const mark = toggle ?? (() => latest.pickFile(item.path));
         const { row, entry } = treeRow(name, toggle ? (open ? FolderOpen : Folder) :
           (/\.(?:js|json)$/i.test(name) ? FileCode : File), depth, mark, toggle, open);
-        entry.title = item.path;
         if (!toggle) {
           entry.ondblclick = () => latest.openFile(item.path);
           entry.oncontextmenu = event => openMenu(entry, event, [['Download source file', () => latest.openFile(item.path)]]);
@@ -81,7 +84,7 @@ export function createExplorer(host, menu) {
     }
     previousPath = path;
     const key = JSON.stringify([perspective, perspective === 'Files' ? [paths, [...folders]] :
-      visible.map(o => [o.id, o.name, o.type, active === o.id, hidden(o.id), stateOf(o.id)])]);
+      [[...collapsedTypes], visible.map(o => [o.id, o.name, o.type, active === o.id, hidden(o.id), stateOf(o.id)])]]);
     if (signature !== key) {
       signature = key;
       rows.clear();
@@ -89,15 +92,17 @@ export function createExplorer(host, menu) {
       mode.setAttribute('aria-label', 'Explorer perspective');
       host.replaceChildren(mode);
       if (perspective === 'Files') filesTree(paths);
-      for (const object of visible) {
+      function appendObject(object, depth) {
         const { id, type, name } = object;
-        const { row, entry } = treeRow(name, glyph[type], 0, () => latest.pick(id));
+        const { row, entry } = treeRow(name, objectIcon[type], depth, () => latest.pick(id));
         const state = stateOf(id);
         row.classList.toggle('active', active === id);
         row.classList.toggle('hidden-model', type === 'Model' && hidden(id));
-        entry.title = type + (state ? ' · ' + state : '');
         if (['error', 'stale', 'blocked', 'incomplete'].includes(state)) {
-          entry.append(node('span', '!', { className: 'row-status', title: stages.get(id)?.message || 'Evaluated data is stale.' }));
+          entry.setAttribute('aria-description', stages.get(id)?.message || state);
+          const marker = node('span', '!', { className: 'row-status' });
+          marker.setAttribute('aria-hidden', 'true');
+          entry.append(marker);
         }
         const activate = () => latest.activate(id);
         entry.ondblclick = activate;
@@ -112,12 +117,30 @@ export function createExplorer(host, menu) {
           const shown = type === 'Model' ? !hidden(id) : active === id;
           const label = (type === 'Model' ? (shown ? 'Hide ' : 'Show ') : (shown ? 'Deactivate ' : 'Activate ')) + name;
           const control = iconButton(shown ? Eye : EyeOff, label,
-            () => type === 'Model' ? latest.toggleVisibility(id) : latest.toggleActivation(id));
-          control.setAttribute('aria-pressed', String(shown));
+            () => type === 'Model' ? latest.toggleVisibility(id) : latest.toggleActivation(id), shown,
+            type === 'Model' ? (shown ? 'Hide' : 'Show') : (shown ? 'Deactivate' : 'Activate'));
           row.append(control);
         }
         rows.set(id, row);
         host.append(row);
+      }
+      if (perspective === 'Project') {
+        for (const type of objectTypes) {
+          const open = !collapsedTypes.has(type);
+          const toggle = event => {
+            const disclosure = event.currentTarget.classList.contains('icon-button');
+            if (!collapsedTypes.delete(type)) collapsedTypes.add(type);
+            update(latest);
+            host.querySelector('[data-object-group="' + type + '"] ' +
+              (disclosure ? '.icon-button' : '.tree-entry')).focus();
+          };
+          const { row } = treeRow(type + ' Objects', objectIcon[type], 0, toggle, toggle, open);
+          row.dataset.objectGroup = type;
+          host.append(row);
+          if (open) for (const object of visible.filter(object => object.type === type)) appendObject(object, 1);
+        }
+      } else {
+        for (const object of visible) appendObject(object, 0);
       }
     }
     for (const [id, row] of rows) {

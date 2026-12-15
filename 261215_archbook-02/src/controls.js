@@ -1,5 +1,7 @@
 import { ExternalLink } from 'lucide';
 import { button, field, iconButton, node, select } from './dom.js';
+import { referenceLabel, referencePicker } from './identity.js';
+import { parameterDefinitions } from './relationships.js';
 
 function referenceCollection(definition, value, context, commit) {
   const group = node('fieldset');
@@ -47,10 +49,10 @@ function typedInput(definition, value, context, commit) {
     if (type === 'file') entries = [...context.files.keys()]
       .filter(path => !definition.suffix || path.endsWith(definition.suffix)).map(path => [path, path]);
     if (type === 'object') entries = context.objects.filter(object => !definition.objectType || object.type === definition.objectType)
-      .map(object => [object.id, object.name + ' · ' + object.type]);
+      .map(object => [object.id, referenceLabel(object) + ' · ' + object.type]);
     if (type === 'element') entries = context.objects.filter(object => object.type === 'Model').flatMap(object =>
       (context.contents.get(object.id)?.elements ?? []).map(element =>
-        [JSON.stringify({ objectId: object.id, elementId: element.id }), object.name + ' / ' + element.id]));
+        [JSON.stringify({ objectId: object.id, elementId: element.id }), referenceLabel(object, object.id, element.id)]));
     const current = type === 'element' && value ? JSON.stringify({ objectId: value.objectId, elementId: value.elementId }) : value ?? '';
     if (current && !entries.some(([id]) => id === current)) {
       const identity = type === 'element' ? value.objectId + '/' + value.elementId : current;
@@ -63,11 +65,18 @@ function typedInput(definition, value, context, commit) {
     }));
     if (definition.intent) row.firstChild.textContent += definition.intent === 'read' ? ' · reads' : ' · writes';
     const objectId = type === 'object' ? current : type === 'element' ? value?.objectId : undefined;
-    const target = context.objects.find(object => object.id === objectId);
+    const findObject = id => context.objects.find(object => object.id === id);
+    const target = findObject(objectId);
+    if (type === 'object' || type === 'element') {
+      const input = row.querySelector('select');
+      const picker = referencePicker(input, next => findObject(type === 'element' && next ? JSON.parse(next).objectId : next));
+      row.append(picker);
+    }
     if (!target || !context.navigate) return row;
+    const elementId = type === 'element' ? value.elementId : undefined;
     const controls = node('div', undefined, { className: 'reference-control' });
-    controls.append(row, iconButton(ExternalLink, 'Inspect ' + target.name + (value?.elementId ? ' / ' + value.elementId : ''),
-      () => context.navigate(target.id, type === 'element' ? value.elementId : undefined)));
+    controls.append(row, iconButton(ExternalLink, 'Inspect ' + referenceLabel(target, target.id, elementId),
+      () => context.navigate(target.id, elementId), undefined, 'Inspect'));
     return controls;
   }
   const input = node('input', undefined, {
@@ -103,10 +112,11 @@ function inputTable(definition, config, context, commit) {
     for (const [i, item] of rows.entries()) {
       const row = body.insertRow();
       for (const column of definition.columns) {
-        const itemField = typedInput(column, item[column.key], context, value => { item[column.key] = value; });
+        const itemField = typedInput(column, item[column.key], { ...context, navigate: undefined },
+          value => { item[column.key] = value; });
         const input = itemField.querySelector('input,select');
         input.setAttribute('aria-label', (column.label ?? column.key) + ' row ' + (i + 1));
-        row.insertCell().append(input);
+        row.insertCell().append(itemField.querySelector('.reference-picker') ?? input);
       }
       row.insertCell().append(button('Remove row ' + (i + 1), () => { rows.splice(i, 1); update(); }));
     }
@@ -123,14 +133,20 @@ function inputTable(definition, config, context, commit) {
 
 export function renderControls(module, object, context) {
   const config = object.config;
+  const controls = module?.controls ?? [];
+  const bindings = parameterDefinitions(controls).filter(def => def.type === 'object' && ['read', 'write'].includes(def.intent));
+  const grouped = new Set(bindings);
+  const renderList = definitions => definitions.filter(def => !grouped.has(def)).map(render).filter(Boolean);
   function render(definition) {
     const { key, type, label } = definition;
     const value = Object.hasOwn(config, key) ? config[key] : definition.default;
     const commit = next => context.commitParameter(key, next, definition);
     switch (type) {
       case 'group': {
+        const children = renderList(definition.controls);
+        if (!children.length) return;
         const group = node('fieldset');
-        group.append(node('legend', label), ...definition.controls.map(render));
+        group.append(node('legend', label), ...children);
         return group;
       }
       case 'feedback': {
@@ -161,7 +177,13 @@ export function renderControls(module, object, context) {
         return typedInput(definition, value, context, commit);
     }
   }
-  if (!Array.isArray(module?.controls)) return [];
-  return module.controls.map(render);
+  function section(title, intent) {
+    const group = node('fieldset', undefined, { className: 'binding-section' });
+    const entries = bindings.filter(def => def.intent === intent).map(render);
+    group.append(node('legend', title), ...(entries.length ? entries :
+      [node('p', 'None declared', { className: 'binding-empty' })]));
+    return group;
+  }
+  return [section('Inputs', 'read'), section('Outputs', 'write'), ...renderList(controls)];
 }
 

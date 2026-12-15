@@ -9,6 +9,8 @@ async page => {
   const findButton = (root, name) => root.getByRole('button', {name, exact: true});
   const row = name => findButton(explorer, name);
   const canvas = page.locator('#viewport canvas');
+  const rows = elements.locator('tbody tr');
+  const selectedRows = rows.and(elements.locator('[aria-selected="true"]'));
   async function isolate(name) {
     await row(name).click({button: 'right'});
     await findButton(page, 'Isolate').click();
@@ -25,18 +27,20 @@ async page => {
   }
   await isolate('Boundaries');
   await tryPick('Boundaries');
-  await inspector.getByText('2 elements · 0 selected', {exact: true}).waitFor();
+  if (await rows.count() !== 2 || await selectedRows.count()) throw Error('Incorrect Boundaries selection');
   await isolate('Cells');
   const coords = await tryPick('Cells');
-  await inspector.getByText('60 elements · 0 selected', {exact: true}).waitFor();
+  if (await rows.count() !== 60 || await selectedRows.count()) throw Error('Incorrect Cells selection');
+  const firstRow = await rows.first().elementHandle();
   await page.getByRole('combobox', {name: 'Selection mode'}).selectOption('Element');
   const bounds = await canvas.boundingBox();
   await page.mouse.click(bounds.x + bounds.width*coords[0], bounds.y + bounds.height*coords[1]);
-  await inspector.getByText('60 elements · 1 selected', {exact: true}).waitFor();
-  const viewportId = await inspector.locator('[data-element-ids]').textContent();
+  await selectedRows.waitFor();
+  const viewportId = await selectedRows.locator('td:first-child button').textContent();
+  if (!await firstRow.evaluate(el => el.isConnected)) throw Error('Selection rebuilt table rows');
   const tableId = viewportId === 'r2c9' ? 'r2c8' : 'r2c9';
   await findButton(elements, tableId).click({modifiers: ['Control']});
-  await inspector.getByText('60 elements · 2 selected', {exact: true}).waitFor();
+  if (await selectedRows.count() !== 2) throw Error('Table selection did not extend viewport selection');
   await row('Manual openings').click();
   await findButton(inspector, 'Capture selection').click();
   await inspector.getByText('Cells selected · 2 captured', {exact: true}).waitFor();
