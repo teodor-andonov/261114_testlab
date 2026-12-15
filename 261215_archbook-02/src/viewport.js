@@ -100,8 +100,8 @@ export function createViewport(host, pick) {
     parent.add(shape);
     return { shape, material };
   }
-  function configure(view) {
-    const key = JSON.stringify(view ?? {});
+  function configure(view, id) {
+    const key = JSON.stringify([id, view]);
     if (key === viewKey) return;
     viewKey = key;
     if (!activeView) freeCamera = { position: perspective.position.clone(), target: orbit.target.clone() };
@@ -114,11 +114,15 @@ export function createViewport(host, pick) {
       camera.up.set(0, Math.abs(direction.z) > .99 ? 1 : 0, Math.abs(direction.z) > .99 ? 0 : 1);
       scale = view.scale ?? 25;
       orbit.target.set(...(view.target ?? [0,0,0]));
-      camera.position.copy(orbit.target).addScaledVector(direction, view.distance ?? scale * 2);
-      camera.near = Math.max(.001, view.clip?.[0] ?? .01);
+      const distance = view.distance ?? scale * 2;
+      camera.position.copy(orbit.target).addScaledVector(direction, distance);
+      if (camera.isPerspectiveCamera) camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(scale / (2 * distance)));
       camera.far = view.clip?.[1] ?? 1000;
+      camera.near = view.clip?.[0] ?? .01;
+      if (camera.isPerspectiveCamera && camera.near === 0) camera.near = Math.min(.001, camera.far / 2);
     } else {
       camera.up.set(0,0,1);
+      camera.fov = 42;
       if (freeCamera) {
         camera.position.copy(freeCamera.position);
         orbit.target.copy(freeCamera.target);
@@ -163,9 +167,9 @@ export function createViewport(host, pick) {
     return { data, styleKey, elements, materials, group: model };
   }
 
-  function update(models, isSelected, isVisible, view) {
-    lastPickState = [models, isSelected, isVisible, view];
-    configure(view);
+  function update(models, isSelected, isVisible, view, viewId) {
+    lastPickState = [models, isSelected, isVisible, view, viewId];
+    configure(view, viewId);
     const styleKey = JSON.stringify([view?.style, view?.showEdges, view?.colorBy, view?.colors, lineColor]);
     const next = new Map(models.filter(([id]) => containsModel(view, id)));
     for (const [id, record] of modelsById) {

@@ -2,10 +2,13 @@ import { reconcileProject } from './relationships.js';
 import { validateDataset } from './dataset.js';
 import { validateView } from './view.js';
 import { validateCanvas } from './canvas.js';
+import { snapshot } from './representation.js';
 
 const EMPTY_MODEL = Object.freeze({ schema: Object.freeze({}), elements: Object.freeze([]) });
 const EMPTY = Object.freeze({});
-export const emptyObject = object => object.type === 'Model' ? EMPTY_MODEL : EMPTY;
+const emptyModel = snapshot('Model', EMPTY_MODEL);
+const emptyRepresentation = snapshot('View', EMPTY);
+const emptyState = object => object.type === 'Model' ? emptyModel : emptyRepresentation;
 
 export async function loadComputes(project, load) {
   const bySource = new Map();
@@ -43,20 +46,21 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
   const relationships = reconcileProject(project, modules, files, errors, prior);
   const { ordered } = relationships;
   const stages = new Map();
-  const contents = new Map(project.objects.filter(object => object.stack).map(object => [object.id, emptyObject(object)]));
+  const snapshots = new Map(project.objects.filter(object => object.stack).map(object => [object.id, emptyState(object)]));
+  const staleObjects = new Set();
   for (const stage of ordered) {
     const { object, participants, config, module } = stage;
     const { id, source } = object;
     const key = JSON.stringify([source, config, [...participants].map(([id, part]) => [id, part.role])]);
-    const inputs = new Map([...participants].map(([target, part]) =>
-      [target, stages.get(part.previous)?.values.get(target) ?? emptyObject(part.object)]));
+    const preceding = new Map([...participants].map(([target, part]) =>
+      [target, stages.get(part.previous)?.snapshots.get(target) ?? emptyState(part.object)]));
+    const inputs = new Map([...preceding].map(([target, snapshot]) => [target, snapshot.data]));
     const staleInput = new Set([...participants].filter(([target, part]) =>
       stages.get(part.previous)?.stale.has(target)).map(([id]) => id));
     const old = prior.get(id)?.good;
     let good = old;
     let state = 'current';
     let message = '';
-    let values = inputs;
     let stale = staleInput;
     if (object.enabled === false) {
       state = 'disabled';
@@ -71,7 +75,7 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
       state = 'unattached';
       good = undefined;
     } else {
-      const current = !['error', 'incomplete', 'blocked'].includes(prior.get(id)?.state) && old?.key === key && equalMap(old.inputs, inputs) &&
+      const current = !['error', 'incomplete', 'blocked'].includes(prior.get(id)?.state) && old?.key === key && equalMap(old.preceding, preceding) &&
         [...old.files].every(([path, value]) => files.get(path) === value);
       if (staleInput.size) {
         state = 'blocked';
@@ -105,9 +109,9 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
             if (type === 'Model') validateDataset(result);
             if (type === 'View') validateView(result);
             if (type === 'Canvas') validateCanvas(result);
-            outputs.set(target, freezeData(result));
+            outputs.set(target, snapshot(type, freezeData(result), preceding, preceding.get(target)));
           }
-          good = { key, inputs, outputs, files: used };
+          good = { key, preceding, inputs, outputs, files: used };
           if (object.paused) state = 'paused';
         } catch (error) {
           state = 'error';
@@ -115,14 +119,22 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
         }
       }
     }
-    values = passThrough(inputs, participants, good);
+    const stageSnapshots = passThrough(preceding, participants, good);
     if (['error', 'stale', 'blocked', 'incomplete'].includes(state)) {
       stale = new Set([...staleInput, ...[...participants].filter(([, p]) => p.role !== 'read').map(([target]) => target)]);
     }
-    for (const [target, value] of values) contents.set(target, value);
-    stages.set(id, { values, stale, state, message, good, roles: new Map([...participants].map(([key, part]) => [key, part.role])) });
+    const values = new Map();
+    for (const [target, record] of stageSnapshots) {
+      snapshots.set(target, record);
+      values.set(target, record.data);
+      if (stale.has(target)) staleObjects.add(target);
+      else staleObjects.delete(target);
+    }
+    stages.set(id, { values, snapshots: stageSnapshots, stale, state, message, good,
+      roles: new Map([...participants].map(([key, part]) => [key, part.role])) });
   }
-  return { contents, stages, ordered, relationships };
+  const contents = new Map([...snapshots].map(([id, record]) => [id, record.data]));
+  return { contents, snapshots, staleObjects, stages, ordered, relationships };
 }
 
 export async function evaluate(project, load, cad, files) {

@@ -9,6 +9,7 @@ import { parseProject } from '../src/project.js';
 import { packProject, unpackProject } from '../src/files.js';
 import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
 import { composeCanvas } from '../src/canvas.js';
+import { createRepresentationResolver } from '../src/representation.js';
 import { encodeRhino } from '../src/rhino-export.js';
 
 test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
@@ -33,19 +34,29 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     return result;
   }
   const item = id => project.objects.find(object => object.id === id);
-  const value = result => result.contents.get('analysis').elements[0].values.value;
+  const value = result => result.contents.get('cells').elements.length;
+  const resolver = result => createRepresentationResolver(project.objects, result.snapshots, result.staleObjects);
+  const draw = result => composeCanvas('sheet', resolver(result), files);
   try {
     let result = await run();
     assert.deepEqual([...result.stages.values()].filter(s => s.message).map(s => s.message), []);
     assert.equal(value(result), 60);
     assert.ok(nativeGeometry(result.contents.get('host').elements[0].values.shape[0]) instanceof rhino.Brep);
-    assert.strictEqual(result.stages.get('measure').values.get('cells'), result.stages.get('grid').values.get('cells'));
+    const gridShape = result.stages.get('grid').values.get('cells').elements[0].values.shape;
+    assert.strictEqual(result.stages.get('analyse-area').values.get('cells').elements[0].values.shape, gridShape);
+    const area = result.contents.get('cells').elements[0].values.area;
+    assert.ok(area > 0);
+    const cellView = resolver(result).view(result.snapshots.get('area-view'));
+    assert.equal(cellView.models[0][1].elements[0].values.area, area);
+    assert.equal(cellView.models[0][1].elements[0].values.classification, undefined);
     assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
-    const sheet = composeCanvas('sheet', project.objects, result.contents, files);
+    const sheet = draw(result);
     assert.deepEqual(sheet.issues, []);
     assert.match(sheet.svg, /<path d=/);
     assert.match(sheet.svg, /<text[^>]*>Cell schedule/);
     assert.match(sheet.svg, /#8c653f/);
+    assert.match(sheet.svg, /#477c59/);
+    assert.match(sheet.svg, /Cell area before classification/);
     assert.match(sheet.svg, /<text[^>]*>12<\/text>/);
     const archive = encodeRhino(rhino,project.objects,result.contents);
     assert.equal(archive.count, 3 + 60 * (1 + 8 + 4));
@@ -105,24 +116,30 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(value(result), 60);
     result = await run(['grid']);
     assert.deepEqual(calls.filter(source => !['src/elevation.js','src/sheet.js','src/schedule.js'].includes(source)),
-      ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js', 'src/gradient.js', 'src/assign.js', 'src/panels.js']);
+      ['src/grid.js', 'src/area.js', 'src/planarity.js', 'src/classify.js', 'src/gradient.js', 'src/assign.js', 'src/panels.js']);
     assert.equal(result.stages.get('grid').state, 'paused');
     assert.equal(value(result), 50);
-    assert.match(composeCanvas('sheet', project.objects, result.contents, files).svg, /<text[^>]*>10<\/text>/);
+    assert.match(draw(result).svg, /<text[^>]*>10<\/text>/);
 
     item('grid').paused = false;
     files.set('src/classify.js', 'broken');
     result = await run();
     assert.equal(result.stages.get('classify').state, 'error');
     assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
-    assert.equal(result.stages.get('measure').state, 'current');
+    assert.equal(result.stages.get('analyse-area').state, 'current');
 
     files.set('src/classify.js', 'restored');
     const stack = item('cells').stack;
-    const [measure] = stack.splice(stack.indexOf('measure'), 1);
+    const [measure] = stack.splice(stack.indexOf('analyse-area'), 1);
     stack.splice(stack.indexOf('classify') + 1, 0, measure);
     result = await run();
-    assert.equal(value(result), 0);
+    assert.equal(value(result), 50);
+    assert.equal(result.stages.get('make-area-view').values.get('cells').elements[0].values.area, undefined);
+    assert.ok(result.contents.get('cells').elements[0].values.area > 0);
+    item('analyse-area').config.minimum = 100;
+    item('analyse-area').config.maximum = 200;
+    result = await run();
+    assert.equal(result.contents.get('cells').elements[0].values.areaStatus, 'Below range');
     item('classify').enabled = false;
     result = await run();
     assert.equal(value(result), 50);

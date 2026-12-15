@@ -15,10 +15,11 @@ import { renderInspector, updateInspectorSelection } from './inspector.js';
 import { installSplitters } from './workspace.js';
 import { openStackDialog } from './stack-dialog.js';
 import { composeCanvas } from './canvas.js';
+import { createRepresentationResolver } from './representation.js';
 import { encodeRhino } from './rhino-export.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','elements','status','palette','query','actions',
-  'commands','project-file','source-files','viewport','canvas','display-name','viewport-tools','context-menu','stack-dialog','value-dialog'].map(id => [id, byId(id)]));
+  'commands','project-file','source-files','viewport','canvas','display-name','viewport-tools','context-menu','stack-dialog','value-dialog','representation-status'].map(id => [id, byId(id)]));
 const template = `export const controls = [
   { type: 'object', key: 'model', label: 'Target model', objectType: 'Model', intent: 'write', required: true },
   { type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 },
@@ -38,6 +39,9 @@ export function run({ config, cad }) {
 let project = blankProject();
 let files = new Map();
 let contents = new Map();
+let snapshots = new Map();
+let staleObjects = new Set();
+let compositionCache = new Map();
 let projectRoot, selected, path, preview, activeView, activeCanvas, canvasItem;
 let baseline = new Map();
 let observer;
@@ -135,7 +139,8 @@ async function evaluateTicket(ticket, atRequest) {
     if (ticket !== revision) return;
     applyStacks(project, result.relationships);
     for (const id of force) forced.delete(id);
-    ({ contents, stages, ordered: order } = result);
+    ({ contents, snapshots, stages, staleObjects, ordered: order } = result);
+    compositionCache = new Map();
     workspaceSelection.reconcile(contents);
     evaluatedRevision = ticket;
     interfaces = prepared.definitions.modules;
@@ -167,6 +172,9 @@ function replace(nextFiles, root, allowRun) {
   elementsTable.reset();
   hidden.clear();
   contents = new Map();
+  snapshots = new Map();
+  staleObjects = new Set();
+  compositionCache = new Map();
   stages = new Map();
   order = [];
   interfaces = new Map();
@@ -305,6 +313,7 @@ function toggleVisibility(id) {
 }
 
 function freeViewport() {
+  if (preview && objectFor(preview.objectId)?.type !== 'Model') preview = undefined;
   activeView = activeCanvas = undefined;
   render();
 }
@@ -315,6 +324,7 @@ function activate(id) {
     freeViewport();
     viewport?.frame(({ objectId }) => objectId === id);
   } else if (object.type === 'View' || object.type === 'Canvas') {
+    if (preview?.objectId !== id) preview = undefined;
     activeView = object.type === 'View' ? id : undefined;
     activeCanvas = object.type === 'Canvas' ? id : undefined;
     canvasItem = undefined;
@@ -420,7 +430,7 @@ function inspector() {
     object: objectFor(selected), file: path ? { path, content: withManifest(project, files).get(path) } : undefined,
     data: visibleContents(selected), objects: project.objects, objectFor, selection: selectionFor(selected), pick, openFile, back,
     canGoBack: inspectionHistory.length > 0, add: showStackDialog, role: (computeId, id) => stages.get(computeId)?.roles.get(id) ?? 'pending',
-    composition: () => getComposition(selected), canvasItem,
+    composition: () => getComposition(selected), viewIssues: () => viewRepresentation(selected).issues, canvasItem,
     selectCanvasItem: id => { canvasItem = id; inspector(); markCanvas(); },
     computeContext, move,
     detach: (target, compute) => {
@@ -429,8 +439,9 @@ function inspector() {
     isPreview: (objectId, computeId) => preview?.objectId === objectId && preview.computeId === computeId,
     togglePreview: (objectId, computeId) => {
       preview = preview?.objectId === objectId && preview.computeId === computeId ? undefined : { objectId, computeId };
-      if (preview && objectFor(objectId)?.type === 'Model') freeViewport();
-      else render();
+      if (!preview) render();
+      else if (objectFor(objectId)?.type === 'Model') freeViewport();
+      else activate(objectId);
     },
   });
 }
@@ -480,7 +491,14 @@ function render() {
 function updateViewport(selectionOnly = false) {
   const canvas = objectFor(activeCanvas);
   const view = objectFor(activeView);
-  const viewData = view && visibleContents(view.id);
+  const representation = view && viewRepresentation(view.id);
+  const label = ui['representation-status'];
+  const displayed = canvas?.id ?? view?.id ?? preview?.objectId;
+  const showingPreview = preview && displayed === preview.objectId;
+  const previewLabel = showingPreview ? 'Stage preview · ' + (objectFor(preview.computeId)?.name ?? '') : '';
+  const note = (canvas ? getComposition(canvas.id).issues : representation?.issues)?.[0];
+  label.textContent = [previewLabel, note].filter(Boolean).join(' · ');
+  label.hidden = !label.textContent;
   ui.viewport.hidden = !!canvas;
   ui.canvas.hidden = !canvas;
   ui['display-name'].textContent = canvas?.name ?? view?.name ?? 'Model';
@@ -493,27 +511,58 @@ function updateViewport(selectionOnly = false) {
     if (selectionOnly) return;
     const drawing = getComposition(canvas.id);
     if (drawing.svg) {
-      ui.canvas.innerHTML = drawing.svg;
-      for (const item of ui.canvas.querySelectorAll('[data-item]')) {
-        if (item.dataset.item === canvasItem) item.setAttribute('data-selected', '');
-        item.onclick = () => { selected = canvas.id; canvasItem = item.dataset.item; inspector(); markCanvas(); };
+      if (ui.canvas.renderedDrawing !== drawing) {
+        ui.canvas.innerHTML = drawing.svg;
+        for (const item of ui.canvas.querySelectorAll('[data-item]')) {
+          item.onclick = () => {
+            canvasItem = item.dataset.item;
+            pick(canvas.id);
+            inspector();
+            markCanvas();
+          };
+        }
       }
-    } else ui.canvas.replaceChildren(node('p', drawing.issues[0]));
+      markCanvas();
+    } else if (ui.canvas.renderedDrawing !== drawing) ui.canvas.replaceChildren(node('p', drawing.issues[0]));
+    ui.canvas.renderedDrawing = drawing;
     return;
   }
-  const models = project.objects.filter(object => object.type === 'Model' && contents.has(object.id))
+  const models = representation ? representation.models : project.objects
+    .filter(object => object.type === 'Model' && contents.has(object.id))
     .map(({ id }) => [id, visibleContents(id)]);
   viewport?.update(models, ({ objectId, elementId }) =>
     workspaceSelection.mode === 'Element' && selection.size ?
       workspaceSelection.modelId === objectId && selection.has(elementId) : selected === objectId, ({ objectId, elementId }) =>
-    !!viewData?.models || (!hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
+    !!representation || (!hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
     (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId)))),
-    viewData?.models ? viewData : undefined);
+    representation?.settings, view?.id);
 }
 
-function getComposition(id) {
-  const current = new Map([...contents.keys()].map(key => [key, visibleContents(key)]));
-  return composeCanvas(id, project.objects, current, files);
+function previewStage(id) {
+  return preview?.objectId === id ? stages.get(preview.computeId) : undefined;
+}
+
+function representationResolver() {
+  return createRepresentationResolver(project.objects, snapshots, staleObjects);
+}
+
+function viewRepresentation(id) {
+  const resolver = representationResolver();
+  const { state, issue } = resolver.root(id, 'View', previewStage(id));
+  const result = resolver.view(state);
+  if (issue) result.issues.unshift(issue);
+  return result;
+}
+
+function getComposition(id, allowPreview = true) {
+  const stage = allowPreview ? previewStage(id) : undefined;
+  const key = JSON.stringify([id, stage ? preview.computeId : null]);
+  let record = compositionCache.get(key);
+  if (!record || record.objects !== project.objects || record.files !== files) {
+    record = { objects: project.objects, files, drawing: composeCanvas(id, representationResolver(), files, stage) };
+    compositionCache.set(key, record);
+  }
+  return record.drawing;
 }
 
 function markCanvas() {
@@ -661,7 +710,7 @@ async function requireEvaluation() {
 }
 
 function hasStale(ids) {
-  return [...stages.values()].some(stage => [...stage.stale].some(id => ids.has(id)));
+  return [...ids].some(id => staleObjects.has(id));
 }
 
 async function exportRhino() {
@@ -717,10 +766,9 @@ function commands() {
     ['Open free model viewport', freeViewport],
     ...(activeCanvas ? [['Export canvas SVG', async () => {
       await requireEvaluation();
-      const drawing = getComposition(activeCanvas);
+      const drawing = getComposition(activeCanvas, false);
       if (!drawing.svg) throw new Error(drawing.issues[0]);
       if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
-      if (hasStale(drawing.references)) throw new Error('Recompute stale sheet references before SVG export.');
       await deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
     }]] : []),
     ['Export Rhino 3DM', exportRhino],

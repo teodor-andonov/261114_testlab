@@ -121,3 +121,5 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
 .table-scroll th[aria-sort="ascending"] button::after { content: " ↑"; }
 .table-scroll th[aria-sort="descending"] button::after { content: " ↓"; }
 #value-dialog pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+#representation-status { margin: 0; padding: .25rem .7rem; color: var(--muted); border-bottom: 1px solid var(--line); }

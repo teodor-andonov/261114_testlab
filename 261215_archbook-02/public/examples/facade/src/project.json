@@ -26,21 +26,14 @@
       "name": "Cells",
       "stack": [
         "grid",
-        "measure",
+        "analyse-area",
         "planarity",
+        "make-area-view",
         "make-schedule",
         "classify",
         "gradient",
         "assign",
         "panels-compute"
-      ]
-    },
-    {
-      "id": "analysis",
-      "type": "Model",
-      "name": "Analysis",
-      "stack": [
-        "measure"
       ]
     },
     {
@@ -67,13 +60,12 @@
       }
     },
     {
-      "id": "measure",
+      "id": "analyse-area",
       "type": "Compute",
-      "name": "Count unclassified cells",
-      "source": "src/measure.js",
+      "name": "Analyse cell area",
+      "source": "src/area.js",
       "config": {
-        "cells": "cells",
-        "analysis": "analysis"
+        "cells": "cells"
       }
     },
     {
@@ -299,7 +291,44 @@
         "analysis": "analysis-view",
         "schedule": "schedule",
         "margin": 26,
-        "canvas": "sheet"
+        "canvas": "sheet",
+        "area": "area-view"
+      }
+    },
+    {
+      "id": "area-view",
+      "type": "View",
+      "name": "Cell area view",
+      "stack": [
+        "make-area-view",
+        "make-sheet"
+      ]
+    },
+    {
+      "id": "make-area-view",
+      "type": "Compute",
+      "name": "Configure cell area view",
+      "source": "src/elevation.js",
+      "config": {
+        "view": "area-view",
+        "primary": "cells",
+        "style": "wireframe",
+        "colorBy": "areaStatus",
+        "scale": 22,
+        "colors": [
+          {
+            "value": "Below range",
+            "color": "#a15040"
+          },
+          {
+            "value": "Within range",
+            "color": "#477c59"
+          },
+          {
+            "value": "Above range",
+            "color": "#445f9a"
+          }
+        ]
       }
     }
   ]

@@ -99,10 +99,23 @@ independent Massing study uses the same controls and execution contract.
 View Objects hold projection, camera, visible Model Object IDs, scale,
 clipping, and optional property colors. Canvas Objects hold placements of
 Views and nested Canvases along with line, rectangle, text, image and table
-items. The facade schedule reads the cell stack after planarity measurement
-and before classification. The sheet places it alongside two views of the
-finished facade. The same Canvas renderer makes the interactive sheet and
-the downloadable SVG.
+items. A compute binds each representation reference to the state it receives
+at its position in that object's stack. Later changes to camera, styling or
+layout keep existing bindings unless the compute reads a new state for that
+reference. New references need declared computational bindings. The viewport,
+sheet placements and SVG use the same resolver. These native-backed states
+remain in memory. Stale drawings can be inspected while SVG export waits for
+a current composition. A later failed stage cannot invalidate an earlier
+drawing that already consumed a current state.
+
+In the facade, **Analyse cell area** writes area in square metres and a status
+to Cells without altering geometry. It sums two 3D triangles on the A–C
+diagonal of each cell's four corners, an approximation for a curved surface.
+Its minimum and maximum parameters drive the area colors. The cell area view
+and schedule both read before classification. The sheet places them alongside
+the technical and classification views. Free model display and Rhino export
+use final model contents, with viewport stage previews available from the
+stack. SVG export uses the final Canvas composition.
 
 SVG exports contain vector paths from projected display edges and real SVG
 text. Curves may be sampled and edges can overlap. There is no occlusion or

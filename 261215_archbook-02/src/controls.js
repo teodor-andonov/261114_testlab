@@ -81,7 +81,7 @@ function typedInput(definition, value, context, commit) {
 function inputTable(definition, config, context, commit) {
   const form = node('form');
   form.className = 'input-table';
-  const rows = structuredClone(config[definition.key] ?? []);
+  const rows = structuredClone(config[definition.key] ?? definition.default ?? []);
   const grid = node('table');
   const head = grid.createTHead().insertRow();
   for (const column of definition.columns) head.append(node('th', column.label ?? column.key));

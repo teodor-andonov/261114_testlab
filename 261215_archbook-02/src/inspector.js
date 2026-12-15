@@ -35,6 +35,7 @@ export function renderInspector(host, ctx) {
 
   const data = ctx.data;
   if (object.type === 'View' && data?.models) {
+    for (const issue of ctx.viewIssues()) host.append(node('p', issue));
     host.append(node('p', data.projection + ' · ' + (data.style ?? 'shaded') + ' · ' + (data.scale ?? 25) + ' model units high'));
     for (const id of data.models) {
       const target = ctx.objectFor(id);
