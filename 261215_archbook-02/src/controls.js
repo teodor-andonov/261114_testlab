@@ -40,22 +40,34 @@ function referenceCollection(definition, value, context, commit) {
 function typedInput(definition, value, context, commit) {
   const { type, label, key } = definition;
   if (type === 'object' && definition.collection) return referenceCollection(definition, value, context, commit);
-  if (type === 'options' || type === 'object' || type === 'file') {
-    const entries = type === 'options' ? definition.options.map(option =>
-      typeof option === 'string' ? [option, option] : [option.value, option.label]) :
-      type === 'object' ? context.objects.filter(object => !definition.objectType || object.type === definition.objectType)
-        .map(object => [object.id, object.name + ' · ' + object.type]) :
-        [...context.files.keys()].filter(path => !definition.suffix || path.endsWith(definition.suffix))
-          .map(path => [path, path]);
-    const current = value ?? '';
-    if (current && !entries.some(([id]) => id === current)) entries.unshift([current, 'Missing · ' + current]);
-    const row = field(label ?? key, select([['', 'Choose…'], ...entries], current,
-      next => commit(next || (type === 'object' ? null : ''))));
+  if (['options', 'object', 'element', 'file'].includes(type)) {
+    let entries;
+    if (type === 'options') entries = definition.options.map(option =>
+      typeof option === 'string' ? [option, option] : [option.value, option.label]);
+    if (type === 'file') entries = [...context.files.keys()]
+      .filter(path => !definition.suffix || path.endsWith(definition.suffix)).map(path => [path, path]);
+    if (type === 'object') entries = context.objects.filter(object => !definition.objectType || object.type === definition.objectType)
+      .map(object => [object.id, object.name + ' · ' + object.type]);
+    if (type === 'element') entries = context.objects.filter(object => object.type === 'Model').flatMap(object =>
+      (context.contents.get(object.id)?.elements ?? []).map(element =>
+        [JSON.stringify({ objectId: object.id, elementId: element.id }), object.name + ' / ' + element.id]));
+    const current = type === 'element' && value ? JSON.stringify({ objectId: value.objectId, elementId: value.elementId }) : value ?? '';
+    if (current && !entries.some(([id]) => id === current)) {
+      const identity = type === 'element' ? value.objectId + '/' + value.elementId : current;
+      entries.unshift([current, 'Missing · ' + identity]);
+    }
+    const row = field(label ?? key, select([['', 'Choose…'], ...entries], current, next => {
+      if (type === 'element') commit(next ? JSON.parse(next) : null);
+      else if (type === 'options') commit(entries.find(([option]) => String(option) === next)?.[0] ?? '');
+      else commit(next || (type === 'object' ? null : ''));
+    }));
     if (definition.intent) row.firstChild.textContent += definition.intent === 'read' ? ' · reads' : ' · writes';
-    const target = type === 'object' && context.objects.find(object => object.id === current);
+    const objectId = type === 'object' ? current : type === 'element' ? value?.objectId : undefined;
+    const target = context.objects.find(object => object.id === objectId);
     if (!target || !context.navigate) return row;
     const controls = node('div', undefined, { className: 'reference-control' });
-    controls.append(row, iconButton(ExternalLink, 'Inspect ' + target.name, () => context.navigate(target.id)));
+    controls.append(row, iconButton(ExternalLink, 'Inspect ' + target.name + (value?.elementId ? ' / ' + value.elementId : ''),
+      () => context.navigate(target.id, type === 'element' ? value.elementId : undefined)));
     return controls;
   }
   const input = node('input', undefined, {

@@ -21,10 +21,10 @@ you trust.
 ## Implementation
 
 The file workflow adapts Archbook 01's directory-handle approach and the
-standalone Archbook browser file/session workflow. The fixed docks follow
-Modular Studio and the Archbook workspace. Viewport orbit, ray picking and
-framing use Three.js OrbitControls, as in Archbook 01. USD Studio's separation
-of preview and model state also applies here.
+standalone Archbook browser file/session workflow. The fixed workspace follows
+Modular Studio and Archbook. The Explorer adapts Direction 2's compact tree
+rows, separate select/activate handlers and contextual actions. Three.js
+OrbitControls provide viewport orbit, ray picking and framing.
 
 The Replicad Studio and standalone Direction 2 paths exchange exact CAD across
 multiple engines. This prototype starts with a single Rhino/OpenNURBS runtime,
@@ -61,7 +61,7 @@ A Model Object contains elements and a shared property schema. Property
 definitions declare numbers, text, booleans, structured JSON, native geometry
 lists, or object/element references. Values can be absent. Element IDs are
 unique within their Model Object and assigned by project code. The runtime
-checks schema and value types before a stage publishes. Inspector resolves
+checks schema and value types before a stage publishes. The table resolves
 references against the evaluated project and identifies missing targets.
 
 The viewport starts in Object mode. Choose Element mode for viewport element
@@ -195,3 +195,31 @@ IDs. Save to persist the conversion. Existing parameters and assignments stay
 in config. Arbitrary v0.1.0 scripts without declarations require these source
 edits because their intended roles cannot be inferred from JS. The bundled
 Massing and facade sources already use the new contract.
+
+## Design review and checks
+
+One source-declared reference mechanism handles scalar and collection
+bindings, read and write roles, and shared compute scripts. Stack order is
+visible per object, and edits that would make that order contradictory fail
+before changing the project. Source files and ordinary parameters are the
+authored state. The workspace can inspect two cards for the same compute
+without creating another configuration. The facade and Massing exercises use
+the same runtime and controls.
+
+Run `npm test` and `npm run build`. The Playwright CLI scripts under
+`tests/browser-*.cjs` exercise the actual app at a local Vite URL. Open a
+fresh Chrome session for each script and run it with
+`playwright-cli run-code --filename tests/browser-project.cjs`, or select
+the assignment or representations script. The project script exercises
+real browser file handles in an isolated browser directory and replaces
+the operating system folder chooser for automation.
+
+On one headless Chrome run with 160 facade cells, the median synchronous
+handler time across 20 table selections fell from about 1,416 ms to 48 ms.
+The same rows stayed in the DOM and WebGL uploaded no new geometry buffers
+during the latter sequence. The test measured handler time on one machine.
+Evaluation and drawing preparation still run on the main thread.
+
+The prototype keeps Rhino3dm/OpenNURBS. The future standalone Archbook
+direction is to prefer SMLib as its modelling kernel and Rhino3dm for
+interoperability, retiring Replicad during a later migration.

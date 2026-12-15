@@ -123,3 +123,5 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
 #value-dialog pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #representation-status { margin: 0; padding: .25rem .7rem; color: var(--muted); border-bottom: 1px solid var(--line); }
+
+[hidden] { display: none; }

@@ -1,4 +1,4 @@
-﻿import { button, field, node, select } from './dom.js';
+import { button, field, node, select } from './dom.js';
 
 const modes = [['attach', 'Attach existing compute'], ['source', 'Create from existing script'], ['new', 'Create with new script']];
 
@@ -6,7 +6,7 @@ export function openStackDialog(dialog, { target, computes, scripts, execute }) 
   const form = node('form');
   const controls = node('div');
   const error = node('p', '', { role: 'alert' });
-  const mode = select(modes, computes.length ? 'attach' : scripts.length ? 'source' : 'new', update);
+  const mode = select(target ? modes : modes.slice(1), computes.length ? 'attach' : scripts.length ? 'source' : 'new', update);
   const submit = node('button', 'Add compute', { type: 'submit' });
   const actions = node('div', undefined, { className: 'stack-actions' });
   actions.append(button('Cancel', () => dialog.close()), submit);

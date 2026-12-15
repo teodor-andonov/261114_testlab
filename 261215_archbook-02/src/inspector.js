@@ -12,8 +12,8 @@ export function renderInspector(host, ctx) {
     if (file) {
       heading.append(node('h3', file.path.split('/').at(-1)));
       host.append(heading, node('p', file.path),
-        node('p', typeof file.content === 'string' ? 'Text source' : 'Binary source'),
-        button('Download source file', () => ctx.openFile(file.path)));
+        node('p', file.content === undefined ? 'Missing source' : typeof file.content === 'string' ? 'Text source' : 'Binary source'));
+      if (file.content !== undefined) host.append(button('Download source file', () => ctx.openFile(file.path)));
     } else {
       host.append(heading, node('p', 'Select an object or source file in Explorer.'));
     }

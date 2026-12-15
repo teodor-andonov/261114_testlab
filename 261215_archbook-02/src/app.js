@@ -1,7 +1,7 @@
 import { Eye, Focus, Orbit } from 'lucide';
 import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath, stackId } from './project.js';
-import { download, equalFiles, openExample, packProject, readFolder, readSource, unpackProject,
-  withManifest, writeFolder, writeOutput } from './files.js';
+import { download, openExample, packProject, readFolder, readSource, unpackProject, withManifest } from './files.js';
+import { createSourceSession } from './source-session.js';
 import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createProjectRuntime } from './project-runtime.js';
@@ -42,10 +42,8 @@ let contents = new Map();
 let snapshots = new Map();
 let staleObjects = new Set();
 let compositionCache = new Map();
-let projectRoot, selected, path, preview, activeView, activeCanvas, canvasItem;
-let baseline = new Map();
-let observer;
-let saving = false;
+let selected, path, preview, activeView, activeCanvas, canvasItem;
+let pendingSourceReconciliation = true;
 const inspectionHistory = [];
 const updateExplorer = createExplorer(ui.browse, ui['context-menu']);
 installSplitters(byId('workspace'));
@@ -92,6 +90,8 @@ ui['viewport-tools'].append(modelMode, freeButton, frameButton, showAllButton);
 const objectFor = id => project.objects.find(object => object.id === id);
 const status = text => { statusRevision++; ui.status.textContent = text; };
 const report = error => status(error.message);
+const sourceSession = createSourceSession({ status, report });
+window.addEventListener('focus', sourceSession.check);
 const unsaved = () => dirty;
 window.addEventListener('beforeunload', event => { if (unsaved()) event.preventDefault(); });
 
@@ -135,13 +135,19 @@ async function evaluateTicket(ticket, atRequest) {
   try {
     prepared = await runtime.prepare(authored, files);
     if (ticket !== revision) return;
+    if (pendingSourceReconciliation) applyStacks(authored, prepared.reconcile(stages));
     const result = await prepared.evaluate(stages, force);
     if (ticket !== revision) return;
-    applyStacks(project, result.relationships);
+    if (pendingSourceReconciliation) {
+      applyStacks(project, result.relationships);
+      pendingSourceReconciliation = false;
+    }
     for (const id of force) forced.delete(id);
     ({ contents, snapshots, stages, staleObjects, ordered: order } = result);
     compositionCache = new Map();
-    workspaceSelection.reconcile(contents);
+    if (preview && !result.relationships.stages.get(preview.computeId)?.participants.has(preview.objectId)) preview = undefined;
+    if (activeView && objectFor(activeView)) workspaceSelection.reconcile(new Map(viewRepresentation(activeView).models));
+    else workspaceSelection.reconcile(contents);
     evaluatedRevision = ticket;
     interfaces = prepared.definitions.modules;
     prepared.retain();
@@ -166,7 +172,8 @@ function replace(nextFiles, root, allowRun) {
   authoredRevision++;
   project = next;
   files = nextFiles;
-  bindFolder(root, nextFiles);
+  sourceSession.attach(root, nextFiles);
+  pendingSourceReconciliation = true;
   selected = path = preview = isolated = activeView = activeCanvas = canvasItem = undefined;
   workspaceSelection.reset();
   elementsTable.reset();
@@ -193,55 +200,25 @@ function replace(nextFiles, root, allowRun) {
 }
 
 function mayReplace() {
-  if (saving) { status('A folder save is in progress.'); return false; }
+  if (sourceSession.saving) { status('A folder save is in progress.'); return false; }
   return !unsaved() || window.confirm('Discard unsaved project changes?');
 }
 
-function bindFolder(root, disk) {
-  observer?.disconnect();
-  observer = undefined;
-  projectRoot = root;
-  baseline = new Map(disk);
-  if (root && window.FileSystemObserver) {
-    const next = new FileSystemObserver(records => {
-      if (root === projectRoot && !saving && records.some(record => record.relativePathComponents[0] === 'src')) {
-        void checkFolder();
-      }
-    });
-    observer = next;
-    void next.observe(root, { recursive: true }).catch(() => {});
-  }
-}
-
-async function checkFolder() {
-  if (!projectRoot || saving) return;
-  const root = projectRoot;
-  const previous = baseline;
-  try {
-    const latest = await readFolder(root, true);
-    if (root === projectRoot && previous === baseline && !equalFiles(latest, previous)) {
-      status('Folder source changed. Reload project folder to review the disk version.');
-    }
-  } catch (error) { if (root === projectRoot) report(error); }
-}
-
-window.addEventListener('focus', () => { void checkFolder(); });
-
 async function reloadFolder() {
-  if (!projectRoot || saving) return;
-  const root = projectRoot;
-  const latest = await readFolder(root);
-  if (root !== projectRoot) return;
-  if (equalFiles(latest, baseline)) return status('Folder source matches the last opened or saved version.');
+  const directory = sourceSession.root;
+  const latest = await sourceSession.reload();
+  if (!latest) return;
   if (unsaved() && !confirm('Reload disk source and discard unsaved changes?')) return;
   const candidate = parseProject(latest);
   if (!trusted || !confirm('Run the updated project source from this folder?')) {
     return status('Folder reload deferred. Run trusted source to check updated compute relationships.');
   }
   await validateSource(candidate, latest);
+  if (sourceSession.root !== directory || sourceSession.saving) throw new Error('Project source changed during reload. Retry from the current folder.');
   project = candidate;
   files = latest;
-  bindFolder(root, latest);
+  sourceSession.attach(directory, latest);
+  pendingSourceReconciliation = false;
   dirty = false;
   authoredRevision++;
   if (selected && !objectFor(selected)) selected = undefined;
@@ -369,7 +346,7 @@ function explorer() {
   updateExplorer({
     perspective, objects: project.objects, paths: [manifestPath, ...[...files.keys()].filter(name => name !== manifestPath)],
     path, selected, active: activeCanvas ?? activeView, hidden: id => hidden.has(visibilityKey(id)),
-    stages, pick, pickFile, openFile, toggleVisibility, activate, contextActions, execute,
+    stages, staleObjects, pick, pickFile, openFile, toggleVisibility, activate, contextActions, execute,
     toggleActivation: id => activeCanvas === id || activeView === id ? freeViewport() : activate(id),
     setPerspective: value => { perspective = value; explorer(); },
   });
@@ -391,8 +368,10 @@ function computeContext(object) {
     const current = currentObject();
     const target = definition.target && (Object.hasOwn(current.config, definition.target) ? current.config[definition.target] :
       order.find(entry => entry.object.id === current.id)?.config?.[definition.target]);
+    if (definition.target && !target) return [];
     return workspaceSelection.references().filter(ref => (!target || ref.objectId === target) &&
-      contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
+      (stages.get(current.id)?.good?.inputs.get(ref.objectId) ?? contents.get(ref.objectId))?.elements
+        ?.some(element => element.id === ref.elementId));
   }
   const action = key => execute(async () => {
     await requireEvaluation();
@@ -416,7 +395,7 @@ function computeContext(object) {
   });
   return {
     expanded, stage, module: interfaces.get(object.id), objects: project.objects, files, action, commitParameter, report,
-    selection: workingSelection,
+    selection: workingSelection, contents,
     requestElementMode: () => { workspaceSelection.setMode('Element'); render(); },
     navigate: pick, inspect: () => pick(object.id), locateSource: () => pickFile(object.source),
     toggleEnabled: () => { currentObject().enabled = currentObject().enabled === false; changed(); },
@@ -652,54 +631,29 @@ function attach(target, compute) {
   if (!next) {
     pick(compute.id);
     status('Choose a compatible reference in ' + compute.name + '.');
-  } else if (next !== project) {
-    project = next;
+  } else {
     expanded.add(target.id + '/' + compute.id);
-    if (selected !== target.id) pick(target.id);
-    changed();
+    if (next === project) {
+      if (selected !== target.id) pick(target.id);
+      else inspector();
+    } else {
+      project = next;
+      if (selected !== target.id) pick(target.id);
+      changed();
+    }
   }
 }
 
 async function saveFolder(copy = false) {
-  if (!window.showDirectoryPicker) throw new Error('Folder access is unavailable in this browser. Download project instead.');
-  if (saving) throw new Error('A folder save is already in progress.');
-  saving = true;
-  try {
-    const root = !copy && projectRoot ? projectRoot : await window.showDirectoryPicker({ mode: 'readwrite' });
-    await allowFolderWrite(root);
-    const same = projectRoot && await projectRoot.isSameEntry(root);
-    const disk = await readFolder(root, true);
-    if (same && !equalFiles(disk, baseline)) {
-      throw new Error('Folder source changed on disk. Reload project folder or save to another folder.');
-    }
-    if (!same && disk.size && !confirm('This folder already has source files. Replace files with matching paths?')) return;
-
-    const savedRevision = authoredRevision;
-    const authored = structuredClone(project);
-    const source = new Map(files);
-    if (dirty) await validateSource(authored, source);
-    await writeFolder(root, authored, source);
-    bindFolder(root, new Map([...disk, ...withManifest(authored, source)]));
-    dirty = authoredRevision !== savedRevision;
+  const saved = await sourceSession.save(copy, async () => {
+    const snapshot = { project: structuredClone(project), files: new Map(files), authoredRevision };
+    if (dirty) await validateSource(snapshot.project, snapshot.files);
+    return snapshot;
+  });
+  if (saved) {
+    dirty = authoredRevision !== saved.authoredRevision;
     title();
-    status('Source saved to ' + root.name);
-  } finally { saving = false; }
-}
-
-async function allowFolderWrite(root) {
-  const mode = { mode: 'readwrite' };
-  if (root.queryPermission && await root.queryPermission(mode) !== 'granted' &&
-      await root.requestPermission(mode) !== 'granted') throw new Error('Folder write permission was denied.');
-}
-
-async function deliver(name, value, type) {
-  if (!projectRoot) {
-    download(name, value, type);
-    return status('Downloaded ' + name);
   }
-  await allowFolderWrite(projectRoot);
-  const output = await writeOutput(projectRoot, name, value);
-  status('Saved output/' + output);
 }
 
 const outputName = name => name.trim().replace(/[/\\:*?"<>|\x00-\x1f]/g, '-') || 'archbook';
@@ -720,7 +674,7 @@ async function exportRhino() {
     throw new Error('Recompute stale Model Objects before Rhino export.');
   }
   const output = encodeRhino(await getRhino(), project.objects, contents);
-  await deliver(outputName(project.name) + '.3dm', output.bytes, 'application/octet-stream');
+  await sourceSession.deliver(outputName(project.name) + '.3dm', output.bytes, 'application/octet-stream');
 }
 
 function commands() {
@@ -739,13 +693,13 @@ function commands() {
     }],
     ['Save source folder', () => saveFolder()],
     ['Save source to another folder', () => saveFolder(true)],
-    ...(projectRoot ? [['Reload project folder', reloadFolder]] : []),
+    ...(sourceSession.root ? [['Reload project folder', reloadFolder]] : []),
     ['Download project', async () => {
 
       const authored = structuredClone(project);
       if (dirty) await validateSource(authored, files);
       download(outputName(project.name) + '.archbook', packProject(authored, files));
-      if (!projectRoot) dirty = false;
+      if (!sourceSession.root) dirty = false;
       title();
       status('Project downloaded');
     }],
@@ -769,7 +723,7 @@ function commands() {
       const drawing = getComposition(activeCanvas, false);
       if (!drawing.svg) throw new Error(drawing.issues[0]);
       if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
-      await deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
+      await sourceSession.deliver(outputName(objectFor(activeCanvas).name) + '.svg', drawing.svg, 'image/svg+xml');
     }]] : []),
     ['Export Rhino 3DM', exportRhino],
     ['Import source files', () => ui['source-files'].click()],
@@ -824,7 +778,12 @@ ui['project-file'].onchange = async event => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
-  try { replace(unpackProject(await file.text()), undefined, false); }
+  const start = authoredRevision;
+  try {
+    const archive = unpackProject(await file.text());
+    if (start !== authoredRevision || sourceSession.saving) throw new Error('The project changed while reading the archive. Open it again.');
+    replace(archive, undefined, false);
+  }
   catch (error) { report(error); }
 };
 ui['source-files'].onchange = async event => {

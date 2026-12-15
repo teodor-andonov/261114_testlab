@@ -72,7 +72,8 @@ export function createExplorer(host, menu) {
   }
   function update(context) {
     latest = context;
-    const { perspective, objects, paths, path, selected, active, hidden, stages } = context;
+    const { perspective, objects, paths, path, selected, active, hidden, stages, staleObjects } = context;
+    const stateOf = id => stages.get(id)?.state ?? (staleObjects.has(id) ? 'stale' : undefined);
     const visible = objects.filter(object => perspective === 'Project' || perspective === object.type);
     if (perspective === 'Files' && path && path !== previousPath) {
       const parts = path.split('/');
@@ -80,7 +81,7 @@ export function createExplorer(host, menu) {
     }
     previousPath = path;
     const key = JSON.stringify([perspective, perspective === 'Files' ? [paths, [...folders]] :
-      visible.map(o => [o.id, o.name, o.type, active === o.id, hidden(o.id), stages.get(o.id)?.state])]);
+      visible.map(o => [o.id, o.name, o.type, active === o.id, hidden(o.id), stateOf(o.id)])]);
     if (signature !== key) {
       signature = key;
       rows.clear();
@@ -91,12 +92,12 @@ export function createExplorer(host, menu) {
       for (const object of visible) {
         const { id, type, name } = object;
         const { row, entry } = treeRow(name, glyph[type], 0, () => latest.pick(id));
-        const state = stages.get(id)?.state;
+        const state = stateOf(id);
         row.classList.toggle('active', active === id);
         row.classList.toggle('hidden-model', type === 'Model' && hidden(id));
         entry.title = type + (state ? ' · ' + state : '');
         if (['error', 'stale', 'blocked', 'incomplete'].includes(state)) {
-          entry.append(node('span', '!', { className: 'row-status', title: stages.get(id)?.message }));
+          entry.append(node('span', '!', { className: 'row-status', title: stages.get(id)?.message || 'Evaluated data is stale.' }));
         }
         const activate = () => latest.activate(id);
         entry.ondblclick = activate;

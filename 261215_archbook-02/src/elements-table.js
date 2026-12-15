@@ -145,7 +145,10 @@ export function createElementsTable(host, detail) {
   function mark(selection) {
     for (const [id, row] of rows) {
       const value = String(selection.has(id));
-      if (row.getAttribute('aria-selected') !== value) row.setAttribute('aria-selected', value);
+      if (row.getAttribute('aria-selected') !== value) {
+        row.setAttribute('aria-selected', value);
+        row.cells[0].firstElementChild.setAttribute('aria-pressed', value);
+      }
     }
   }
   return { update, reset: () => { preferences.clear(); currentData = undefined; currentId = undefined; } };
