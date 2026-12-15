@@ -1,4 +1,4 @@
-﻿import { ArrowLeft, Plus } from 'lucide';
+import { ArrowLeft, Plus } from 'lucide';
 import { button, iconButton, node } from './dom.js';
 import { computeCard } from './compute-card.js';
 import { stackId } from './project.js';
@@ -53,11 +53,12 @@ export function renderInspector(host, ctx) {
     }
   }
   if (data?.elements) {
-    host.append(node('p', data.elements.length + ' elements · ' + ctx.selection.size + ' selected'));
-    if (ctx.selection.size) {
-      const ids = [...ctx.selection];
-      host.append(node('p', ids.slice(0, 4).join(', ') + (ids.length > 4 ? ', +' + (ids.length - 4) : '')));
-    }
+    const summary = node('p');
+    summary.dataset.elementSummary = data.elements.length;
+    const ids = node('p');
+    ids.dataset.elementIds = '';
+    host.append(summary, ids);
+    updateInspectorSelection(host, ctx.selection);
   }
   const title = node('div', undefined, { className: 'stack-title' });
   title.append(node('h3', 'Compute stack'), iconButton(Plus, 'Add compute to ' + object.name, () => ctx.add(object)));
@@ -73,4 +74,14 @@ export function renderInspector(host, ctx) {
       togglePreview: () => ctx.togglePreview(object.id, compute.id),
     }));
   }
+}
+
+export function updateInspectorSelection(host, selection) {
+  const summary = host.querySelector('[data-element-summary]');
+  if (!summary) return;
+  summary.textContent = summary.dataset.elementSummary + ' elements · ' + selection.size + ' selected';
+  const ids = [...selection];
+  const selected = host.querySelector('[data-element-ids]');
+  selected.hidden = !ids.length;
+  selected.textContent = ids.slice(0, 4).join(', ') + (ids.length > 4 ? ', +' + (ids.length - 4) : '');
 }

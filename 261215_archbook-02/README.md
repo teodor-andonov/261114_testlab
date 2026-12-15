@@ -64,20 +64,28 @@ unique within their Model Object and assigned by project code. The runtime
 checks schema and value types before a stage publishes. Inspector resolves
 references against the evaluated project and identifies missing targets.
 
-The facade test used 160 cells in Chromium. The table filters and sorts live
-elements, and Ctrl-click or Shift-click extends selection. Inspector can
-navigate from a panel to its cell or its multi-body framing element. The
-table and viewport redraw their contents when selection changes, so larger
-models remain a performance question.
+The viewport starts in Object mode. Choose Element mode for viewport element
+picking, or select an element row to enter Element mode. Ctrl-click toggles
+elements within one Model Object. Shift-click a table row to select a range
+in the current sort and filter. Inspecting a compute or source file keeps the
+current element selection. Choosing a different Model Object starts a new
+selection. The table scrolls wide datasets, and property cells open the full
+value or navigate to the referenced object or element. Selection and
+visibility reuse viewport geometry and update existing table rows.
 
 ## Authored controls
 
 Compute source can export `controls`, `actions`, and `feedback`. The
 same inspector renders a compute's controls in its stack and in direct
 selection. Evaluation consumes authored configuration; explicit actions
-return a replacement configuration. Capture selection records object and
-element IDs. The facade code decides whether a manual assignment follows an
-ID or searches for the nearest stored host UV after a subdivision change.
+return a replacement configuration. An action may return
+`{ kind: 'action-result', parameters, feedback }` to report its outcome.
+Capture selection records object and element IDs. An action uses the current
+inputs at its compute stage. The facade code decides whether an assignment
+follows an ID or searches for the nearest stored host UV after a subdivision
+change and reports unmatched rows. New overrides record their Model Object.
+When migrating older override rows, fill their Target model before rebinding
+the compute if they need to stay associated with the original model.
 Disabling manual openings exposes the gradient again.
 
 The panel compute builds capped native extrusions from planar triangles. On

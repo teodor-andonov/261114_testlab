@@ -97,3 +97,27 @@ button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-v
   #browse { max-height: 23vh; }
   .splitter { display: none; }
 }
+
+#elements { display: flex; flex-direction: column; gap: .35rem; overflow: hidden; }
+#elements > input { align-self: flex-start; max-width: 100%; }
+.table-scroll { min-height: 0; flex: 1; overflow: auto; }
+.table-scroll table { table-layout: fixed; width: max(100%, var(--table-width)); }
+.table-scroll th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.table-scroll th, .table-scroll td { white-space: nowrap; padding: .15rem .3rem; }
+.table-scroll th { width: var(--column-width); }
+.table-scroll th > button, .table-scroll td > button {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
+  white-space: nowrap;
+  border-color: transparent;
+  background: transparent;
+  padding: .12rem .2rem;
+}
+.table-scroll th > button:hover, .table-scroll td > button:hover { background: var(--active); }
+.table-scroll th[aria-sort="ascending"] button::after { content: " ↑"; }
+.table-scroll th[aria-sort="descending"] button::after { content: " ↓"; }
+#value-dialog pre { max-height: 55vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

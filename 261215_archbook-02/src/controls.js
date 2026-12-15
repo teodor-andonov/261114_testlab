@@ -114,7 +114,7 @@ export function renderControls(module, object, context) {
   function render(definition) {
     const { key, type, label } = definition;
     const value = Object.hasOwn(config, key) ? config[key] : definition.default;
-    const commit = next => context.commit({ ...config, [key]: next });
+    const commit = next => context.commitParameter(key, next, definition);
     switch (type) {
       case 'group': {
         const group = node('fieldset');
@@ -124,16 +124,22 @@ export function renderControls(module, object, context) {
       case 'feedback': {
         let text;
         try {
-          text = module.feedback?.[key]?.({ config: structuredClone(config), stage: context.stage }) ?? '';
+          text = module.feedback?.[key]?.({ config: structuredClone(config), stage: context.stage?.state,
+            input: Object.freeze(Object.fromEntries(context.stage?.good?.inputs ?? [])) }) ?? '';
         } catch (error) { text = error.message; }
         return node('p', String(text), { role: 'status' });
       }
       case 'action':
-        return button(label ?? key, () => context.action(module.actions?.[key]));
+        return button(label ?? key, () => context.action(key));
       case 'selection': {
         const group = node('div');
         group.append(node('p', (label ?? key) + ' · ' + (value?.length ?? 0) + ' captured'),
-          button('Capture selection', () => commit(context.selection().map(({objectId, elementId}) => ({objectId, elementId})))),
+          button('Use Element mode', context.requestElementMode),
+          button('Capture selection', () => {
+            const references = context.selection(definition);
+            if (references.length) commit(references);
+            else context.report('Select relevant elements in the viewport or table before capturing.');
+          }),
           button('Clear capture', () => commit([])));
         return group;
       }

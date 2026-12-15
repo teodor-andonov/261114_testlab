@@ -134,7 +134,7 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     manual.config = author.actions.apply({
       config: { ...manual.config, capture },
       input: Object.fromEntries(result.stages.get(manual.id).good.inputs),
-    });
+    }).parameters;
     result = await run();
     const opening = (state, id) => state.contents.get('cells').elements.find(e => e.id === id)?.values.opening;
     assert.equal(opening(result, 'r2c9'), .75);
@@ -142,6 +142,8 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     item('grid').config.bays = 5;
     result = await run();
     assert.notEqual(opening(result, 'r2c5'), .75);
+    assert.match(author.feedback.count({ config: manual.config, stage: 'current',
+      input: Object.fromEntries(result.stages.get(manual.id).good.inputs) }), /1 unmatched/);
     manual.config.mapping = 'uv';
     result = await run();
     assert.equal(opening(result, 'r2c5'), .75);

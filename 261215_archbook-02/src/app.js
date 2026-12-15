@@ -1,4 +1,4 @@
-import { Focus, Orbit } from 'lucide';
+import { Eye, Focus, Orbit } from 'lucide';
 import { addObject, blankProject, manifestPath, objectTypes, parseProject, removeObject, sourcePath, stackId } from './project.js';
 import { download, equalFiles, openExample, packProject, readFolder, readSource, unpackProject,
   withManifest, writeFolder, writeOutput } from './files.js';
@@ -6,18 +6,19 @@ import { browserModules } from './modules.js';
 import { getRhino } from './cad.js';
 import { createProjectRuntime } from './project-runtime.js';
 import { applyStacks, bindObject, createCompute, editConfig, removeParticipation, reorderParticipation } from './relationships.js';
-import { byId, button, iconButton, node } from './dom.js';
+import { byId, button, iconButton, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
-import { propertyLabel, propertyType } from './dataset.js';
 import { createExplorer } from './explorer.js';
-import { renderInspector } from './inspector.js';
+import { createWorkspaceSelection } from './selection.js';
+import { createElementsTable } from './elements-table.js';
+import { renderInspector, updateInspectorSelection } from './inspector.js';
 import { installSplitters } from './workspace.js';
 import { openStackDialog } from './stack-dialog.js';
 import { composeCanvas } from './canvas.js';
 import { encodeRhino } from './rhino-export.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','elements','status','palette','query','actions',
-  'commands','project-file','source-files','viewport','canvas','display-name','viewport-tools','context-menu','stack-dialog'].map(id => [id, byId(id)]));
+  'commands','project-file','source-files','viewport','canvas','display-name','viewport-tools','context-menu','stack-dialog','value-dialog'].map(id => [id, byId(id)]));
 const template = `export const controls = [
   { type: 'object', key: 'model', label: 'Target model', objectType: 'Model', intent: 'write', required: true },
   { type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 },
@@ -50,25 +51,39 @@ let statusRevision = 0;
 let activeRun;
 const runtime = createProjectRuntime();
 let interfaces = new Map();
-let rememberedSelection = [];
 let stages = new Map();
 let order = [];
 const expanded = new Set();
 const forced = new Set();
-const selection = new Set();
+const workspaceSelection = createWorkspaceSelection();
+const selection = workspaceSelection.elements;
+const elementsTable = createElementsTable(ui.elements, ui['value-dialog']);
 const hidden = new Set();
 let isolated;
-let sortKey = '';
-let sortDirection = 1;
-let filter = '';
 let perspective = 'Project';
 let dirty = false;
 let trusted = true;
 let revision = 0;
 let frameOnResult = true;
 let viewport;
-try { viewport = createViewport(ui.viewport, (hit, extend) => pick(hit.objectId, hit.elementId, extend)); }
+try {
+  viewport = createViewport(ui.viewport, (hit, extend) => {
+    if (!hit) return;
+    const elementId = workspaceSelection.mode === 'Element' ? hit.elementId : undefined;
+    pick(hit.objectId, elementId, { extend, fromViewport: true });
+  });
+}
 catch { ui.viewport.textContent = 'WebGL is unavailable. Project files and evaluated data are still accessible.'; }
+
+const modelMode = select([['Object', 'Object'], ['Element', 'Element']], workspaceSelection.mode, value => {
+  workspaceSelection.setMode(value);
+  renderSelection();
+});
+modelMode.setAttribute('aria-label', 'Selection mode');
+const freeButton = iconButton(Orbit, 'Free model viewport', () => freeViewport());
+const frameButton = iconButton(Focus, 'Frame visible geometry', () => viewport?.frame());
+const showAllButton = iconButton(Eye, 'Show all model geometry', () => showAll());
+ui['viewport-tools'].append(modelMode, freeButton, frameButton, showAllButton);
 
 const objectFor = id => project.objects.find(object => object.id === id);
 const status = text => { statusRevision++; ui.status.textContent = text; };
@@ -77,10 +92,11 @@ const unsaved = () => dirty;
 window.addEventListener('beforeunload', event => { if (unsaved()) event.preventDefault(); });
 
 function title() { ui['project-name'].textContent = project.name + (unsaved() ? ' •' : ''); }
-function changed() {
+function changed({ immediate = true } = {}) {
   authoredRevision++;
   dirty = true;
-  render();
+  if (immediate) render();
+  else title();
   schedule();
 }
 
@@ -120,6 +136,7 @@ async function evaluateTicket(ticket, atRequest) {
     applyStacks(project, result.relationships);
     for (const id of force) forced.delete(id);
     ({ contents, stages, ordered: order } = result);
+    workspaceSelection.reconcile(contents);
     evaluatedRevision = ticket;
     interfaces = prepared.definitions.modules;
     prepared.retain();
@@ -146,15 +163,14 @@ function replace(nextFiles, root, allowRun) {
   files = nextFiles;
   bindFolder(root, nextFiles);
   selected = path = preview = isolated = activeView = activeCanvas = canvasItem = undefined;
-  selection.clear();
+  workspaceSelection.reset();
+  elementsTable.reset();
   hidden.clear();
-  filter = sortKey = '';
   contents = new Map();
   stages = new Map();
   order = [];
   interfaces = new Map();
   runtime.reset();
-  rememberedSelection = [];
   inspectionHistory.length = 0;
   expanded.clear();
   forced.clear();
@@ -220,32 +236,37 @@ async function reloadFolder() {
   bindFolder(root, latest);
   dirty = false;
   authoredRevision++;
+  if (selected && !objectFor(selected)) selected = undefined;
+  if (activeView && !objectFor(activeView)) activeView = undefined;
+  if (activeCanvas && !objectFor(activeCanvas)) activeCanvas = undefined;
   render();
   schedule();
 }
 
-function pick(id, element, extend = false, remember = true) {
-  if (remember && (id !== selected || path)) rememberInspection();
+function pick(id, element, options = {}) {
+  const switched = id !== selected || !!path;
+  if (options.remember !== false && switched) rememberInspection();
   path = undefined;
-  if (id !== selected) {
-    filter = sortKey = '';
-    sortDirection = 1;
-  }
-  if (id !== selected || !extend || !element) selection.clear();
   selected = id;
-
-  if (element !== undefined) {
-    if (selection.has(element)) selection.delete(element);
-    else selection.add(element);
-  }
   if (objectFor(id)?.type === 'Model') {
-    rememberedSelection = [...selection].map(elementId => ({ objectId: id, elementId }));
+    if (element !== undefined || options.fromViewport) workspaceSelection.pick(id, element, options);
+    else workspaceSelection.useModel(id);
   }
-  render();
+  renderSelection(switched);
 }
 
+function renderSelection(switched = false) {
+  explorer();
+  if (switched) inspector();
+  else updateInspectorSelection(ui.details, selectionFor(selected));
+  table();
+  updateViewport(true);
+}
+
+const selectionFor = id => id === workspaceSelection.modelId ? selection : new Set();
+
 function rememberInspection() {
-  if (selected || path) inspectionHistory.push({ selected, path, elements: [...selection] });
+  if (selected || path) inspectionHistory.push({ selected, path, elements: [...selectionFor(selected)] });
   if (inspectionHistory.length > 30) inspectionHistory.shift();
 }
 
@@ -254,10 +275,13 @@ function back() {
   if (!previous) return;
   if (previous.path) return pickFile(previous.path, false);
   if (!objectFor(previous.selected)) return back();
-  pick(previous.selected, undefined, false, false);
-  for (const element of previous.elements) selection.add(element);
-  if (objectFor(selected)?.type === 'Model') rememberedSelection = [...selection].map(elementId => ({ objectId: selected, elementId }));
-  render();
+  if (objectFor(previous.selected)?.type === 'Model' && previous.elements.length) {
+    workspaceSelection.useModel(previous.selected);
+    for (const id of previous.elements) {
+      if (contents.get(previous.selected)?.elements.some(item => item.id === id)) selection.add(id);
+    }
+  }
+  pick(previous.selected, undefined, { remember: false });
 }
 
 function pickFile(filename, remember = true) {
@@ -298,6 +322,13 @@ function activate(id) {
   } else pick(id);
 }
 
+function showAll() {
+  hidden.clear();
+  isolated = undefined;
+  freeViewport();
+  viewport?.frame();
+}
+
 function isolate(id, elements = []) {
   isolated = { id, elements: new Set(elements) };
   hidden.delete(visibilityKey(id));
@@ -336,30 +367,50 @@ function explorer() {
 
 function computeContext(object) {
   const stage = stages.get(object.id);
-  const commit = value => {
+  const currentObject = () => objectFor(object.id);
+  function commit(value, immediate = true) {
     if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('The action must return a parameter object.');
     project = editConfig(project, interfaces, files, object.id, value);
-    changed();
+    changed({ immediate });
+  }
+  const commitParameter = (key, value, definition) => {
+    try { commit({ ...currentObject().config, [key]: value }, !!definition.intent || definition.type === 'selection'); }
+    catch (error) { report(error); inspector(); }
   };
-  const workingSelection = () => rememberedSelection.filter(ref =>
-    contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
-  const action = handler => execute(async () => {
-    if (typeof handler !== 'function') throw new Error('Action is missing from the compute source.');
+  function workingSelection(definition) {
+    const current = currentObject();
+    const target = definition.target && (Object.hasOwn(current.config, definition.target) ? current.config[definition.target] :
+      order.find(entry => entry.object.id === current.id)?.config?.[definition.target]);
+    return workspaceSelection.references().filter(ref => (!target || ref.objectId === target) &&
+      contents.get(ref.objectId)?.elements?.some(element => element.id === ref.elementId));
+  }
+  const action = key => execute(async () => {
+    await requireEvaluation();
+    const current = currentObject();
+    const evaluated = stages.get(object.id);
+    if (!current || !evaluated?.good || !['current', 'paused'].includes(evaluated.state)) {
+      throw new Error(evaluated?.message || 'Evaluate this compute before applying an action.');
+    }
+    const module = interfaces.get(object.id);
+    if (typeof module?.actions?.[key] !== 'function') throw new Error('Action is missing from the compute source.');
     const start = revision;
-    const current = stage?.good?.inputs;
-    const value = await handler({
-      config: structuredClone(order.find(entry => entry.object.id === object.id)?.config ?? object.config),
-      selection: workingSelection(), input: Object.freeze(Object.fromEntries(current ?? [])),
+    const result = await module.actions[key]({
+      config: structuredClone(order.find(entry => entry.object.id === object.id)?.config ?? current.config),
+      selection: workingSelection({}), input: Object.freeze(Object.fromEntries(evaluated.good.inputs)),
     });
-    if (start !== revision || objectFor(object.id) !== object) throw new Error('Project changed before the action finished.');
-    commit(value);
+    if (start !== revision || currentObject() !== current) throw new Error('Project changed before the action finished.');
+    if (result?.kind === 'action-result') {
+      commit(result.parameters);
+      if (typeof result.feedback === 'string') status(result.feedback);
+    } else commit(result);
   });
   return {
-    expanded, stage, module: interfaces.get(object.id), objects: project.objects, files, action,
-    commit: value => { try { commit(value); } catch (error) { report(error); inspector(); } },
-    selection: workingSelection, navigate: pick, inspect: () => pick(object.id), locateSource: () => pickFile(object.source),
-    toggleEnabled: () => { object.enabled = object.enabled === false; changed(); },
-    togglePaused: () => { object.paused = !object.paused; changed(); },
+    expanded, stage, module: interfaces.get(object.id), objects: project.objects, files, action, commitParameter, report,
+    selection: workingSelection,
+    requestElementMode: () => { workspaceSelection.setMode('Element'); render(); },
+    navigate: pick, inspect: () => pick(object.id), locateSource: () => pickFile(object.source),
+    toggleEnabled: () => { currentObject().enabled = currentObject().enabled === false; changed(); },
+    togglePaused: () => { currentObject().paused = !currentObject().paused; changed(); },
     recompute: () => { if (trusted) schedule(object.id); else run(); },
   };
 }
@@ -367,7 +418,7 @@ function computeContext(object) {
 function inspector() {
   renderInspector(ui.details, {
     object: objectFor(selected), file: path ? { path, content: withManifest(project, files).get(path) } : undefined,
-    data: visibleContents(selected), objects: project.objects, objectFor, selection, pick, openFile, back,
+    data: visibleContents(selected), objects: project.objects, objectFor, selection: selectionFor(selected), pick, openFile, back,
     canGoBack: inspectionHistory.length > 0, add: showStackDialog, role: (computeId, id) => stages.get(computeId)?.roles.get(id) ?? 'pending',
     composition: () => getComposition(selected), canvasItem,
     selectCanvasItem: id => { canvasItem = id; inspector(); markCanvas(); },
@@ -404,58 +455,9 @@ function visibleContents(id) {
     stages.get(preview.computeId)?.values.get(id) ?? contents.get(id) : contents.get(id);
 }
 
-function cell(definition, value) {
-  const type = propertyType(definition);
-  if (value === undefined) return '—';
-  if (type === 'geometry') return value.length + (value.length === 1 ? ' body' : ' bodies');
-  if (type === 'object' || type === 'element') return value.objectId + (value.elementId ? '/' + value.elementId : '');
-  return typeof value === 'string' ? value : JSON.stringify(value) ?? '—';
-}
-
 function table() {
-  const data = visibleContents(selected);
-  ui.elements.replaceChildren();
-  if (!data?.elements?.length) return ui.elements.append(node('p', 'No evaluated elements.'));
-  const grid = node('table');
-  const search = node('input', undefined, { type: 'search', value: filter, placeholder: 'Filter elements' });
-  search.setAttribute('aria-label', 'Filter elements');
-  const columns = Object.keys(data.schema);
-  const labels = grid.createTHead().insertRow();
-  const body = grid.createTBody();
-  function rows() {
-    body.replaceChildren();
-    const query = filter.toLowerCase();
-    const items = data.elements.filter(element => !query || [element.id,
-      ...columns.map(key => cell(data.schema[key], element.values[key]))].some(value => value.toLowerCase().includes(query)));
-    items.sort((a, b) => {
-      const left = sortKey ? a.values[sortKey] : a.id;
-      const right = sortKey ? b.values[sortKey] : b.id;
-      return sortDirection * (typeof left === 'number' && typeof right === 'number' ?
-        left - right : String(left ?? '').localeCompare(String(right ?? ''), undefined, { numeric: true }));
-    });
-    for (const element of items) {
-      const row = body.insertRow();
-      row.setAttribute('aria-selected', String(selection.has(element.id)));
-      row.insertCell().append(button(element.id, event => pick(selected, element.id, event.shiftKey || event.ctrlKey || event.metaKey)));
-      for (const key of columns) row.insertCell().textContent = cell(data.schema[key], element.values[key]);
-    }
-  }
-  for (const key of ['', ...columns]) {
-    const label = key ? propertyLabel(key, data.schema[key]) + ' · ' + propertyType(data.schema[key]) : 'Element';
-    const head = node('th');
-    head.append(button(label, () => {
-      sortDirection = sortKey === key ? -sortDirection : 1;
-      for (const column of labels.cells) column.removeAttribute('aria-sort');
-      head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
-      sortKey = key;
-      rows();
-    }));
-    if (sortKey === key) head.setAttribute('aria-sort', sortDirection === 1 ? 'ascending' : 'descending');
-    labels.append(head);
-  }
-  search.oninput = () => { filter = search.value; rows(); };
-  rows();
-  ui.elements.append(search, grid);
+  elementsTable.update({ id: selected, data: visibleContents(selected), selection: selectionFor(selected),
+    objects: new Map(project.objects.map(object => [object.id, object])), contents, pick });
 }
 
 async function validateSource(candidate, source) {
@@ -471,19 +473,24 @@ async function validateSource(candidate, source) {
 }
 
 function render() {
-  const scroll = ui.elements.scrollTop;
   title(); explorer(); inspector(); table();
-  ui.elements.scrollTop = scroll;
+  updateViewport();
+}
+
+function updateViewport(selectionOnly = false) {
   const canvas = objectFor(activeCanvas);
   const view = objectFor(activeView);
   const viewData = view && visibleContents(view.id);
   ui.viewport.hidden = !!canvas;
   ui.canvas.hidden = !canvas;
   ui['display-name'].textContent = canvas?.name ?? view?.name ?? 'Model';
-  const tools = ui['viewport-tools'];
-  tools.replaceChildren(iconButton(Orbit, 'Free model viewport', freeViewport, !canvas && !view),
-    iconButton(Focus, 'Frame visible geometry', () => viewport?.frame()));
+  modelMode.value = workspaceSelection.mode;
+  modelMode.hidden = !!canvas;
+  frameButton.hidden = !!canvas;
+  showAllButton.hidden = !hidden.size && !isolated;
+  freeButton.setAttribute('aria-pressed', String(!canvas && !view));
   if (canvas) {
+    if (selectionOnly) return;
     const drawing = getComposition(canvas.id);
     if (drawing.svg) {
       ui.canvas.innerHTML = drawing.svg;
@@ -497,9 +504,10 @@ function render() {
   const models = project.objects.filter(object => object.type === 'Model' && contents.has(object.id))
     .map(({ id }) => [id, visibleContents(id)]);
   viewport?.update(models, ({ objectId, elementId }) =>
-    selected === objectId && (!selection.size || selection.has(elementId)), ({ objectId, elementId }) =>
-    !hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
-    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId))),
+    workspaceSelection.mode === 'Element' && selection.size ?
+      workspaceSelection.modelId === objectId && selection.has(elementId) : selected === objectId, ({ objectId, elementId }) =>
+    !!viewData?.models || (!hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
+    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId)))),
     viewData?.models ? viewData : undefined);
 }
 
@@ -538,8 +546,8 @@ function deleteObject(object) {
   removeObject(project, object.id);
   if (selected === object.id) {
     selected = undefined;
-    selection.clear();
   }
+  if (workspaceSelection.modelId === object.id) workspaceSelection.useModel(undefined);
   if (activeView === object.id) activeView = undefined;
   if (activeCanvas === object.id) activeCanvas = undefined;
   if (preview?.objectId === object.id || preview?.computeId === object.id) preview = undefined;
@@ -700,12 +708,12 @@ function commands() {
     ] : []),
     ...(object?.type === 'Model' ? [
       ['Hide selection', () => {
-        for (const id of selection.size ? selection : [undefined]) hidden.add(visibilityKey(object.id, id));
+        for (const id of selectionFor(object.id).size ? selection : [undefined]) hidden.add(visibilityKey(object.id, id));
         render();
       }],
-      ['Isolate selection', () => isolate(object.id, selection)],
+      ['Isolate selection', () => isolate(object.id, selectionFor(object.id))],
     ] : []),
-    ['Show all geometry', () => { hidden.clear(); isolated = undefined; render(); viewport?.frame(); }],
+    ['Show all geometry', showAll],
     ['Open free model viewport', freeViewport],
     ...(activeCanvas ? [['Export canvas SVG', async () => {
       await requireEvaluation();
