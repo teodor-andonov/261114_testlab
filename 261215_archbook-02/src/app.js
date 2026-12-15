@@ -8,9 +8,10 @@ import { byId, button, field, node, select } from './dom.js';
 import { createViewport } from './viewport.js';
 import { propertyLabel, propertyType, referenceState } from './dataset.js';
 import { renderControls } from './controls.js';
+import { composeCanvas } from './canvas.js';
 
 const ui = Object.fromEntries(['project-name','browse','details','editor','elements','status','palette','query','actions',
-  'commands','project-file','viewport'].map(id => [id, byId(id)]));
+  'commands','project-file','viewport','canvas','display-name'].map(id => [id, byId(id)]));
 const template = `export const controls = [{ type: 'number', key: 'width', label: 'Width', min: 0.01, default: 4 }];
 
 export function run({ targets, config, cad }) {
@@ -27,7 +28,7 @@ export function run({ targets, config, cad }) {
 let project = blankProject();
 let files = new Map();
 let contents = new Map();
-let projectRoot, selected, path, preview;
+let projectRoot, selected, path, preview, activeView, activeCanvas, canvasItem;
 let lifetime, activeRun, activeResolver;
 let interfaces = new Map();
 let rememberedSelection = [];
@@ -129,7 +130,7 @@ function replace(nextFiles, root, allowRun) {
   project = next;
   files = nextFiles;
   projectRoot = root;
-  selected = path = preview = isolated = undefined;
+  selected = path = preview = isolated = activeView = activeCanvas = canvasItem = undefined;
   selection.clear();
   hidden.clear();
   filter = sortKey = '';
@@ -163,6 +164,15 @@ function pick(id, element, extend = false) {
   }
   if (id !== selected || !extend || !element) selection.clear();
   selected = id;
+  if (objectFor(id)?.type === 'View') {
+    activeView = id;
+    activeCanvas = undefined;
+  }
+  if (objectFor(id)?.type === 'Canvas') {
+    activeCanvas = id;
+    canvasItem = undefined;
+  }
+  if (objectFor(id)?.type === 'Model') activeCanvas = undefined;
   if (element !== undefined) {
     if (selection.has(element)) selection.delete(element);
     else selection.add(element);
@@ -257,6 +267,34 @@ function inspector() {
     return;
   }
   const data = visibleContents(object.id);
+  if (object.type === 'View' && data?.models) {
+    ui.details.append(node('p', data.projection + ' · ' + (data.style ?? 'shaded') + ' · ' +
+      (data.scale ?? 25) + ' model units high'));
+    for (const model of data.models) {
+      const target = objectFor(model);
+      ui.details.append(target?.type === 'Model' ? button(target.name, () => pick(model)) : node('p', 'Missing Model · ' + model));
+    }
+  }
+  if (object.type === 'Canvas' && data?.items) {
+    const composition = getComposition(object.id);
+    ui.details.append(node('p', data.width + ' × ' + data.height + ' · ' + data.items.length + ' items'));
+    for (const issue of composition.issues) ui.details.append(node('p', issue));
+    for (const item of data.items) {
+      const control = button(item.id + ' · ' + item.type, () => {
+        canvasItem = item.id;
+        render();
+      });
+      control.setAttribute('aria-pressed', String(item.id === canvasItem));
+      ui.details.append(control);
+    }
+    const item = data.items.find(item => item.id === canvasItem);
+    if (item) {
+      ui.details.append(node('p', 'Position ' + item.x + ', ' + item.y +
+        (item.width ? ' · ' + item.width + ' × ' + item.height : '')));
+      const target = objectFor(item.ref);
+      if (target) ui.details.append(button('Open ' + target.name, () => pick(target.id)));
+    }
+  }
   if (data?.elements) ui.details.append(node('p', data.elements.length + ' elements · ' + selection.size + ' selected'));
   const objects = new Map(project.objects.map(item => [item.id, item]));
   for (const element of data?.elements?.filter(item => selection.has(item.id)) ?? []) {
@@ -396,11 +434,41 @@ function render() {
   title(); explorer(); inspector(); table();
   ui.elements.scrollTop = scroll;
   if (!ui.editor.contains(document.activeElement)) editor();
-  const models = [...contents.keys()].map(id => [id, visibleContents(id)]);
+  const canvas = objectFor(activeCanvas);
+  const view = objectFor(activeView);
+  const viewData = view && visibleContents(view.id);
+  ui.viewport.hidden = !!canvas;
+  ui.canvas.hidden = !canvas;
+  ui['display-name'].textContent = canvas?.name ?? view?.name ?? 'Model';
+  if (canvas) {
+    const drawing = getComposition(canvas.id);
+    if (drawing.svg) {
+      ui.canvas.innerHTML = drawing.svg;
+      for (const item of ui.canvas.querySelectorAll('[data-item]')) {
+        if (item.dataset.item === canvasItem) item.setAttribute('data-selected', '');
+        item.onclick = () => { selected = canvas.id; canvasItem = item.dataset.item; inspector(); markCanvas(); };
+      }
+    } else ui.canvas.replaceChildren(node('p', drawing.issues[0]));
+    return;
+  }
+  const models = project.objects.filter(object => object.type === 'Model' && contents.has(object.id))
+    .map(({ id }) => [id, visibleContents(id)]);
   viewport?.update(models, ({ objectId, elementId }) =>
     selected === objectId && (!selection.size || selection.has(elementId)), ({ objectId, elementId }) =>
     !hidden.has(visibilityKey(objectId)) && !hidden.has(visibilityKey(objectId, elementId)) &&
-    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId))));
+    (!isolated || isolated.id === objectId && (!isolated.elements.size || isolated.elements.has(elementId))),
+    viewData?.models ? viewData : undefined);
+}
+
+function getComposition(id) {
+  const current = new Map([...contents.keys()].map(key => [key, visibleContents(key)]));
+  return composeCanvas(id, project.objects, current, files);
+}
+
+function markCanvas() {
+  for (const item of ui.canvas.querySelectorAll('[data-item]')) {
+    item.toggleAttribute('data-selected', item.dataset.item === canvasItem);
+  }
 }
 
 const visibilityKey = (id, element) => JSON.stringify([id, element]);
@@ -485,6 +553,13 @@ function commands() {
       ['Isolate selection', () => { isolated = { id: object.id, elements: new Set(selection) }; render(); viewport?.frame(); }],
     ] : []),
     ['Show all geometry', () => { hidden.clear(); isolated = undefined; render(); viewport?.frame(); }],
+    ['Open free model viewport', () => { activeCanvas = activeView = undefined; render(); }],
+    ...(activeCanvas ? [['Export canvas SVG', () => {
+      const drawing = getComposition(activeCanvas);
+      if (!drawing.svg) throw new Error(drawing.issues[0]);
+      if (drawing.issues.length) throw new Error('Resolve canvas references before export. ' + drawing.issues[0]);
+      download(objectFor(activeCanvas).name + '.svg', drawing.svg, 'image/svg+xml');
+    }]] : []),
     ...(object?.stack ? [
       ['Add compute participation', () => participation('write')],
       ['Add read-only compute participation', () => participation('read')],

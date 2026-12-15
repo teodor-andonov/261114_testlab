@@ -9,5 +9,8 @@
   "src/panels.js",
   "src/gradient.js",
   "src/assign.js",
-  "src/draw-boundaries.js"
+  "src/draw-boundaries.js",
+  "src/elevation.js",
+  "src/schedule.js",
+  "src/sheet.js"
 ]

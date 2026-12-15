@@ -83,3 +83,17 @@ warped cells, separate triangular bodies approximate the desired panel form.
 Framing uses native rectangular extrusions. The Rhino file and the alternate
 authored control-point compute populate the same Boundaries Object. The
 independent Massing study uses the same controls and execution contract.
+
+## Views and drawings
+
+View Objects hold projection, camera, visible Model Object IDs, scale,
+clipping, and optional property colors. Canvas Objects hold placements of
+Views and nested Canvases along with line, rectangle, text, image and table
+items. The facade schedule reads the cell stack after planarity measurement
+and before classification. The sheet places it alongside two views of the
+finished facade. The same Canvas renderer makes the interactive sheet and
+the downloadable SVG.
+
+SVG exports contain vector paths from projected display edges and real SVG
+text. Curves may be sampled and edges can overlap. There is no occlusion or
+exact hidden-line solver. Optional raster image items remain embedded images.

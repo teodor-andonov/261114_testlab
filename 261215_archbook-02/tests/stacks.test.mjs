@@ -7,6 +7,7 @@ import { evaluateStages, planProject } from '../src/evaluate.js';
 import { parseProject } from '../src/project.js';
 import { packProject, unpackProject } from '../src/files.js';
 import { geometryOf, referenceState, validateDataset } from '../src/dataset.js';
+import { composeCanvas } from '../src/canvas.js';
 
 test('facade stacks preserve stage inputs and recover from pause, error and reorder', async () => {
   const base = new URL('../public/examples/facade/', import.meta.url);
@@ -38,6 +39,12 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.ok(nativeGeometry(result.contents.get('host').elements[0].values.shape[0]) instanceof rhino.Brep);
     assert.strictEqual(result.stages.get('measure').values.get('cells'), result.stages.get('grid').values.get('cells'));
     assert.equal(result.contents.get('cells').elements[0].values.classification, 'Base');
+    const sheet = composeCanvas('sheet', project.objects, result.contents, files);
+    assert.deepEqual(sheet.issues, []);
+    assert.match(sheet.svg, /<path d=/);
+    assert.match(sheet.svg, /<text[^>]*>Cell schedule/);
+    assert.match(sheet.svg, /#8c653f/);
+    assert.match(sheet.svg, /<text[^>]*>12<\/text>/);
     assert.equal(typeof result.contents.get('cells').elements[0].values.planarity, 'number');
     const frames = result.contents.get('framing');
     const frame = frames.elements[0];
@@ -60,10 +67,11 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('classify').state, 'blocked');
     assert.equal(value(result), 60);
     result = await run(['grid']);
-    assert.deepEqual(calls, ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js',
-      'src/gradient.js', 'src/assign.js', 'src/panels.js']);
+    assert.deepEqual(calls.filter(source => !['src/elevation.js','src/sheet.js','src/schedule.js'].includes(source)),
+      ['src/grid.js', 'src/measure.js', 'src/planarity.js', 'src/classify.js', 'src/gradient.js', 'src/assign.js', 'src/panels.js']);
     assert.equal(result.stages.get('grid').state, 'paused');
     assert.equal(value(result), 50);
+    assert.match(composeCanvas('sheet', project.objects, result.contents, files).svg, /<text[^>]*>10<\/text>/);
 
     item('grid').paused = false;
     files.set('src/classify.js', 'broken');
@@ -73,8 +81,9 @@ test('facade stacks preserve stage inputs and recover from pause, error and reor
     assert.equal(result.stages.get('measure').state, 'current');
 
     files.set('src/classify.js', 'restored');
-    const [grid, measure, planarity, classify, ...remaining] = item('cells').stack;
-    item('cells').stack = [grid, planarity, classify, measure, ...remaining];
+    const stack = item('cells').stack;
+    const [measure] = stack.splice(stack.findIndex(s => s.computeId === 'measure'), 1);
+    stack.splice(stack.findIndex(s => s.computeId === 'classify') + 1, 0, measure);
     result = await run();
     assert.equal(value(result), 0);
     item('classify').enabled = false;

@@ -53,6 +53,10 @@
           "role": "write"
         },
         {
+          "computeId": "make-schedule",
+          "role": "read"
+        },
+        {
           "computeId": "classify",
           "role": "write"
         },
@@ -128,6 +132,14 @@
         {
           "computeId": "panels-compute",
           "role": "write"
+        },
+        {
+          "computeId": "make-technical",
+          "role": "read"
+        },
+        {
+          "computeId": "make-analysis",
+          "role": "read"
         }
       ]
     },
@@ -139,6 +151,10 @@
         {
           "computeId": "panels-compute",
           "role": "write"
+        },
+        {
+          "computeId": "make-technical",
+          "role": "read"
         }
       ]
     },
@@ -249,6 +265,107 @@
             "z": 16
           }
         ]
+      }
+    },
+    {
+      "id": "technical",
+      "type": "View",
+      "name": "Technical elevation",
+      "stack": [
+        {
+          "computeId": "make-technical",
+          "role": "write"
+        },
+        {
+          "computeId": "make-sheet",
+          "role": "read"
+        }
+      ]
+    },
+    {
+      "id": "analysis-view",
+      "type": "View",
+      "name": "Classification view",
+      "stack": [
+        {
+          "computeId": "make-analysis",
+          "role": "write"
+        },
+        {
+          "computeId": "make-sheet",
+          "role": "read"
+        }
+      ]
+    },
+    {
+      "id": "schedule",
+      "type": "Canvas",
+      "name": "Cell schedule",
+      "stack": [
+        {
+          "computeId": "make-schedule",
+          "role": "write"
+        },
+        {
+          "computeId": "make-sheet",
+          "role": "read"
+        }
+      ]
+    },
+    {
+      "id": "sheet",
+      "type": "Canvas",
+      "name": "Facade sheet",
+      "stack": [
+        {
+          "computeId": "make-sheet",
+          "role": "write"
+        }
+      ]
+    },
+    {
+      "id": "make-technical",
+      "type": "Compute",
+      "name": "Configure elevation",
+      "source": "src/elevation.js",
+      "config": {
+        "primary": "panels",
+        "secondary": "framing",
+        "style": "wireframe",
+        "scale": 21
+      }
+    },
+    {
+      "id": "make-analysis",
+      "type": "Compute",
+      "name": "Configure classification view",
+      "source": "src/elevation.js",
+      "config": {
+        "primary": "panels",
+        "colorBy": "classification",
+        "scale": 25
+      }
+    },
+    {
+      "id": "make-schedule",
+      "type": "Compute",
+      "name": "Compose schedule",
+      "source": "src/schedule.js",
+      "config": {
+        "cells": "cells"
+      }
+    },
+    {
+      "id": "make-sheet",
+      "type": "Compute",
+      "name": "Compose facade sheet",
+      "source": "src/sheet.js",
+      "config": {
+        "title": "Facade study",
+        "elevation": "technical",
+        "analysis": "analysis-view",
+        "schedule": "schedule",
+        "margin": 26
       }
     }
   ]

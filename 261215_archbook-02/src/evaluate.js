@@ -1,5 +1,7 @@
 import { validateProject } from './project.js';
 import { validateDataset } from './dataset.js';
+import { validateView } from './view.js';
+import { validateCanvas } from './canvas.js';
 
 const EMPTY_MODEL = Object.freeze({ schema: Object.freeze({}), elements: Object.freeze([]) });
 const EMPTY = Object.freeze({});
@@ -115,7 +117,10 @@ export async function evaluateStages(project, { load, dependencies, cad, files, 
           for (const [target, result] of Object.entries(data ?? {})) {
             if (participants.get(target)?.role !== 'write') throw new Error('Write role required for ' + target);
             if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Invalid contents for ' + target);
-            if (participants.get(target).object.type === 'Model') validateDataset(result);
+            const type = participants.get(target).object.type;
+            if (type === 'Model') validateDataset(result);
+            if (type === 'View') validateView(result);
+            if (type === 'Canvas') validateCanvas(result);
             outputs.set(target, freezeData(result));
           }
           good = { key, inputs, outputs, files: used };
