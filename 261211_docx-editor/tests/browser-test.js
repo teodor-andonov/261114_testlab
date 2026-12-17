@@ -296,8 +296,11 @@ try{
  const {exportSVG,exportPNG,pngDimensions}=await import('../publication-vector.js');
  const html=publicationHTML(combinedDoc,'Publication fixture');
  check(html.includes('<style>')&&html.includes('data:image/')&&!html.includes('<script'),'HTML embeds style and image bytes without scripts');
+ check(html.includes('popovertarget=')&&html.includes('popover="auto"')&&html.includes('border-radius:8px'),'HTML export uses scriptless image preview and rounded corners');
+ const previewFrame=document.createElement('iframe');previewFrame.srcdoc=html;previewFrame.style.cssText='position:fixed;left:-2000px;width:800px;height:800px';await new Promise(resolve=>{previewFrame.onload=resolve;document.body.append(previewFrame)});
+ try{const pd=previewFrame.contentDocument,trigger=pd.querySelector('.image-preview-trigger'),panel=pd.querySelector('.publication-preview');check(!!trigger&&!!panel&&!panel.matches(':popover-open'),'Exported HTML preview starts closed');trigger.click();check(panel.matches(':popover-open'),'Exported HTML image opens native popover');panel.querySelector('.preview-close').click();check(!panel.matches(':popover-open'),'Exported HTML image preview closes')}finally{previewFrame.remove()}
  const svg=await exportSVG(combinedDoc),xml=new DOMParser().parseFromString(svg.text,'image/svg+xml');
- check(!xml.querySelector('parsererror')&&xml.querySelector('text')&&xml.querySelector('image')&&!xml.querySelector('foreignObject')&&svg.height>0,'Native vector SVG includes text and image');
+ check(!xml.querySelector('parsererror')&&xml.querySelector('text')&&xml.querySelector('image')&&!xml.querySelector('foreignObject')&&svg.height>0&&!!xml.querySelector('clipPath rect[rx]')&&!!xml.querySelector('image[clip-path]'),'Native vector SVG includes text and rounded image');
  const png=await exportPNG(combinedDoc,()=>true);
  const bytes=new Uint8Array(await png.blob.arrayBuffer()),dims=new DataView(bytes.buffer);
  check(bytes[0]===137&&dims.getUint32(16)===png.width&&dims.getUint32(20)===png.height,'PNG actual encoded dimensions');

@@ -23,13 +23,19 @@ export async function exportSVG(doc){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),styles=new Map(),style=el=>{if(!styles.has(el))styles.set(el,win.getComputedStyle(el));return styles.get(el)};
   const addRect=(r,fill)=>{if(r.width>0&&r.height>0)svg.append(element('rect',{...r,fill}))};
   function line(x1,y1,x2,y2,stroke,w){svg.append(element('line',{x1:round(x1),y1:round(y1),x2:round(x2),y2:round(y2),stroke,'stroke-width':w}))}
+  let imageClipIndex=0;
   function boxes(el){
    const s=style(el),r=rectOf(el.getBoundingClientRect(),base);
    if(!['inline','contents'].includes(s.display)&&visibleColor(s.backgroundColor))addRect(r,s.backgroundColor);
    for(const [side,x1,y1,x2,y2] of [['Top',r.x,r.y,r.x+r.width,r.y],['Right',r.x+r.width,r.y,r.x+r.width,r.y+r.height],['Bottom',r.x,r.y+r.height,r.x+r.width,r.y+r.height],['Left',r.x,r.y,r.x,r.y+r.height]]){
     const w=parseFloat(s['border'+side+'Width']);if(w&&s['border'+side+'Style']!=='none')line(x1,y1,x2,y2,s['border'+side+'Color'],w);
    }
-   if(el.tagName==='IMG')svg.append(element('image',{...r,href:el.getAttribute('src'),preserveAspectRatio:'xMidYMid meet'}));
+   if(el.tagName==='IMG'){
+    const radius=Math.min(parseFloat(s.borderTopLeftRadius)||0,r.width/2,r.height/2);
+    const image=element('image',{...r,href:el.getAttribute('src'),preserveAspectRatio:'xMidYMid meet'});
+    if(radius>0){const id='image-clip-'+(++imageClipIndex),clip=element('clipPath',{id,clipPathUnits:'userSpaceOnUse'});clip.append(element('rect',{...r,rx:radius,ry:radius}));svg.append(clip);image.setAttribute('clip-path','url(#'+id+')')}
+    svg.append(image);
+   }
   }
   function textNode(node){
    const s=style(node.parentElement),raw=node.nodeValue;

@@ -3,6 +3,7 @@ import {CellSelection,isInTable,selectedRect} from 'prosemirror-tables';
 import {Slice,Fragment} from 'prosemirror-model';
 import {closeHistory} from 'prosemirror-history';
 import {safeHref} from './links.js';
+import {showImagePreview} from './image-preview.js';
 import {fileImage,languageName,dataToBytes} from './images.js';
 export function linkRange(state){
   const mark=state.schema.marks.link,{from,to,$from}=state.selection;
@@ -141,7 +142,7 @@ export function installImageView(node,view,getPos){
   const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption'),handle=document.createElement('button');
   figure.className='image-block';figure.contentEditable='false';
   handle.className='image-resize';handle.type='button';handle.title='Resize image';handle.setAttribute('aria-label','Resize image');handle.textContent='↘';
-  img.draggable=false;figure.append(img,caption,handle);let current=node;
+  img.draggable=false;img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Preview image');img.title='Preview image (Alt+click to select only)';figure.append(img,caption,handle);let current=node;
   function render(n){
     current=n;const a=n.attrs;
     figure.dataset.align=a.align;figure.dataset.image='';
@@ -151,7 +152,10 @@ export function installImageView(node,view,getPos){
   }
   render(node);
   function choose(){const pos=getPos();if(typeof pos==='number')view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc,pos)).setMeta('addToHistory',false))}
-  figure.addEventListener('click',e=>{if(e.target!==handle)choose()});
+  function preview(){choose();showImagePreview(current.attrs,()=>{if(!view.isDestroyed)view.focus()})}
+  figure.addEventListener('click',e=>{if(e.target===handle)return;choose();if(e.target===img&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();preview()}});
+  img.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();preview()}});
+
   handle.addEventListener('pointerdown',e=>{
     e.preventDefault();e.stopPropagation();choose();handle.setPointerCapture(e.pointerId);
     const old=current.attrs,rect=img.getBoundingClientRect(),origin=e.clientX,ratio=old.height/old.width,scale=old.width/Math.max(1,rect.width);
@@ -165,5 +169,5 @@ export function installImageView(node,view,getPos){
   handle.addEventListener('keydown',e=>{
     if(!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();choose();const a=current.attrs,width=Math.max(40,Math.min(12000,a.width+(e.key==='ArrowRight'?10:-10)));changeImage(view,{width,height:Math.max(1,Math.round(width*a.height/a.width))});
   });
-  return {dom:figure,update(n){if(n.type!==current.type)return false;render(n);return true},selectNode(){figure.classList.add('ProseMirror-selectednode')},deselectNode(){figure.classList.remove('ProseMirror-selectednode')},stopEvent:e=>handle.contains(e.target),ignoreMutation:()=>true};
+  return {dom:figure,update(n){if(n.type!==current.type)return false;render(n);return true},selectNode(){figure.classList.add('ProseMirror-selectednode')},deselectNode(){figure.classList.remove('ProseMirror-selectednode')},stopEvent:e=>handle.contains(e.target)||(e.target===img&&['click','keydown','keyup'].includes(e.type)),ignoreMutation:()=>true};
 }
