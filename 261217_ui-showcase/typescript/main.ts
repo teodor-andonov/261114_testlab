@@ -59,6 +59,6 @@ document.addEventListener("submit",e=>{if(!(e.target instanceof HTMLFormElement)
 let drag:{x:number;angle:number;id:number}|null=null
 app.addEventListener("pointerdown",e=>{if(e.target instanceof Element&&e.target.closest("#geometry")){drag={x:e.clientX,angle:state.model.angle,id:e.pointerId};app.setPointerCapture(e.pointerId)}})
 app.addEventListener("pointermove",e=>{if(drag&&Math.abs(e.clientX-drag.x)>3)dispatch({type:"model",patch:{angle:Math.max(-90,Math.min(90,Math.round(drag.angle+(e.clientX-drag.x)*.35)))}},"model")})
-app.addEventListener("pointerup",()=>{drag=null});app.addEventListener("pointercancel",()=>{drag=null})
+app.addEventListener("pointerup",e=>{if(drag&&Math.abs(e.clientX-drag.x)<=3){const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest<SVGElement>("[data-panel]");if(hit?.dataset.panel!==undefined)dispatch({type:"model",patch:{selected:Number(hit.dataset.panel)}},"model")}drag=null});app.addEventListener("pointercancel",()=>{drag=null})
 document.addEventListener("keydown",e=>{if(!(e.target instanceof HTMLElement)||e.target.getAttribute("role")!=="tab"||!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;e.preventDefault();const i=pages.findIndex(p=>p.id===state.page),n=e.key==="Home"?0:e.key==="End"?pages.length-1:(i+(e.key==="ArrowLeft"?-1:1)+pages.length)%pages.length;go(pages[n].id);$<HTMLButtonElement>('[role="tab"][aria-selected="true"]').focus()})
 render()
