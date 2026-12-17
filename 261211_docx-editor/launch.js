@@ -10,7 +10,7 @@ export function installFileLaunch({queue=globalThis.launchQueue,canOpen,open,not
    finally{processing=false;if(pending.length)notify(pending.length+' associated file(s) waiting. Use Open queued file in Commands.')}
  }
  queue?.setConsumer?.(async params=>{
-   const handles=Array.from(params?.files||[]).filter(h=>h?.kind==='file'&&/\.docx$/i.test(h.name));
+   const handles=Array.from(params?.files||[]).filter(h=>h?.kind==='file'&&/\.(?:docx|md|markdown|txt)$/i.test(h.name));
    pending.push(...handles);
    if(pending.length){if(canOpen())await next();else notify('Associated file waiting. Save your work, then use Open queued file.')}
  });
