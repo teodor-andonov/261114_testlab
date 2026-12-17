@@ -1,0 +1,3 @@
+/* Testlab's shared theme preference is bridged to shadcn's .dark class in main.tsx. */
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
