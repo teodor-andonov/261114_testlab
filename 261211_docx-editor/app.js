@@ -13,6 +13,7 @@ import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
 import {installPrint} from './print.js';
+import {imagePreviewOpen} from './image-preview.js';
 import {publicationHTML} from './publication.js';
 import {exportSVG,exportPNG} from './publication-vector.js';
 import {createLocalFiles,assertRecoveryDestination} from './local-files.js';
@@ -269,7 +270,7 @@ filePanel=installLocalFilesPanel({store:localFiles,recover,openFile,pickOpen:req
 localFiles.drafts().then(rows=>{if(rows.length&&!dirty&&!handle&&!busy)filePanel.show('drafts')}).catch(e=>tell('Local recovery unavailable: '+e.message));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)localFiles.flush().catch(()=>{})});
 window.addEventListener('pagehide',()=>{if(dirty)localFiles.flush().catch(()=>{})});
-const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline&&!filePanel.active(),open:openFile,notify:tell});
+const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline&&!filePanel.active()&&!imagePreviewOpen(),open:openFile,notify:tell});
 registerOfflineShell();
 const printDocument=installPrint(()=>view.state.doc,tell);
 function updateRichBar(){
@@ -338,7 +339,7 @@ format.onmousedown=e=>e.preventDefault();format.onclick=e=>{const b=e.target.clo
 format.onkeydown=e=>{if(e.key==='Escape'){format.hidden=true;view.focus()}else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();const buttons=[...format.querySelectorAll('button')],i=buttons.indexOf(document.activeElement);buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length].focus({preventScroll:true})}};
 document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!format.contains(e.target)&&!$('commands').contains(e.target))hideMenu();if(!format.contains(e.target)&&!menu.contains(e.target)&&!view.dom.contains(e.target))format.hidden=true});
 document.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.isComposing||detail.open||$('help').open||filePanel?.active()||panels?.isCapturing())return;
+  if(e.defaultPrevented||e.isComposing||detail.open||imagePreviewOpen()||$('help').open||filePanel?.active()||panels?.isCapturing())return;
   const id=registry.match(e);if(!id)return;
   const global=['open','save','saveAs','commands','find','settings','shortcuts','outline','new','about'];
   if(!view.dom.contains(e.target)&&!format.contains(e.target)&&!global.includes(id))return;

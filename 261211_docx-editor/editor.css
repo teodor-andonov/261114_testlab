@@ -75,3 +75,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .local-file-row{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .local-file-row>div{flex:1;min-width:0}.local-file-row strong,.local-file-row small{display:block;overflow-wrap:anywhere}.local-file-row small{opacity:.65;font-size:12px}
 .local-file-row button{white-space:nowrap}#localFiles .detail-actions{flex-wrap:wrap}
+
+/* Display-only rounded image corners and native modal preview. */
+.editor figure img{border-radius:8px;cursor:zoom-in}
+#imagePreview{box-sizing:border-box;max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);width:max-content;padding:44px 16px 16px;border-radius:14px;background:var(--panel);overflow:auto;text-align:center}
+#imagePreview::backdrop{background:rgba(0,0,0,.72)}
+#imagePreview img{display:block;max-width:min(90vw,calc(100vw - 64px));max-height:calc(100dvh - 132px);width:auto;height:auto;object-fit:contain;border-radius:8px;cursor:zoom-out;margin:auto}
+#imagePreview .preview-close{position:absolute;right:8px;top:6px;font-size:25px;line-height:1;min-width:34px;min-height:34px}
+#imagePreview .preview-caption{margin:10px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
