@@ -25,7 +25,7 @@ import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
-import OfficialDashboard from "../app/dashboard/page"
+import OfficialDashboard from "./official-dashboard"
 import "./index.css"
 
 type Page = "landing" | "project" | "blog" | "cad" | "dashboard"
@@ -93,7 +93,7 @@ function Landing({go}:{go:(p:Page)=>void}) {
   const features=[{icon:Layers,title:"Designed to evolve",description:"From concept studies to coordinated delivery, develop your ideas without starting over."},{icon:Grid2X2,title:"One shared workspace",description:"Keep your drawings, models and project information in a single place."},{icon:SlidersHorizontal,title:"Control the details",description:"Explore options and adjust parameters with clarity at every scale."}]
   return <div><SiteNav go={go} onContact={()=>setContact(true)}/>
     <main className="mx-auto max-w-7xl px-5 md:px-10">
-      <section className="grid items-center gap-10 py-14 md:grid-cols-2 md:py-24">
+      <section className="grid items-center gap-10 py-16 md:grid-cols-[1fr_1.1fr] md:py-24">
         <div className="space-y-6"><Badge variant="outline">Introducing Formwork 1.0 <ArrowUpRight/></Badge>
           <h1 className="max-w-xl text-5xl font-semibold tracking-tighter sm:text-6xl lg:text-7xl">Make space for better ideas.</h1>
           <p className="max-w-lg text-lg leading-relaxed text-muted-foreground">A modern workspace for design teams. Think, model and deliver ambitious work with less friction.</p>
@@ -191,9 +191,9 @@ function App(){
   const parse=():Page=>pages.some(p=>p.id===location.hash.slice(1))?location.hash.slice(1) as Page:"landing"
   const [page,setPage]=useState<Page>(parse)
   const go=(p:Page)=>{setPage(p);history.replaceState(null,"","#"+p);window.scrollTo({top:0})}
-  useEffect(()=>{const update=()=>setPage(parse());window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update)},[])
-  return <><ThemeBridge/><Tabs value={page} onValueChange={v=>go(v as Page)}><header className="relative z-30 border-b bg-background"><div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-5"><span className="mr-2 text-sm font-semibold tracking-tight">shadcn Showcase</span><TabsList className="max-w-full overflow-x-auto">{pages.map(p=><TabsTrigger key={p.id} value={p.id} className="shrink-0"><p.icon className="size-4"/><span>{p.label}</span></TabsTrigger>)}</TabsList><span className="ml-auto hidden text-xs text-muted-foreground xl:inline">React · Tailwind · Base UI / Nova · Neutral</span></div></header>
-    <TabsContent value="landing"><Landing go={go}/></TabsContent><TabsContent value="project"><Project go={go}/></TabsContent><TabsContent value="blog"><Blog go={go}/></TabsContent><TabsContent value="cad"><CAD/></TabsContent><TabsContent value="dashboard"><OfficialDashboard/></TabsContent>
+  useEffect(()=>{const update=()=>{const hash=location.hash.slice(1);if(pages.some(p=>p.id===hash))setPage(hash as Page)};window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update)},[])
+  return <><ThemeBridge/><Tabs value={page} onValueChange={v=>go(v as Page)}><header className="sticky top-0 z-50 border-b bg-background"><div className="flex h-12 items-center gap-2 overflow-x-auto px-3 sm:px-5"><span className="mr-2 hidden shrink-0 text-sm font-semibold tracking-tight md:inline">shadcn Showcase</span><TabsList className="shrink-0">{pages.map(p=><TabsTrigger key={p.id} value={p.id} className="shrink-0"><p.icon className="size-4"/><span>{p.label}</span></TabsTrigger>)}</TabsList><span className="ml-auto hidden shrink-0 text-xs text-muted-foreground xl:inline">React · Tailwind · Base UI / Nova · Neutral</span></div></header>
+    <TabsContent value="landing"><Landing go={go}/></TabsContent><TabsContent value="project"><Project go={go}/></TabsContent><TabsContent value="blog"><Blog go={go}/></TabsContent><TabsContent value="cad"><CAD/></TabsContent><TabsContent value="dashboard"><div className="official-dashboard"><OfficialDashboard/></div></TabsContent>
   </Tabs></>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
