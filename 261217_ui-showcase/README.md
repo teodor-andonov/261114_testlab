@@ -1,13 +1,15 @@
 # UI Showcase
 
-Two independent implementations in a single Testlab prototype. The top-level comparison shell is vanilla HTML and retains each demo in a separate iframe so the React/Tailwind CSS and vanilla styling do not interfere. Each has its own five tabs (landing, project, journal/blog, CAD, dashboard). The vanilla source is unchanged at public/vanilla.html and can be opened independently. The shadcn demo uses the official Base UI Nova registry components and dashboard-01 block.
+Three independent implementations in one Testlab prototype. Each has its own five tabs: landing, project, blog/journal, CAD and dashboard. The master shell keeps their styles isolated in frames, preserves their running state, and shares a light/dark theme switch.
+
+- Vanilla JavaScript: standalone public/vanilla.html, now grayscale; no dependencies.
+- React / shadcn: official Base UI Nova components and dashboard-01 block.
+- Vanilla TypeScript: independent INDEX interface, native HTML/CSS/SVG, typed state and actions, separate domain/DOM/graphics modules, no framework or runtime dependencies. Strict type-check via npm run typecheck:vanilla.
 
 npm install
 npm run dev
 npm run build
 
-The build installs missing registry components, explicitly exposes their actual source to Tailwind, verifies essential compiled component utilities, and produces build/index.html, build/shadcn.html and build/vanilla.html. No screenshot work runs on deployment.
+The build installs missing shadcn registry components, runs the strict native TypeScript check, compiles both TypeScript entries and verifies all four HTML output files. CAD examples are schematic geometry and parameter JSON, not B-reps.
 
-For screenshots: GitHub Actions → UI Showcase visual review → Run workflow. The standalone workflow builds the comparison, runs Playwright across both demos and four viewport/theme combinations, and uploads visual-review for 30 days, including report.json. Local equivalent: npx playwright install chromium; npm run build; npm run review. Generated screenshots live in review/, not the deployment build or Git.
-
-Both former prototype folders are consolidated here; their history remains in Git. The shared Testlab theme is synchronised into both frames. CAD outputs remain schematic parameter JSON.
+Screenshots are strictly on demand: GitHub Actions → UI Showcase visual review → Run workflow. It builds the comparison, captures 60 screenshots (three demos × five tabs × four viewport/theme combinations) and uploads visual-review for 30 days. No screenshot review runs on deployment. Local equivalent: npx playwright install chromium; npm run build; npm run review.
