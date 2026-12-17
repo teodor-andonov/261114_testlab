@@ -10,7 +10,8 @@
     "prebuild": "npm run ui:install",
     "build": "vite build",
     "preview": "vite preview",
-    "postbuild": "node scripts/check-css.mjs"
+    "postbuild": "node scripts/check-css.mjs && node scripts/review.mjs",
+    "review": "node scripts/review.mjs --local"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.0",
@@ -32,6 +33,7 @@
     "vite": "^7.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "playwright": "^1.51.0"
   }
 }
