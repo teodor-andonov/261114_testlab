@@ -29,6 +29,8 @@ import { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbP
 import { NavigationMenu, NavigationMenuList, NavigationMenuItem, NavigationMenuLink, navigationMenuTriggerStyle } from "@/components/ui/navigation-menu"
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { Toaster } from "@/components/ui/sonner"
 import OfficialDashboard from "./official-dashboard"
 import "./index.css"
 
@@ -190,4 +192,4 @@ function App(){
     <TabsContent value="landing"><Landing go={go}/></TabsContent><TabsContent value="project"><Project go={go}/></TabsContent><TabsContent value="blog"><Blog go={go}/></TabsContent><TabsContent value="cad"><CAD/></TabsContent><TabsContent value="dashboard"><div className="official-dashboard" onClickCapture={e=>{if((e.target as HTMLElement).closest?.('a[href="#"]'))e.preventDefault()}}><OfficialDashboard/></div></TabsContent>
   </Tabs></>
 }
-createRoot(document.getElementById("root")!).render(<App/>)
+createRoot(document.getElementById("root")!).render(<TooltipProvider><App/><Toaster/></TooltipProvider>)
