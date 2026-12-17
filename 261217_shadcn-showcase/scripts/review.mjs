@@ -36,8 +36,8 @@ try {
     page.on("pageerror",e=>summary.errors.push(mode+": "+e.message))
     for(const tab of ["landing","project","blog","cad","dashboard"]){
       await page.goto(url+"#"+tab)
-      await page.getByRole("tab",{name:tab==="cad"?"CAD":tab,exact:true}).waitFor({state:"visible"})
-      await page.getByRole("tab",{name:tab==="cad"?"CAD":tab,exact:true}).click()
+      await page.getByRole("tab",{name:tab==="cad"?"CAD":tab[0].toUpperCase()+tab.slice(1),exact:true}).waitFor({state:"visible"})
+      await page.getByRole("tab",{name:tab==="cad"?"CAD":tab[0].toUpperCase()+tab.slice(1),exact:true}).click()
       await page.evaluate(()=>document.fonts.ready)
       await page.waitForTimeout(500)
       const filename=mode+"-"+tab+".png"
