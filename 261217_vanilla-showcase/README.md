@@ -1,0 +1,3 @@
+# Vanilla Showcase
+
+Five interfaces in one self-contained HTML file: landing page, architecture project page, journal, interactive schematic CAD workspace, and analytics dashboard. Plain JavaScript, native HTML and CSS, inline SVG, Canvas 2D. No npm, network dependencies, or compilation. Open index.html directly in a modern browser. All data is illustrative and in memory. The CAD model is projected schematic geometry, not a B-rep kernel. Theme integration follows Testlab's shared data-theme preference. Ctrl/Cmd+K opens the command palette. Project export is CSV; model export is parameter JSON.
