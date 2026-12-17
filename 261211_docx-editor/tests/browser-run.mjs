@@ -108,7 +108,7 @@ try{
  await evaluate("document.querySelector('.ProseMirror figure[data-image] img').click()");
  await until(()=>evaluate("document.querySelector('#imagePreview')?.open&&!!document.querySelector('#imagePreview img[src]')"),5000);
  await evaluate("document.querySelector('#imagePreview .preview-close').click()");
- await until(()=>evaluate("!document.querySelector('#imagePreview').open&&document.querySelector('.ProseMirror figure.ProseMirror-selectednode')"),5000);
+ await until(()=>evaluate("!document.querySelector('#imagePreview').open&&!!document.querySelector('.ProseMirror figure.ProseMirror-selectednode')"),5000);
  console.log('Production image preview opens and closes, retaining image selection');
  console.log('Production clipboard image and image properties dialog');
  await evaluate("(()=>{const ed=document.querySelector('.ProseMirror'),p=ed.querySelector('p');ed.focus();const r=document.createRange();r.selectNodeContents(p);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r);return true})()");
