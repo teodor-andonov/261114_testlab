@@ -276,9 +276,15 @@ try{
  check(mdExport.safe&&mdParsed.doc.eq((await readMarkdown(mdExport.text)).doc),'Markdown supported semantics round-trip '+JSON.stringify(mdExport.warnings));
  const sampleImage=fd.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
  const mdImageDoc=schema.nodes.doc.create(null,[sampleImage]),embedded=await exportMarkdown(mdImageDoc),reopenedImage=(await readMarkdown(embedded.text)).doc.firstChild;
- check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src&&embedded.warnings.length>0,'Self-contained image bytes round-trip; nonstandard resizing/align warned');
+ check(reopenedImage.type.name==='image_block'&&reopenedImage.eq(sampleImage)&&embedded.safe,'Self-contained resized/aligned image round-trips via HTML');
  const assets=await exportMarkdown(mdImageDoc,'assets','Fixture'),zipText=new TextDecoder().decode(await assets.blob.arrayBuffer());
  check(assets.blob.type==='application/zip'&&zipText.includes('Fixture.md')&&zipText.includes('assets/image-001.'),'Asset ZIP includes Markdown and binary image entries');
+ const extended=await readMarkdown('<u>underlined</u> and <mark>**highlighted bold**</mark> x<sup>2</sup> H<sub>2</sub>O\n\n<table><tbody><tr><th style="width:160px"><p>First</p><p><u>Second</u></p></th><th><p>Other</p></th></tr><tr><td style="width:160px"><p>Cell</p></td><td><p>Value</p></td></tr></tbody></table>');
+ check(!extended.warnings.length&&extended.doc.firstChild.firstChild.marks.some(m=>m.type.name==='underline'),'Restricted HTML marks and rich tables import');
+ const extendedOut=await exportMarkdown(extended.doc);
+ check(extendedOut.safe&&extended.doc.eq((await readMarkdown(extendedOut.text)).doc)&&extendedOut.text.includes('<table'),'Rich Markdown round-trip '+JSON.stringify(extendedOut.warnings));
+ const refs=await readMarkdown('[Link][id]\n\n[id]: https://example.com');check(!refs.warnings.length&&(await exportMarkdown(refs.doc)).safe,'Reference link normalisation is safe');
+ const hostile=await readMarkdown('<p onclick="alert(1)">Unsafe</p>\n\n<img src="https://example.invalid/pixel.png">');check(hostile.warnings.length>=2&&!hostile.doc.content.content.some(n=>n.type.name==='image_block'),'Unsupported HTML attributes and external images are inert');
  const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');

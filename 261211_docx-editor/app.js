@@ -125,7 +125,7 @@ const openFile=guard(async(file,newHandle=null)=>{
     if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
     const warnings=[...new Set([...parsed.warnings,...roundtrip.warnings])];
     reset(parsed.doc,baseName(file.name),newHandle,bytes,{safe:!warnings.length,warnings},file.name,defaultStyles,'md');
-    if(!newHandle&&!warnings.length)clean('Opened copy');
+    if(!newHandle&&!warnings.length){clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save downloads or creates a separate file.')}
     if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
     if(warnings.length)tell('Markdown is copy-only: '+warnings.join(' '));
     return true;
@@ -134,7 +134,7 @@ const openFile=guard(async(file,newHandle=null)=>{
   if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
   const check=overwriteAssessment(pkg,makeParts(serializeContent(doc),pkg.styles));
   reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name,pkg.styles);
-  if(!newHandle&&check.safe)clean('Opened copy');
+  if(!newHandle&&check.safe){clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save downloads or creates a separate file.')}
   if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
   if(!check.safe)tell('This Word file includes XML or package parts outside the verified subset. Editing is available, but save a separate copy.');
   return true;

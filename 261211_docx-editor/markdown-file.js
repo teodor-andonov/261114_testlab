@@ -3,12 +3,18 @@ import {schema} from './editor.js';
 import {safeHref} from './links.js';
 import {dataToBytes,fileImage,imageTypes,languageName} from './images.js';
 import {zip} from './zip.js';
+import {htmlInline,htmlBlocks,blockHTML} from './markdown-html.js';
 const N=schema.nodes,M=schema.marks;
 const kids=n=>Array.from({length:n.childCount},(_,i)=>n.child(i));
 const txt=(s,marks=[])=>s?schema.text(s,marks):null;
 const para=(nodes=[])=>N.paragraph.create(null,nodes.filter(Boolean));
 function entities(s){const box=document.createElement('textarea');box.innerHTML=String(s||'').replace(/</g,'&lt;');return box.value}
 function inline(tokens,w,marks=[]){
+ // Marked renders inline markup as HTML, but only our inert, validated subset is parsed.
+ if((tokens||[]).some(t=>t.type==='html'||t.tokens?.some(x=>x.type==='html'))){
+  try{return htmlInline(marked.Parser.parseInline(tokens)).map(n=>n.isText?n.mark(marks.reduce((set,m)=>m.addToSet(set),n.marks)):n)}
+  catch(e){w.add(e.message);return [txt(tokens.map(t=>t.raw||t.text||'').join(''),marks)].filter(Boolean)}
+ }
  const out=[],add=(s,ms=marks)=>{if(s)out.push(schema.text(s,ms))};
  for(const t of tokens||[]){
   const inner=k=>out.push(...inline(t.tokens,w,M[k].create().addToSet(marks)));
@@ -37,6 +43,7 @@ async function blocks(tokens,w){
  for(const t of tokens||[]){
   switch(t.type){
    case 'space':case 'def':break;
+   case 'html':try{out.push(...await htmlBlocks(t.raw))}catch(e){w.add(e.message);out.push(para([txt(t.raw.trimEnd())]))}break;
    case 'heading':out.push(N.heading.create({level:t.depth},inline(t.tokens,w)));break;
    case 'paragraph':case 'text':{const ts=t.tokens||[{type:'text',text:t.text}],nonempty=ts.filter(x=>x.type!=='text'||x.text.trim());
     out.push(nonempty.length===1&&nonempty[0].type==='image'?await embedded(nonempty[0],w):para(inline(ts,w)));break}
@@ -58,7 +65,7 @@ async function blocks(tokens,w){
 export async function readMarkdown(text){
  if(typeof text!=='string'||text.length>100*1024*1024)throw Error('Markdown exceeds 100 MB limit.');
  const w=new Set(),tokens=marked.lexer(text,{gfm:true,breaks:false});
- if(Object.keys(tokens.links||{}).length)w.add('Reference-style link definitions are normalised on export.');
+ // Reference definitions are syntactic indirection; used links are already resolved by Marked.
  const nodes=await blocks(tokens,w);
  const doc=N.doc.createAndFill(null,nodes.length?nodes:[para()]);if(!doc)throw Error('Markdown cannot be represented.');doc.check();return {doc,warnings:[...w]};
 }
@@ -73,15 +80,18 @@ function inlineOut(node,w){
   let s=escapeText(core);
   if(code){const fence=ticks(raw),pad=/^[\x60 ]|[\x60 ]$/.test(raw)?' ':'';s=fence+pad+raw+pad+fence}
   for(const m of marks.filter(m=>m.type!==M.code&&m.type!==M.link).reverse()){
-   if(m.type===M.strong)s='**'+s+'**';else if(m.type===M.em)s='*'+s+'*';else if(m.type===M.strike)s='~~'+s+'~~';else w.add('Underline, highlight, superscript and subscript are not standard Markdown; exported as text.');
+   if(m.type===M.strong)s='**'+s+'**';else if(m.type===M.em)s='*'+s+'*';else if(m.type===M.strike)s='~~'+s+'~~';else if(['underline','highlight','superscript','subscript'].includes(m.type.name)){const tag={underline:'u',highlight:'mark',superscript:'sup',subscript:'sub'}[m.type.name];s='<'+tag+'>'+s+'</'+tag+'>'}else w.add('Unsupported inline mark: '+m.type.name);
   }
   const link=marks.find(m=>m.type===M.link);if(link)s='['+s+'](<'+link.attrs.href.replace(/>/g,'%3E').replace(/</g,'%3C')+'>)';
   return code?s:leading+s+trailing;
  }).join('');
 }
-function documentText(doc,mode,w,assets){
+function documentText(doc,mode,w,assets,htmlNodes=new Set()){
+ const assetRefs=new Map();
  let imageIndex=0;
+ const imageHref=src=>{if(mode!=='assets')return src;if(assetRefs.has(src))return assetRefs.get(src);const data=dataToBytes(src);if(!data)throw Error('Invalid embedded image.');const href='assets/image-'+String(++imageIndex).padStart(3,'0')+'.'+imageTypes[data.mime];assets[href]=data.bytes;assetRefs.set(src,href);return href};
  const write=n=>{
+  if(htmlNodes.has(n))return blockHTML(n,imageHref);
   switch(n.type.name){
    case 'paragraph':return inlineOut(n,w);
    case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w);
@@ -92,7 +102,7 @@ function documentText(doc,mode,w,assets){
     return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+'. ':n.type===N.task_list?'- ['+(li.attrs.checked?'x':' ')+'] ':'- ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
      for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
    case 'image_block':{const a=n.attrs,data=dataToBytes(a.src);if(!data){w.add('Invalid embedded image omitted.');return escapeText(a.alt||'[Image]')}
-    let href=a.src;if(mode==='assets'){href='assets/image-'+String(++imageIndex).padStart(3,'0')+'.'+imageTypes[data.mime];assets[href]=data.bytes}
+    let href=imageHref(a.src);
     if(a.align!=='center')w.add('Custom image alignment is not standard Markdown.');
     const title=a.caption?' "'+a.caption.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ')+'"':'';
     return '!['+escapeText(a.alt)+']('+href+title+')'}
@@ -106,8 +116,26 @@ function documentText(doc,mode,w,assets){
 }
 function equivalent(a,b){const norm=doc=>{const nodes=kids(doc);while(nodes.length>1&&nodes.at(-1).type===N.paragraph&&!nodes.at(-1).content.size)nodes.pop();return N.doc.create(null,nodes)};return norm(a).eq(norm(b))}
 export async function exportMarkdown(doc,mode='embedded',name='Document'){
- const w=new Set(),assets={},text=documentText(doc,mode,w,assets),reopened=await readMarkdown(mode==='embedded'?text:documentText(doc,'embedded',w,{}));
- reopened.warnings.forEach(x=>w.add(x));if(!equivalent(doc,reopened.doc))w.add('Some formatting, blank lines, image sizing or structure cannot round-trip through standard Markdown.');
+ const htmlNodes=new Set(),nodes=kids(doc);
+ // Find only blocks requiring HTML. A native round-trip is the criterion,
+ // not the presence of formatting that might be expressible in Markdown.
+ for(const n of nodes){
+  const one=N.doc.create(null,[n]),warnings=new Set();
+  const candidate=documentText(one,'embedded',warnings,{});
+  const parsed=await readMarkdown(candidate);
+  if(warnings.size||parsed.warnings.length||!equivalent(one,parsed.doc))htmlNodes.add(n);
+ }
+ let w=new Set(),assets={},text=documentText(doc,'embedded',w,{},htmlNodes),reopened=await readMarkdown(text);
+ // Adjacent lists and ambiguous delimiters can interact across block boundaries.
+ if(!equivalent(doc,reopened.doc)||reopened.warnings.length||w.size){
+  nodes.forEach(n=>htmlNodes.add(n));w=new Set();text=documentText(doc,'embedded',w,{},htmlNodes);reopened=await readMarkdown(text);
+ }
+ reopened.warnings.forEach(x=>w.add(x));
+ if(!equivalent(doc,reopened.doc)){
+  const a=kids(doc),b=kids(reopened.doc),i=a.findIndex((n,i)=>!b[i]||!n.eq(b[i]));
+  w.add('Cannot preserve '+(a[i]?.type.name.replaceAll('_',' ')||'document structure')+' at block '+(Math.max(0,i)+1)+'.');
+ }
+ if(mode==='assets')text=documentText(doc,mode,w,assets,htmlNodes);
  const blob=mode==='assets'?new Blob([zip({[name+'.md']:text,...assets})],{type:'application/zip'}):new Blob([text],{type:'text/markdown;charset=utf-8'});
  return {text,blob,warnings:[...w],safe:w.size===0};
 }
