@@ -39,13 +39,22 @@ export function installPanels({view,registry,prefs,persistPrefs,applyPreferences
     }
     for(const n of Object.values(fields))n.addEventListener('change',update);
     body.append(line(button('Reset appearance',()=>{setAppearance(defaultAppearance);render()})));
+    section('Colors');
+    const colors=formGrid(),root=getComputedStyle(document.documentElement);
+    const hex=v=>{const m=v.match(/\d+/g);return v.startsWith('#')?v:m?.length>=3?'#'+m.slice(0,3).map(x=>Number(x).toString(16).padStart(2,'0')).join(''):'#ffffff'};
+    const background=input(prefs.colors?.background||hex(root.getPropertyValue('--bg').trim()),'color'),text=input(prefs.colors?.text||hex(root.getPropertyValue('--ink').trim()),'color');
+    background.dataset.field='background';text.dataset.field='textColor';
+    const updateColors=()=>{prefs.colors={background:background.value,text:text.value};applyPreferences();persistPrefs()};
+    background.oninput=updateColors;text.oninput=updateColors;
+    colors.append(label('Background',background),label('Text',text));
+    body.append(line(button('Use theme colors',()=>{delete prefs.colors;applyPreferences();persistPrefs();render()})));
     section('Editor preferences');
     const ag=formGrid(),canvas=input(prefs.canvasWidth,'number',{min:440,max:1200,step:20});
     canvas.onchange=()=>{if(!canvas.checkValidity())return; prefs.canvasWidth=Number(canvas.value);applyPreferences();persistPrefs()};
     ag.append(label('Canvas width (px)',canvas));
     const outline=document.createElement('select');for(const [k,n] of [['true','Show'],['false','Hide']]){const o=document.createElement('option');o.value=k;o.textContent=n;outline.append(o)}
     outline.value=String(prefs.outline!==false);outline.onchange=()=>{prefs.outline=outline.value==='true';applyPreferences();persistPrefs()};ag.append(label('Desktop outline',outline));
-    body.append(button('Reset editor preferences',()=>{prefs.canvasWidth=720;prefs.outline=true;setAppearance(defaultAppearance);render()}));
+    body.append(button('Reset editor preferences',()=>{prefs.canvasWidth=720;prefs.outline=true;delete prefs.colors;setAppearance(defaultAppearance);render()}));
   }
   function renderShortcuts(){
     const search=input('','search',{placeholder:'Search commands…'});search.id='shortcutSearch';body.append(search);

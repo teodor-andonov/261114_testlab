@@ -12,6 +12,7 @@ import {pickOpen,pickSave,docxName,writeFile,chooseDestination,fileFormat,baseNa
 import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
+import {readPlainText,exportPlainText} from './plain-text.js';
 import {installPrint} from './print.js';
 import {imagePreviewOpen} from './image-preview.js';
 import {publicationHTML} from './publication.js';
@@ -26,7 +27,15 @@ const registry=createCommands(prefs.shortcuts&&typeof prefs.shortcuts==='object'
 let originalStyles=normalizeStyles(),panels,sourceFormat='docx',localFiles,filePanel,protectedSource=null;
 prefs.appearance=normalizeAppearance(prefs.appearance);
 function persistPrefs(){prefs.shortcuts=registry.overrides();savePreferences(storage,PREF_KEY,prefs)}
-function applyPreferences(){applyAppearance(document.querySelector('.paper'),prefs.appearance);document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
+function applyColors(){
+ const root=document.documentElement,style=root.style,c=prefs.colors;
+ for(const key of ['--bg','--ink','--muted','--line','--hover','--panel','--select'])style.removeProperty(key);
+ if(c&&/^#[0-9a-f]{6}$/i.test(c.background)&&/^#[0-9a-f]{6}$/i.test(c.text)){
+  style.setProperty('--bg',c.background);style.setProperty('--ink',c.text);
+  for(const [key,amount] of [['--muted',60],['--line',14],['--hover',7],['--panel',3],['--select',20]])style.setProperty(key,'color-mix(in srgb, '+c.text+' '+amount+'%, '+c.background+')');
+ }
+}
+function applyPreferences(){applyColors();applyAppearance(document.querySelector('.paper'),prefs.appearance);document.documentElement.style.setProperty('--canvas-width',Math.max(440,Math.min(1200,Number(prefs.canvasWidth)||720))+'px');document.body.classList.toggle('outline-closed',prefs.outline===false);$('outlineToggle').setAttribute('aria-expanded',String(prefs.outline!==false));}
 function setAppearance(next){prefs.appearance=normalizeAppearance(next);applyPreferences();persistPrefs()}
 let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false;
 function tell(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,9000)}
@@ -34,6 +43,7 @@ function status(s){$('state').textContent=s}
 function refresh(mark=false){
   if(mark){dirty=true;status(assessment.safe?'Unsaved':'Unsaved · copy only');queueDraft()}
   $('crumb').textContent=title.value.trim()||'Untitled';
+  document.title=(title.value.trim()||'Untitled')+' — Doc Editor';
   const nav=$('headings');nav.replaceChildren();
   for(const h of view.dom.querySelectorAll('h1,h2,h3,h4,h5,h6')){
     const b=document.createElement('button');b.textContent=[...h.childNodes].filter(n=>!(n.nodeType===1&&n.classList.contains('section-toggle'))).map(n=>n.textContent).join('')||'Untitled heading';b.style.paddingLeft=(8+(Number(h.tagName[1])-1)*12)+'px';
@@ -120,9 +130,16 @@ registry.add({id:'selectTable',label:'Select table cells',glyph:'▦',group:'tab
 const openFile=guard(async(file,newHandle=null)=>{
   if(!file||!canReplace())return;
   const before=view.state.doc, beforeTitle=title.value;
-  const kind=fileFormat(file.name);if(!kind)throw Error('Choose a .docx or .md file.');
+  const kind=fileFormat(file.name);if(!kind)throw Error('Choose a .docx, .md or .txt file.');
   if(file.size>100*1024*1024)throw Error('Document exceeds 100 MB limit.');
   const bytes=await file.arrayBuffer();
+  if(kind==='txt'){
+    const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes),doc=readPlainText(text);
+    if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
+    reset(doc,baseName(file.name),newHandle,bytes,{safe:true},file.name,defaultStyles,'txt');
+    if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});else{clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save creates a separate file.')}
+    return true;
+  }
   if(kind==='md'){
     const parsed=await readMarkdown(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),roundtrip=await exportMarkdown(parsed.doc);
     if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
@@ -161,28 +178,47 @@ function checkedParts(doc,outputStyles){
   return parts;
 }
 const saveDoc=guard(async(as=false)=>{
-  const revision=view.state.doc,revisionTitle=title.value,format=sourceFormat;
-  const md=format==='md'?await exportMarkdown(revision):null,copyOnly=!assessment.safe||!!md&&!md.safe,detached=!!baseline&&!handle;
-  const name=exportName(title.value+(copyOnly||detached||protectedSource?' copy':''),format),fixedStyles=normalizeStyles(defaultStyles);
-  let target=handle;
-  if(as||!target||copyOnly){
-    if(copyOnly&&!confirm((md?'Markdown conversion may omit unsupported features. '+[...new Set([...(assessment.warnings||[]),...md.warnings])].join(' '):'This document contains unsupported Word features.')+'\nSave a separate editable copy? The original will remain unchanged.'))return;
-    target=await pickSave(name,globalThis,format);
+  const revision=view.state.doc,revisionTitle=title.value,detached=!!baseline&&!handle,fixedStyles=normalizeStyles(defaultStyles);
+  const renamed=!!originalName&&baseName(revisionTitle)!==baseName(originalName);
+  let target=handle,format=sourceFormat;
+  const initialMD=format==='md'?await exportMarkdown(revision):null;
+  const copyOnly=!assessment.safe||!!initialMD&&!initialMD.safe;
+  if(as||!target||copyOnly||renamed){
+    if(copyOnly&&!confirm('Some source content cannot be safely overwritten. Save a separate editable copy? '+(assessment.warnings||[]).concat(initialMD?.warnings||[]).join(' ')))return;
+    const name=exportName(revisionTitle+(copyOnly||detached||protectedSource?' copy':''),format);
+    target=await pickSave(name,globalThis,format,true);
     if(!target){
       if(globalThis.showSaveFilePicker)return;
-      if(!confirm('Download a separate copy? Do not replace the original file.'))return;
-      download(md?.blob||exportPackage(checkedParts(revision,fixedStyles)),name);return;
-    }
+      const choice=prompt('Save as format: docx, md or txt',format);if(choice===null)return;
+      format=choice.trim().toLowerCase();if(!['docx','md','txt'].includes(format))throw Error('Choose docx, md or txt.');
+      if(!confirm('Download a separate file? Do not replace the original if it cannot be safely overwritten.'))return;
+    }else format=fileFormat(target.name);
   }
-  if(fileFormat(target.name)!==format)throw Error('Choose a .'+format+' filename.');
-  await assertRecoveryDestination(target,protectedSource);
-  if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
-  const expected=await chooseDestination(target,handle,{...assessment,safe:!copyOnly},baseline),outputStyles=expected!==null?originalStyles:fixedStyles,blob=md?.blob||exportPackage(checkedParts(revision,outputStyles));
+  if(!format)throw Error('Choose a .docx, .md or .txt filename.');
+  if(target){
+    await assertRecoveryDestination(target,protectedSource);
+    if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
+  }
+  const expected=target?await chooseDestination(target,handle,{...assessment,safe:!copyOnly},baseline):null;
+  const outputStyles=expected!==null&&format==='docx'?originalStyles:fixedStyles;
+  let blob,lossy=false;
+  if(format==='md'){
+    const md=format===sourceFormat&&initialMD?initialMD:await exportMarkdown(revision);
+    if(!md.safe){if(expected!==null)throw Error('Markdown cannot preserve: '+md.warnings.join(' ')+' Save As a separate file.');if(!confirm('Markdown export limitations:\n'+md.warnings.join('\n')+'\nSave a separate copy?'))return;lossy=true}
+    blob=md.blob;
+  }else if(format==='txt'){
+    const previous=expected!==null?new TextDecoder().decode(expected):'',ending=previous.includes('\r\n')&&!previous.replace(/\r\n/g,'').includes('\n')?'\r\n':'\n';
+    const plain=exportPlainText(revision,ending);
+    if(!plain.plain){if(expected!==null)throw Error('Plain text cannot retain formatting or images. Use Save As to save a rich document, or a separate TXT copy.');if(!confirm('TXT cannot retain formatting, images or structured blocks. Save a separate plain-text copy?'))return;lossy=true}
+    blob=plain.blob;
+  }else blob=exportPackage(checkedParts(revision,outputStyles));
+  if(!target){download(blob,exportName(revisionTitle+(copyOnly||detached||protectedSource?' copy':''),format));return}
   await writeFile(target,blob,expected);
   localFiles?.remember(target,format).catch(()=>{});
-  if(md&&copyOnly){tell('Saved separate Markdown copy. Current document remains unchanged.');return}
-  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;originalStyles=outputStyles;protectedSource=null;
-  if(revision===view.state.doc&&revisionTitle===title.value)clean('Saved');else{dirty=true;status('Unsaved');queueDraft()}
+  if(lossy){tell('Saved separate copy with format limitations. Current document remains unchanged.');return}
+  handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;sourceFormat=format;originalStyles=outputStyles;protectedSource=null;
+  if(revisionTitle===title.value)title.value=baseName(target.name);
+  if(revision===view.state.doc&&title.value===baseName(target.name))clean('Saved');else{dirty=true;status('Unsaved');queueDraft()}
   tell('Saved '+originalName);
 });
 const exportMd=guard(async(mode='embedded')=>{
@@ -228,7 +264,7 @@ for(const c of [
   {id:'exportMarkdown',label:'Export Markdown (embedded images)',glyph:'↓',run:()=>exportMd()},
   {id:'exportMarkdownAssets',label:'Export Markdown + images (ZIP)',glyph:'↓',run:()=>exportMd('assets')},
   {id:'exportDOCX',label:'Export DOCX copy',glyph:'↓',run:exportWord},
-  {id:'exportPDF',label:'Print / Save as PDF',glyph:'↓',run:()=>printDocument()},
+  {id:'exportPDF',label:'Export PDF',glyph:'↓',run:()=>printDocument()},
   {id:'exportHTML',label:'Export HTML',glyph:'↓',run:()=>exportPublication('html')},
   {id:'exportSVG',label:'Export SVG',glyph:'↓',run:()=>exportPublication('svg')},
   {id:'exportPNG',label:'Export PNG',glyph:'↓',run:()=>exportPublication('png')},
@@ -256,7 +292,7 @@ const recover=guard(async(key)=>{
  let recovered=false;
  await localFiles.useDraft(key,async record=>{
   const doc=schema.nodeFromJSON(record.doc);doc.check();
-  reset(doc,record.name||'Untitled',null,null,{safe:true},'',defaultStyles,record.format==='md'?'md':'docx');
+  reset(doc,record.name||'Untitled',null,null,{safe:true},'',defaultStyles,['md','txt'].includes(record.format)?record.format:'docx');
   protectedSource={name:record.sourceName||'',handle:record.sourceHandle||null};
   refresh(true);
   // Keep the previous snapshot if the new recovery write fails.
@@ -350,6 +386,6 @@ title.oninput=()=>refresh(true);
 $('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=toggleOutline;$('findButton').onclick=()=>registry.run('find');$('settingsButton').onclick=()=>registry.run('settings');$('shortcutsButton').onclick=()=>registry.run('shortcuts');
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)openFile(f)};
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(f.type.startsWith('image/')){if(!view.dom.contains(e.target))insertImages(view,[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/')),tell);return}if(!fileFormat(f.name)){tell('Choose a .docx or .md file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
+document.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){e.preventDefault();if(f.type.startsWith('image/')){if(!view.dom.contains(e.target))insertImages(view,[...e.dataTransfer.files].filter(x=>x.type.startsWith('image/')),tell);return}if(!fileFormat(f.name)){tell('Choose a .docx, .md or .txt file.');return}const item=e.dataTransfer.items?.[0];if(item?.getAsFileSystemHandle){item.getAsFileSystemHandle().then(h=>openFile(f,h?.kind==='file'?h:null)).catch(()=>openFile(f))}else openFile(f)}});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 refresh();

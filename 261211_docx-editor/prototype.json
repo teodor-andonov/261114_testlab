@@ -1,6 +1,6 @@
 {
-  "title": "DOCX Editor",
-  "description": "Minimal local document editor with Word and Markdown editing and HTML, PDF, SVG and PNG exports.",
+  "title": "Doc Editor",
+  "description": "Minimal local-first Word, Markdown and text editor with HTML, PDF, SVG and PNG exports.",
   "category": "Web app",
   "status": "Active",
   "tags": [
@@ -9,6 +9,6 @@
     "Editor"
   ],
   "icon": "notebook-pen",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "standalonePath": "docx-editor"
 }

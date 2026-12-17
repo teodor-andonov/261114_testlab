@@ -90,16 +90,16 @@ function documentText(doc,mode,w,assets,htmlNodes=new Set()){
  const assetRefs=new Map();
  let imageIndex=0;
  const imageHref=src=>{if(mode!=='assets')return src;if(assetRefs.has(src))return assetRefs.get(src);const data=dataToBytes(src);if(!data)throw Error('Invalid embedded image.');const href='assets/image-'+String(++imageIndex).padStart(3,'0')+'.'+imageTypes[data.mime];assets[href]=data.bytes;assetRefs.set(src,href);return href};
- const write=n=>{
+ const write=(n,listMarker=null)=>{
   if(htmlNodes.has(n))return blockHTML(n,imageHref);
   switch(n.type.name){
    case 'paragraph':return inlineOut(n,w);
    case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w);
    case 'horizontal_rule':return '---';
    case 'code_block':{const f=ticks(n.textContent,3);return f+languageName(n.attrs.language)+'\n'+n.textContent+'\n'+f}
-   case 'blockquote':return kids(n).map(write).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
+   case 'blockquote':return kids(n).map(n=>write(n)).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
    case 'bullet_list':case 'ordered_list':case 'task_list':
-    return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+'. ':n.type===N.task_list?'- ['+(li.attrs.checked?'x':' ')+'] ':'- ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
+    return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+(listMarker||'.')+' ':n.type===N.task_list?(listMarker||'-')+' ['+(li.attrs.checked?'x':' ')+'] ':(listMarker||'-')+' ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
      for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
    case 'image_block':{const a=n.attrs,data=dataToBytes(a.src);if(!data){w.add('Invalid embedded image omitted.');return escapeText(a.alt||'[Image]')}
     let href=imageHref(a.src);
@@ -107,14 +107,22 @@ function documentText(doc,mode,w,assets,htmlNodes=new Set()){
     const title=a.caption?' "'+a.caption.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ')+'"':'';
     return '!['+escapeText(a.alt)+']('+href+title+')'}
    case 'table':{const rows=kids(n),width=Math.max(...rows.map(r=>r.childCount));if(rows[0]&&kids(rows[0]).some(c=>c.type!==N.table_header))w.add('Markdown requires a header row; first row becomes header.');
-    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(write).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
+    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(n=>write(n)).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
     return rows.length?[line(rows[0]),'| '+Array(width).fill('---').join(' | ')+' |',...rows.slice(1).map(line)].join('\n'):''}
    default:w.add('Unsupported block exported as text.');return escapeText(n.textContent);
   }
  };
- return kids(doc).map(write).join('\n\n').trimEnd()+'\n';
+ let previous=null,marker=null;
+ return kids(doc).map(n=>{
+  let m=null;if(['bullet_list','task_list','ordered_list'].includes(n.type.name)){
+   const group=n.type===N.ordered_list?'ordered':'unordered';
+   m=group==='ordered'?(previous===group&&marker==='.'?')':'.'):(previous===group&&marker==='-'?'+':'-');
+   previous=group;marker=m;
+  }else{previous=null;marker=null}
+  return write(n,m);
+ }).join('\n\n').trimEnd()+'\n';
 }
-function equivalent(a,b){const norm=doc=>{const nodes=kids(doc);while(nodes.length>1&&nodes.at(-1).type===N.paragraph&&!nodes.at(-1).content.size)nodes.pop();return N.doc.create(null,nodes)};return norm(a).eq(norm(b))}
+function equivalent(a,b){const norm=doc=>{const nodes=kids(doc).filter(n=>n.type!==N.paragraph||n.content.size);return N.doc.create(null,nodes.length?nodes:[para()])};return norm(a).eq(norm(b))}
 export async function exportMarkdown(doc,mode='embedded',name='Document'){
  const htmlNodes=new Set(),nodes=kids(doc);
  // Find only blocks requiring HTML. A native round-trip is the criterion,
@@ -128,11 +136,18 @@ export async function exportMarkdown(doc,mode='embedded',name='Document'){
  let w=new Set(),assets={},text=documentText(doc,'embedded',w,{},htmlNodes),reopened=await readMarkdown(text);
  // Adjacent lists and ambiguous delimiters can interact across block boundaries.
  if(!equivalent(doc,reopened.doc)||reopened.warnings.length||w.size){
-  nodes.forEach(n=>htmlNodes.add(n));w=new Set();text=documentText(doc,'embedded',w,{},htmlNodes);reopened=await readMarkdown(text);
+  // Resolve only mismatching neighbouring blocks, never convert unrelated content.
+  for(let attempts=0;attempts<nodes.length&&!equivalent(doc,reopened.doc);attempts++){
+   const a=nodes.filter(n=>n.type!==N.paragraph||n.content.size),b=kids(reopened.doc).filter(n=>n.type!==N.paragraph||n.content.size);
+   const i=a.findIndex((n,j)=>!b[j]||!n.eq(b[j]));
+   const candidate=[a[i],a[i-1],a[i+1]].find(n=>n&&!htmlNodes.has(n));
+   if(!candidate)break;
+   htmlNodes.add(candidate);w=new Set();text=documentText(doc,'embedded',w,{},htmlNodes);reopened=await readMarkdown(text);
+  }
  }
  reopened.warnings.forEach(x=>w.add(x));
  if(!equivalent(doc,reopened.doc)){
-  const a=kids(doc),b=kids(reopened.doc),i=a.findIndex((n,i)=>!b[i]||!n.eq(b[i]));
+  const a=kids(doc).filter(n=>n.type!==N.paragraph||n.content.size),b=kids(reopened.doc).filter(n=>n.type!==N.paragraph||n.content.size),i=a.findIndex((n,i)=>!b[i]||!n.eq(b[i]));
   w.add('Cannot preserve '+(a[i]?.type.name.replaceAll('_',' ')||'document structure')+' at block '+(Math.max(0,i)+1)+'.');
  }
  if(mode==='assets')text=documentText(doc,mode,w,assets,htmlNodes);

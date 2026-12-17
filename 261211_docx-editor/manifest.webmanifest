@@ -1,7 +1,7 @@
 {
   "id": "/261114_testlab/docx-editor/",
-  "name": "DOCX Editor",
-  "short_name": "DOCX Editor",
+  "name": "Doc Editor",
+  "short_name": "Doc Editor",
   "description": "Minimal local-first document editor",
   "start_url": "./",
   "scope": "./",
@@ -37,9 +37,30 @@
       "accept": {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
           ".docx"
+        ],
+        "text/markdown": [
+          ".md",
+          ".markdown"
+        ],
+        "text/plain": [
+          ".txt"
         ]
       },
-      "launch_type": "multiple-clients"
+      "launch_type": "multiple-clients",
+      "icons": [
+        {
+          "src": "./icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any"
+        },
+        {
+          "src": "./icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
     }
   ]
 }
