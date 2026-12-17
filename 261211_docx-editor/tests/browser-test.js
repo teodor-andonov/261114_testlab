@@ -285,6 +285,7 @@ try{
  check(extendedOut.safe&&extended.doc.eq((await readMarkdown(extendedOut.text)).doc)&&extendedOut.text.includes('<table'),'Rich Markdown round-trip '+JSON.stringify(extendedOut.warnings));
  const refs=await readMarkdown('[Link][id]\n\n[id]: https://example.com');check(!refs.warnings.length&&(await exportMarkdown(refs.doc)).safe,'Reference link normalisation is safe');
  const hostile=await readMarkdown('<p onclick="alert(1)">Unsafe</p>\n\n<img src="https://example.invalid/pixel.png">');check(hostile.warnings.length>=2&&!hostile.doc.content.content.some(n=>n.type.name==='image_block'),'Unsupported HTML attributes and external images are inert');
+ const allRich=await exportMarkdown(combinedDoc);check(allRich.safe&&combinedDoc.eq((await readMarkdown(allRich.text)).doc),'Combined document DOCX and extended Markdown preserve same model '+JSON.stringify(allRich.warnings));
  const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
@@ -300,6 +301,7 @@ try{
  const png=await exportPNG(combinedDoc,()=>true);
  const bytes=new Uint8Array(await png.blob.arrayBuffer()),dims=new DataView(bytes.buffer);
  check(bytes[0]===137&&dims.getUint32(16)===png.width&&dims.getUint32(20)===png.height,'PNG actual encoded dimensions');
+ const bitmap=await createImageBitmap(png.blob),canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<200||pixels[i+1]<200||pixels[i+2]<200)ink++;check(ink>100,'PNG contains rendered nonblank content');canvas.width=canvas.height=1;
  check(pngDimensions(794,30000).reduced,'Long document PNG resolution budget');
  const tall=schema.nodes.doc.create(null,Array.from({length:100},(_,i)=>schema.nodes.paragraph.create(null,schema.text('Publication paragraph '+i))));
  const long=await exportSVG(tall);check(long.height>2000&&long.text.includes('Publication paragraph 99'),'Continuous SVG contains final paragraph');

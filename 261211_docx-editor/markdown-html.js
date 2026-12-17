@@ -74,5 +74,6 @@ export function blockHTML(node,imageHref){
   const w=cell.getAttribute('data-colwidth').split(',').map(Number);
   if(w.length===1&&w[0]>0){cell.style.width=w[0]+'px';cell.removeAttribute('data-colwidth')}
  }
- return box.innerHTML;
+ // Keep an HTML block on one source line even with multiline code/captions.
+ return box.innerHTML.replace(/\r/g,'&#13;').replace(/\n/g,'&#10;');
 }
