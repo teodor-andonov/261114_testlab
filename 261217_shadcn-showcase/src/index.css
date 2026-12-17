@@ -129,3 +129,7 @@
     @apply bg-background text-foreground font-sans;
   }
 }
+
+/* Keep the official block’s fixed desktop sidebar below the showcase tab strip. */
+.official-dashboard [data-slot="sidebar-container"] { top: 3rem; height: calc(100svh - 3rem); }
+.official-dashboard [data-slot="sidebar-wrapper"] { min-height: calc(100svh - 3rem); }
