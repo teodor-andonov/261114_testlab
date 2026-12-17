@@ -176,6 +176,45 @@ try{
   await until(()=>evaluate("document.querySelector('#localFiles').textContent.includes('No recent files.')"),5000);
   await evaluate("document.querySelector('#localFiles').close()");
   console.log('Offline crash recovery: full draft including image restored, original protected, separate save clears draft, recent files reopen and clear');
+  // Actual separate browser pages, shared file handles, offline and unsaved content.
+  await send('Runtime.evaluate',{expression:"(async()=>{const dir=await navigator.storage.getDirectory();window.__shared=await dir.getFileHandle('multi-window.md',{create:true});const w=await window.__shared.createWritable();await w.write('Original window content.');await w.close();window.showOpenFilePicker=async()=>[window.__shared]})()",awaitPromise:true});
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('#title').value==='multi-window'&&document.querySelector('#state').textContent==='Opened local file'"),10000);
+  await evaluate("(()=>{const ed=document.querySelector('.ProseMirror');ed.focus();const r=document.createRange();r.selectNodeContents(ed.lastElementChild);r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
+  await delay(150);await send('Input.insertText',{text:' UNSAVED OWNER EDIT'});
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Unsaved'&&document.querySelector('.ProseMirror').textContent.includes('UNSAVED OWNER EDIT')"),5000);
+  const {targetId:secondId}=await send('Target.createTarget',{url:'about:blank'});
+  const secondTarget=await until(async()=>{const rows=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();return rows.find(x=>x.id===secondId)},5000);
+  const secondSocket=new WebSocket(secondTarget.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{secondSocket.addEventListener('open',resolve,{once:true});secondSocket.addEventListener('error',reject,{once:true})});
+  const secondPending=new Map();let secondSequence=0;
+  secondSocket.addEventListener('message',event=>{const m=JSON.parse(event.data),p=secondPending.get(m.id);if(p){secondPending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}});
+  const secondSend=(method,params={})=>new Promise((resolve,reject)=>{const id=++secondSequence;secondPending.set(id,{resolve,reject});secondSocket.send(JSON.stringify({id,method,params}))});
+  const secondEval=async expression=>(await secondSend('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true})).result?.value;
+  try{
+   await secondSend('Network.enable');await secondSend('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+   await secondSend('Page.navigate',{url:base+'docx-editor/'});
+   await until(()=>secondEval("!!document.querySelector('.ProseMirror')&&!!navigator.serviceWorker.controller"),10000);
+   await secondEval("(async()=>{const dir=await navigator.storage.getDirectory();window.__shared=await dir.getFileHandle('multi-window.md');window.showOpenFilePicker=async()=>[window.__shared];window.showSaveFilePicker=async()=>window.__shared;return true})()");
+   await secondEval("document.querySelector('#open').click()");
+   await until(()=>secondEval("document.querySelector('#notice').textContent.includes('Document already open')"),10000);
+   if(await secondEval("document.querySelector('#title').value!==''||document.querySelector('.ProseMirror').textContent!==''"))throw Error('Duplicate opened competing document');
+   if(!await evaluate("document.querySelector('#state').textContent==='Unsaved'&&document.querySelector('.ProseMirror').textContent.includes('UNSAVED OWNER EDIT')"))throw Error('Duplicate changed unsaved owner');
+   await secondEval("document.querySelector('#save').click()");
+   await until(()=>secondEval("document.querySelector('#notice').textContent.includes('Document already open')"),10000);
+   if(await secondEval("window.__shared.getFile().then(f=>f.text())")!=='Original window content.')throw Error('Duplicate Save overwrote owner file');
+   // Switching the owner to a new document releases its file claim.
+   await evaluate("document.querySelector('#commands').click()");
+   await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('New document')).click()");
+   await until(()=>evaluate("document.querySelector('#state').textContent==='New document'"),10000);
+   await secondEval("document.querySelector('#open').click()");
+   await until(()=>secondEval("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('#title').value==='multi-window'"),10000);
+   console.log('Offline multi-window: duplicate open and Save blocked, unsaved owner preserved, released file reopens');
+  }finally{secondSocket.close();await send('Target.closeTarget',{targetId:secondId})}
+  // A closed owner releases its lifetime lock even without an explicit New command.
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('#title').value==='multi-window'"),10000);
+  console.log('Closed browser window ownership reclaimed');
   await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   console.log('Offline PWA: assembled app and shared UI load, native local DOCX save and reopen work without network');
   console.log('Chromium migration: old root worker retired, new gallery worker active, legacy URL preserves query/hash, editor and Home link resolve');

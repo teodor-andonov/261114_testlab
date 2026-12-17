@@ -13,12 +13,19 @@ function workerRequest(message,timeout=1200){
 export function createOpenDocuments({dbName='testlab-doc-editor-open-v1',locks=navigator.locks,notify=()=>{},windowFocus=()=>window.focus(),channelFactory=name=>new BroadcastChannel(name),worker=workerRequest}={}){
  const owner=crypto.randomUUID(),prefix=dbName+':owner:',mutex=dbName+':registry';
  let dbPromise,ready,unlock,active=null,lastDuplicate=null,clientId=null,closed=false;
- const owned=new Set();
+ const owned=new Set(),focusReplies=new Map();
  const channel=typeof BroadcastChannel==='function'?channelFactory(dbName):null;
- if(channel)channel.onmessage=e=>{
-  if(e.data?.type==='focus'&&e.data.owner===owner&&owned.has(e.data.id)){
+ if(channel)channel.onmessage=async e=>{
+  const m=e.data;
+  if(m?.type==='focus'&&m.owner===owner&&owned.has(m.id)){
    windowFocus();notify('This document is already open here.');
-  }
+   if(m.request){
+    // A file may have been opened before the service worker acquired control.
+    // Resolve its current client ID from the live owner rather than a stale guess.
+    const id=(await worker({action:'identify'}))?.clientId||clientId;
+    channel.postMessage({type:'focus-reply',request:m.request,clientId:id,focused:document.hasFocus()});
+   }
+  }else if(m?.type==='focus-reply')focusReplies.get(m.request)?.(m);
  };
  function db(){return dbPromise??=new Promise((resolve,reject)=>{
   const request=indexedDB.open(dbName,1);
@@ -75,8 +82,17 @@ export function createOpenDocuments({dbName='testlab-doc-editor-open-v1',locks=n
  async function focus(row){
   if(!row)return false;
   lastDuplicate=row;
-  channel?.postMessage({type:'focus',owner:row.owner,id:row.id});
-  const result=row.clientId?await worker({action:'focus',clientId:row.clientId}):null;
+  let id=row.clientId,reply=null;
+  if(channel&&!id){
+   reply=await new Promise(resolve=>{
+    const request=crypto.randomUUID(),finish=value=>{clearTimeout(timer);focusReplies.delete(request);resolve(value)};
+    const timer=setTimeout(()=>finish(null),1400);focusReplies.set(request,finish);
+    channel.postMessage({type:'focus',owner:row.owner,id:row.id,request});
+   });
+   id=reply?.clientId;
+  }else channel?.postMessage({type:'focus',owner:row.owner,id:row.id});
+  if(reply?.focused)return true;
+  const result=id?await worker({action:'focus',clientId:id}):null;
   return result?.focused===true;
  }
  async function retryFocus(){
