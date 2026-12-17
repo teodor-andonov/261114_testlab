@@ -200,7 +200,7 @@ try{
    await until(()=>secondEval("document.querySelector('#notice').textContent.includes('Document already open')"),10000);
    if(await secondEval("document.querySelector('#title').value!==''||document.querySelector('.ProseMirror').textContent!==''"))throw Error('Duplicate opened competing document');
    if(!await evaluate("document.querySelector('#state').textContent==='Unsaved'&&document.querySelector('.ProseMirror').textContent.includes('UNSAVED OWNER EDIT')"))throw Error('Duplicate changed unsaved owner');
-   await secondEval("document.querySelector('#save').click()");
+   await secondEval("document.querySelector('#notice').textContent='';document.querySelector('#save').click()");
    await until(()=>secondEval("document.querySelector('#notice').textContent.includes('Document already open')"),10000);
    if(await secondEval("window.__shared.getFile().then(f=>f.text())")!=='Original window content.')throw Error('Duplicate Save overwrote owner file');
    // Switching the owner to a new document releases its file claim.
@@ -211,6 +211,9 @@ try{
    await until(()=>secondEval("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('#title').value==='multi-window'"),10000);
    console.log('Offline multi-window: duplicate open and Save blocked, unsaved owner preserved, released file reopens');
   }finally{secondSocket.close();await send('Target.closeTarget',{targetId:secondId})}
+  // CDP closeTarget returns before the renderer has necessarily released its locks.
+  await send('Page.bringToFront');
+  await until(async()=>{const r=await send('Runtime.evaluate',{expression:"navigator.locks.query().then(s=>s.held.filter(l=>l.name.startsWith('testlab-doc-editor-open-v1:owner:')).length)",awaitPromise:true,returnByValue:true});return r.result.value===1},10000);
   // A closed owner releases its lifetime lock even without an explicit New command.
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('#title').value==='multi-window'"),10000);
