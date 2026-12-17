@@ -97,7 +97,7 @@ function documentText(doc,mode,w,assets,htmlNodes=new Set()){
    case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w);
    case 'horizontal_rule':return '---';
    case 'code_block':{const f=ticks(n.textContent,3);return f+languageName(n.attrs.language)+'\n'+n.textContent+'\n'+f}
-   case 'blockquote':return kids(n).map(write).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
+   case 'blockquote':return kids(n).map(n=>write(n)).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
    case 'bullet_list':case 'ordered_list':case 'task_list':
     return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+(listMarker||'.')+' ':n.type===N.task_list?(listMarker||'-')+' ['+(li.attrs.checked?'x':' ')+'] ':(listMarker||'-')+' ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
      for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
@@ -107,7 +107,7 @@ function documentText(doc,mode,w,assets,htmlNodes=new Set()){
     const title=a.caption?' "'+a.caption.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ')+'"':'';
     return '!['+escapeText(a.alt)+']('+href+title+')'}
    case 'table':{const rows=kids(n),width=Math.max(...rows.map(r=>r.childCount));if(rows[0]&&kids(rows[0]).some(c=>c.type!==N.table_header))w.add('Markdown requires a header row; first row becomes header.');
-    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(write).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
+    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(n=>write(n)).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
     return rows.length?[line(rows[0]),'| '+Array(width).fill('---').join(' | ')+' |',...rows.slice(1).map(line)].join('\n'):''}
    default:w.add('Unsupported block exported as text.');return escapeText(n.textContent);
   }

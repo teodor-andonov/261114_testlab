@@ -286,6 +286,14 @@ try{
  const refs=await readMarkdown('[Link][id]\n\n[id]: https://example.com');check(!refs.warnings.length&&(await exportMarkdown(refs.doc)).safe,'Reference link normalisation is safe');
  const hostile=await readMarkdown('<p onclick="alert(1)">Unsafe</p>\n\n<img src="https://example.invalid/pixel.png">');check(hostile.warnings.length>=2&&!hostile.doc.content.content.some(n=>n.type.name==='image_block'),'Unsupported HTML attributes and external images are inert');
  const allRich=await exportMarkdown(combinedDoc);check(allRich.safe&&combinedDoc.eq((await readMarkdown(allRich.text)).doc),'Combined document DOCX and extended Markdown preserve same model '+JSON.stringify(allRich.warnings));
+ const native=await readMarkdown('# Title\n\n**Bold** and *italic*.\n\n- First\n- Second\n\n<u>Underlined</u>');
+ const extraBlank=schema.nodes.paragraph.create();
+ const nativeDoc=schema.nodes.doc.create(null,[native.doc.child(0),extraBlank,...native.doc.content.content.slice(1)]);
+ const nativeOut=await exportMarkdown(nativeDoc);check(nativeOut.safe&&nativeOut.text.includes('# Title')&&nativeOut.text.includes('**Bold**')&&nativeOut.text.includes('- First')&&!nativeOut.text.includes('<p>')&&!nativeOut.text.includes('<ul>'),'Ordinary Markdown remains native despite blank lines and rich marks');
+ const {readPlainText,exportPlainText}=await import('../plain-text.js');
+ const plainSource='A literal **bold**\n\n- literal bullet\n';const plainDoc=readPlainText(plainSource);
+ check(exportPlainText(plainDoc).plain&&exportPlainText(plainDoc).text===plainSource,'TXT preserves literal characters, blank lines and trailing newline');
+ check(!exportPlainText(native.doc).plain,'TXT detects unsupported rich content');
  const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
@@ -296,6 +304,7 @@ try{
  const {exportSVG,exportPNG,pngDimensions}=await import('../publication-vector.js');
  const html=publicationHTML(combinedDoc,'Publication fixture');
  check(html.includes('<style>')&&html.includes('data:image/')&&!html.includes('<script'),'HTML embeds style and image bytes without scripts');
+ check(html.includes('class="html-outline"')&&html.includes('href="#heading-1"')&&html.includes('id="heading-1"'),'Exported HTML has heading navigation');
  check(html.includes('popovertarget=')&&html.includes('popover="auto"')&&html.includes('border-radius:8px'),'HTML export uses scriptless image preview and rounded corners');
  const previewFrame=document.createElement('iframe');previewFrame.srcdoc=html;previewFrame.style.cssText='position:fixed;left:-2000px;width:800px;height:800px';await new Promise(resolve=>{previewFrame.onload=resolve;document.body.append(previewFrame)});
  try{const pd=previewFrame.contentDocument,trigger=pd.querySelector('.image-preview-trigger'),panel=pd.querySelector('.publication-preview');check(!!trigger&&!!panel&&!panel.matches(':popover-open'),'Exported HTML preview starts closed');trigger.click();check(panel.matches(':popover-open'),'Exported HTML image opens native popover');panel.querySelector('.preview-close').click();check(!panel.matches(':popover-open'),'Exported HTML image preview closes')}finally{previewFrame.remove()}

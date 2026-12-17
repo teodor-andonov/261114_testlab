@@ -64,6 +64,19 @@ try{
   await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),10000);
+  // Save As chooses a new format, then ordinary Save preserves the actual handle.
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__txt=await root.getFileHandle('offline.txt',{create:true});window.showSaveFilePicker=async opts=>{if(!opts.types.some(t=>t.accept['text/plain']))throw Error('Missing TXT type');return window.__txt}})()",awaitPromise:true});
+  await evaluate("document.querySelector('#commands').click()");
+  await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Save As')).click()");
+  await until(()=>evaluate("document.querySelector('#notice').textContent==='Saved offline.txt'&&document.querySelector('#title').value==='offline'"),10000);
+  await send('Runtime.evaluate',{expression:"(async()=>{const w=await window.__txt.createWritable();await w.write('Literal **text**\\r\\n\\r\\nSecond line\\r\\n');await w.close();window.showOpenFilePicker=async()=>[window.__txt]})()",awaitPromise:true});
+  await evaluate("document.querySelector('#open').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('.ProseMirror').textContent.includes('Literal **text**')"),10000);
+  await evaluate("document.querySelector('#save').click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
+  const txt=await send('Runtime.evaluate',{expression:"window.__txt.getFile().then(f=>f.text())",awaitPromise:true,returnByValue:true});
+  if(txt.result.value!=='Literal **text**\r\n\r\nSecond line\r\n')throw Error('TXT save changed literal text or line endings');
+  console.log('Offline Save As TXT, literal text and CRLF preservation');
   // Open and save Markdown offline via the actual app and OPFS-backed picker.
   await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__md=await root.getFileHandle('offline.md',{create:true});const w=await window.__md.createWritable();await w.write('# Offline Markdown\\n\\nA <u>paragraph</u> with <mark>highlight</mark>.\\n\\n[Link][ref]\\n\\n[ref]: https://example.com\\n');await w.close();window.showOpenFilePicker=async()=>[window.__md]})()",awaitPromise:true});
   await evaluate("document.querySelector('#open').click()");

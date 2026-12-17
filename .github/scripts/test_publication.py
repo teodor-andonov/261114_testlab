@@ -62,7 +62,13 @@ class Routes(unittest.TestCase):
         m = json.loads((editor / "manifest.webmanifest").read_text())
         self.assertEqual(m["launch_handler"]["client_mode"], "navigate-new")
         self.assertEqual(m["file_handlers"][0]["launch_type"], "multiple-clients")
-        self.assertIn(".docx", next(iter(m["file_handlers"][0]["accept"].values())))
+        accept = m["file_handlers"][0]["accept"]
+        self.assertIn(".docx", accept["application/vnd.openxmlformats-officedocument.wordprocessingml.document"])
+        self.assertIn(".md", accept["text/markdown"])
+        self.assertIn(".txt", accept["text/plain"])
+        self.assertEqual(m["name"], "Doc Editor")
+        for icon in m["file_handlers"][0]["icons"]:
+            self.assertTrue((editor / icon["src"]).is_file())
         for icon in m["icons"]:
             self.assertTrue((editor / icon["src"]).is_file())
         worker = (editor / "sw.js").read_text()
