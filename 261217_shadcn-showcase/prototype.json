@@ -1,0 +1,13 @@
+{
+  "title": "shadcn Showcase",
+  "description": "Five distinct interfaces using stock React, Tailwind CSS and shadcn/ui.",
+  "category": "UI experiments",
+  "status": "Prototype",
+  "tags": [
+    "React",
+    "Tailwind",
+    "shadcn/ui",
+    "Base UI"
+  ],
+  "icon": "drafting-compass"
+}
