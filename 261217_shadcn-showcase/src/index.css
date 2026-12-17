@@ -6,6 +6,7 @@
 /* Registry source is generated and gitignored; Tailwind must scan it explicitly. */
 @source "./components";
 @source "../app";
+@source "./app";
 
 @custom-variant dark (&:is(.dark *));
 
