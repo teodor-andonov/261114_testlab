@@ -1,0 +1,56 @@
+import {serializeContent} from './editor.js';
+import {dataToBytes} from './images.js';
+export const publicationCSS=".publication{display:block;box-sizing:border-box;width:auto;margin:0;padding:0;font:12.5pt/1.5 Calibri,Arial,sans-serif;letter-spacing:normal;color:#111;background:white;overflow:visible;overflow-wrap:anywhere;print-color-adjust:exact;-webkit-print-color-adjust:exact}\n .publication p{margin:0 0 9pt;orphans:3;widows:3}\n .publication :is(h1,h2,h3,h4,h5,h6){color:#111;font-weight:650;line-height:1.35;margin:16pt 0 6pt;break-after:avoid;page-break-after:avoid;orphans:2;widows:2}\n .publication h1{font-size:24pt}.publication h2{font-size:19pt}.publication h3{font-size:16pt}.publication h4{font-size:14pt}.publication h5{font-size:13pt}.publication h6{font-size:12.5pt}\n .publication> :first-child{margin-top:0}\n .publication ul,.publication ol{padding-left:22pt;margin:0 0 9pt}\n .publication li>p{margin:0 0 3pt}.publication li>ul,.publication li>ol{margin:3pt 0}\n .publication ul[data-task-list]>li>p:first-child::before{content:'[ ] ';font-family:monospace}\n .publication ul[data-task-list]>li[data-checked=true]>p:first-child::before{content:'[x] '}\n .publication blockquote{margin:0 0 9pt 0;padding-left:14pt;border-left:2pt solid #aaa;color:#333}\n .publication a{color:#111;text-decoration:underline}\n .publication mark{color:#111;background:#fff29a}\n .publication hr{border:0;border-top:1pt solid #aaa;margin:12pt 0}\n .publication code{font-family:Consolas,'Liberation Mono',monospace;font-size:.9em}\n .publication pre{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;background:#f5f5f5;padding:8pt;margin:0 0 9pt;font:10pt/1.45 Consolas,'Liberation Mono',monospace}\n .publication pre code{font:inherit}\n .publication figure{margin:9pt 0;break-inside:avoid;page-break-inside:avoid;text-align:center}\n .publication figure[data-align=left]{text-align:left}.publication figure[data-align=right]{text-align:right}\n .publication img{display:inline-block;max-width:100%;height:auto;object-fit:contain;vertical-align:top}\n .publication figcaption{font-size:10pt;line-height:1.4;color:#444;margin-top:4pt;white-space:pre-wrap}\n .publication table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 9pt;font-size:11pt;overflow-wrap:anywhere}\n .publication thead{display:table-header-group}.publication tr{break-inside:avoid;page-break-inside:avoid}\n .publication th,.publication td{border:.6pt solid #aaa;padding:5pt;vertical-align:top;text-align:left;min-width:0}\n .publication th{background:#eee;font-weight:600}\n .publication :is(td,th)> :last-child{margin-bottom:0}\n.publication,.publication *{box-sizing:border-box}\n.publication p,.publication h1,.publication h2,.publication h3,.publication h4,.publication h5,.publication h6{white-space:pre-wrap}\n.publication ul,.publication ol{list-style:none}\n.publication li{position:relative}\n.publication .publication-marker{position:absolute;right:calc(100% + 6pt);top:0;white-space:nowrap;text-align:right;font:inherit}\n.publication ul[data-task-list]>li>p:first-child::before,.publication ul[data-task-list]>li[data-checked=true]>p:first-child::before{content:none}\n.publication td,.publication th{overflow-wrap:anywhere}\n.publication table table{margin:0}\n.publication figure{max-width:100%}\n.publication img{max-width:100%;height:auto}\n.publication-page{width:210mm;padding:25.4mm;margin:0 auto}\n";
+export const publicationWidth=Math.ceil(210*96/25.4);
+export function publicationDOM(doc){
+ const content=serializeContent(doc);content.className='publication';
+ for(const list of content.querySelectorAll('ul,ol')){
+  const ordered=list.tagName==='OL',task=list.hasAttribute('data-task-list'),start=Number(list.getAttribute('start'))||1;
+  [...list.children].filter(n=>n.tagName==='LI').forEach((li,i)=>{
+   const marker=document.createElement('span');marker.className='publication-marker';marker.textContent=task?(li.getAttribute('data-checked')==='true'?'[x]':'[ ]'):ordered?(start+i)+'.':'•';li.prepend(marker);
+  });
+ }
+ for(const table of content.querySelectorAll('table')){
+  const rows=[...table.rows],first=rows[0];
+  if(first&&first.children.length&&[...first.children].every(c=>c.tagName==='TH'&&Number(c.getAttribute('rowspan')||1)===1)){
+   const head=document.createElement('thead');head.append(first);table.insertBefore(head,table.querySelector('tbody'));
+  }
+  // Keep explicit widths proportional within the publication content width.
+  const widths=[],occupied=[];let cols=0;
+  for(const row of rows){let col=0;for(const cell of row.cells){
+   while(occupied[col]>0)col++;
+   const span=cell.colSpan,ws=(cell.getAttribute('data-colwidth')||'').split(',').map(Number);
+   for(let j=0;j<span;j++){if(ws[j]>0)widths[col+j]=ws[j];occupied[col+j]=cell.rowSpan}
+   col+=span;cols=Math.max(cols,col);
+  }for(let i=0;i<occupied.length;i++)occupied[i]=Math.max(0,occupied[i]-1)}
+  if(widths.some(x=>x>0)){
+   const values=Array.from({length:cols},(_,i)=>widths[i]||96),total=values.reduce((s,x)=>s+x,0),group=document.createElement('colgroup');
+   for(const w of values){const c=document.createElement('col');c.style.width=(w/total*100)+'%';group.append(c)}table.prepend(group);
+  }
+ }
+ for(const img of content.querySelectorAll('img'))if(!dataToBytes(img.getAttribute('src')))throw Error('Publication contains an invalid image.');
+ return content;
+}
+export function installPublicationStyle(){
+ if(document.getElementById('publicationStyle'))return;
+ const style=document.createElement('style');style.id='publicationStyle';style.textContent=publicationCSS;document.head.append(style);
+}
+export function publicationHTML(doc,name='Document'){
+ const body=publicationDOM(doc);body.classList.add('publication-page');
+ const title=document.createElement('title');title.textContent=name;
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'">'+title.outerHTML+'<style>html,body{margin:0;background:white;color:#111}'+publicationCSS+'@media screen and (max-width:794px){.publication-page{width:100%;padding:clamp(16px,5vw,96px)}}@page{size:A4;margin:25.4mm}@media print{.publication-page{width:auto;padding:0}.publication img{max-height:225mm}}</style></head><body>'+body.outerHTML+'</body></html>';
+}
+export async function measurePublication(doc,fn){
+ const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-same-origin');frame.setAttribute('aria-hidden','true');frame.tabIndex=-1;
+ frame.style.cssText='position:fixed;left:-100000px;top:0;width:'+publicationWidth+'px;height:1024px;border:0;visibility:hidden;pointer-events:none';
+ // Disable responsive rules for the measured continuous A4-width layout.
+ frame.srcdoc=publicationHTML(doc).replace('@media screen and (max-width:794px)','@media screen and (max-width:1px)');
+ try{
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Publication layout did not load.')),10000);frame.onload=()=>{clearTimeout(timer);resolve()};document.body.append(frame)});
+  const root=frame.contentDocument.querySelector('.publication');
+  if(!root)throw Error('Publication layout unavailable.');
+  await frame.contentDocument.fonts.ready;
+  await Promise.all([...root.querySelectorAll('img')].map(img=>img.decode()));
+  return await fn(root,frame.contentWindow);
+ }finally{frame.remove()}
+}

@@ -276,12 +276,35 @@ try{
  check(mdExport.safe&&mdParsed.doc.eq((await readMarkdown(mdExport.text)).doc),'Markdown supported semantics round-trip '+JSON.stringify(mdExport.warnings));
  const sampleImage=fd.content.content.find(n=>n.type.name==='image_block');check(!!sampleImage,'Embedded image fixture exists');
  const mdImageDoc=schema.nodes.doc.create(null,[sampleImage]),embedded=await exportMarkdown(mdImageDoc),reopenedImage=(await readMarkdown(embedded.text)).doc.firstChild;
- check(reopenedImage.type.name==='image_block'&&reopenedImage.attrs.src===sampleImage.attrs.src&&embedded.warnings.length>0,'Self-contained image bytes round-trip; nonstandard resizing/align warned');
+ check(reopenedImage.type.name==='image_block'&&reopenedImage.eq(sampleImage)&&embedded.safe,'Self-contained resized/aligned image round-trips via HTML');
  const assets=await exportMarkdown(mdImageDoc,'assets','Fixture'),zipText=new TextDecoder().decode(await assets.blob.arrayBuffer());
  check(assets.blob.type==='application/zip'&&zipText.includes('Fixture.md')&&zipText.includes('assets/image-001.'),'Asset ZIP includes Markdown and binary image entries');
+ const extended=await readMarkdown('<u>underlined</u> and <mark>**highlighted bold**</mark> x<sup>2</sup> H<sub>2</sub>O\n\n<table><tbody><tr><th style="width:160px"><p>First</p><p><u>Second</u></p></th><th><p>Other</p></th></tr><tr><td style="width:160px"><p>Cell</p></td><td><p>Value</p></td></tr></tbody></table>');
+ check(!extended.warnings.length&&extended.doc.firstChild.firstChild.marks.some(m=>m.type.name==='underline'),'Restricted HTML marks and rich tables import');
+ const extendedOut=await exportMarkdown(extended.doc);
+ check(extendedOut.safe&&extended.doc.eq((await readMarkdown(extendedOut.text)).doc)&&extendedOut.text.includes('<table'),'Rich Markdown round-trip '+JSON.stringify(extendedOut.warnings));
+ const refs=await readMarkdown('[Link][id]\n\n[id]: https://example.com');check(!refs.warnings.length&&(await exportMarkdown(refs.doc)).safe,'Reference link normalisation is safe');
+ const hostile=await readMarkdown('<p onclick="alert(1)">Unsafe</p>\n\n<img src="https://example.invalid/pixel.png">');check(hostile.warnings.length>=2&&!hostile.doc.content.content.some(n=>n.type.name==='image_block'),'Unsupported HTML attributes and external images are inert');
+ const allRich=await exportMarkdown(combinedDoc);check(allRich.safe&&combinedDoc.eq((await readMarkdown(allRich.text)).doc),'Combined document DOCX and extended Markdown preserve same model '+JSON.stringify(allRich.warnings));
  const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
+ }
+ // Actual publication files, using a measured full document snapshot.
+ {
+ const {publicationHTML}=await import('../publication.js');
+ const {exportSVG,exportPNG,pngDimensions}=await import('../publication-vector.js');
+ const html=publicationHTML(combinedDoc,'Publication fixture');
+ check(html.includes('<style>')&&html.includes('data:image/')&&!html.includes('<script'),'HTML embeds style and image bytes without scripts');
+ const svg=await exportSVG(combinedDoc),xml=new DOMParser().parseFromString(svg.text,'image/svg+xml');
+ check(!xml.querySelector('parsererror')&&xml.querySelector('text')&&xml.querySelector('image')&&!xml.querySelector('foreignObject')&&svg.height>0,'Native vector SVG includes text and image');
+ const png=await exportPNG(combinedDoc,()=>true);
+ const bytes=new Uint8Array(await png.blob.arrayBuffer()),dims=new DataView(bytes.buffer);
+ check(bytes[0]===137&&dims.getUint32(16)===png.width&&dims.getUint32(20)===png.height,'PNG actual encoded dimensions');
+ const bitmap=await createImageBitmap(png.blob),canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0);bitmap.close();const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let ink=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]<200||pixels[i+1]<200||pixels[i+2]<200)ink++;check(ink>100,'PNG contains rendered nonblank content');canvas.width=canvas.height=1;
+ check(pngDimensions(794,30000).reduced,'Long document PNG resolution budget');
+ const tall=schema.nodes.doc.create(null,Array.from({length:100},(_,i)=>schema.nodes.paragraph.create(null,schema.text('Publication paragraph '+i))));
+ const long=await exportSVG(tall);check(long.height>2000&&long.text.includes('Publication paragraph 99'),'Continuous SVG contains final paragraph');
  }
  // Real IndexedDB handles and independent recovery ownership.
  {

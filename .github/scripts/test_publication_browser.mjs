@@ -65,7 +65,7 @@ try{
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),10000);
   // Open and save Markdown offline via the actual app and OPFS-backed picker.
-  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__md=await root.getFileHandle('offline.md',{create:true});const w=await window.__md.createWritable();await w.write('# Offline Markdown\\n\\nA paragraph.\\n');await w.close();window.showOpenFilePicker=async()=>[window.__md]})()",awaitPromise:true});
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__md=await root.getFileHandle('offline.md',{create:true});const w=await window.__md.createWritable();await w.write('# Offline Markdown\\n\\nA <u>paragraph</u> with <mark>highlight</mark>.\\n\\n[Link][ref]\\n\\n[ref]: https://example.com\\n');await w.close();window.showOpenFilePicker=async()=>[window.__md]})()",awaitPromise:true});
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('.ProseMirror h1')?.textContent.includes('Offline Markdown')"),10000);
   await evaluate("(()=>{const p=document.querySelector('.ProseMirror p'),r=document.createRange();r.selectNodeContents(p);r.collapse(false);document.querySelector('.ProseMirror').focus();getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
@@ -75,7 +75,7 @@ try{
   await evaluate("document.querySelector('#save').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
   const markdown=await send('Runtime.evaluate',{expression:"window.__md.getFile().then(f=>f.text())",awaitPromise:true,returnByValue:true});
-  if(!markdown.result.value.includes('Edited offline'))throw Error('Markdown same-file save failed');
+  if(!markdown.result.value.includes('Edited offline')||!markdown.result.value.includes('<u>')||!markdown.result.value.includes('<mark>'))throw Error('Rich Markdown same-file save failed');
   console.log('Offline Markdown opened, edited and saved to its original .md handle');
   await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__mdExport=await root.getFileHandle('offline-copy.md',{create:true});window.__zipExport=await root.getFileHandle('offline-copy.zip',{create:true});window.showSaveFilePicker=async({suggestedName})=>suggestedName.endsWith('.zip')?window.__zipExport:window.__mdExport})()",awaitPromise:true});
   for(const name of ['Export Markdown (embedded images)','Export Markdown + images (ZIP)']){
@@ -115,6 +115,17 @@ try{
   if(originalPrint.text!==changedPrint.text||originalPrint.pages!==changedPrint.pages)throw Error('Print depends on editor appearance');
   if(await evaluate("document.querySelector('#state').textContent")!==stateBefore||!await evaluate("!!document.querySelector('.section-collapsed')"))throw Error('Printing changed editor state');
   console.log('Offline PDF: A4 multipage, selectable text, table, collapsed content, independent of appearance and theme');
+  // Exercise the new publication commands using actual offline file writes.
+  await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__publicationHandles={};for(const ext of ['html','svg','png'])window.__publicationHandles[ext]=await root.getFileHandle('publication.'+ext,{create:true});window.showSaveFilePicker=async({suggestedName})=>window.__publicationHandles[suggestedName.split('.').at(-1)]})()",awaitPromise:true});
+  for(const ext of ['html','svg','png']){
+   await evaluate("document.querySelector('#commands').click()");
+   await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Export "+ext.toUpperCase()+"')).click()");
+   await until(()=>evaluate("document.querySelector('#notice').textContent==='Exported publication."+ext+"'"),15000);
+  }
+  const actual=await send('Runtime.evaluate',{expression:"(async()=>{const handles=window.__publicationHandles,html=await (await handles.html.getFile()).text(),svg=await (await handles.svg.getFile()).text(),png=await (await handles.png.getFile()).arrayBuffer(),v=new DataView(png),xml=new DOMParser().parseFromString(svg,'image/svg+xml');return {html:html.includes('Hidden section must print')&&html.includes('Paragraph 74')&&html.includes('data:image/')&&!html.includes('<script'),svg:!xml.querySelector('parsererror,foreignObject')&&!!xml.querySelector('image')&&svg.includes('Hidden section must print')&&svg.includes('Paragraph 74'),width:Number(xml.documentElement.getAttribute('width')),height:Number(xml.documentElement.getAttribute('height')),png:v.getUint32(0)===0x89504e47,pw:v.getUint32(16),ph:v.getUint32(20)}})()",awaitPromise:true,returnByValue:true});
+  const output=actual.result.value;if(!output?.html||!output.svg||!output.png||output.height<2000||output.ph<output.pw||Math.abs(output.pw/output.ph-output.width/output.height)>.002)throw Error('Continuous export validation failed '+JSON.stringify(output));
+  if(await evaluate("document.querySelector('#state').textContent")!==stateBefore||!await evaluate("!!document.querySelector('.section-collapsed')"))throw Error('Publication exports changed editor state');
+  console.log('Offline HTML/SVG/PNG: actual files, full collapsed and final content, embedded images, native SVG and continuous PNG dimensions');
   // Persist unsaved work, then interrupt the editor without saving its source.
   await evaluate("(()=>{const p=document.querySelector('.ProseMirror h1'),r=document.createRange();r.selectNodeContents(p);r.collapse(false);document.querySelector('.ProseMirror').focus();getSelection().removeAllRanges();getSelection().addRange(r);return true})()");
   await delay(150);await send('Input.insertText',{text:' RECOVERY CHECK'});

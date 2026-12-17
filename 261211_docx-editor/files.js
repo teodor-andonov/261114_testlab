@@ -4,8 +4,9 @@ const docxType={description:'Word document',accept:{[DOCX_TYPE]:['.docx']}};
 const markdownType={description:'Markdown document',accept:{'text/markdown':['.md','.markdown']}};
 const zipType={description:'Markdown with assets (ZIP)',accept:{'application/zip':['.zip']}};
 const pickerTypes=[docxType,markdownType];
+const exportTypes={html:{description:'HTML document',accept:{'text/html':['.html']}},svg:{description:'SVG document',accept:{'image/svg+xml':['.svg']}},png:{description:'PNG image',accept:{'image/png':['.png']}}};
 export function fileFormat(name){return /\.(?:md|markdown)$/i.test(name)?'md':/\.docx$/i.test(name)?'docx':null}
-export function baseName(title){return title.trim().replace(/\.(?:docx|md|markdown|zip)$/i,'').replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}
+export function baseName(title){return title.trim().replace(/\.(?:docx|md|markdown|zip|html|svg|png)$/i,'').replace(/[\\/:*?"<>|]/g,'_')||'Untitled'}
 export function exportName(title,format='docx'){return baseName(title)+'.'+format}
 export function sameBytes(a,b) {
   const x=new Uint8Array(a),y=new Uint8Array(b);
@@ -21,7 +22,7 @@ export async function pickOpen(api=globalThis){
 }
 export async function pickSave(name,api=globalThis,format='docx'){
   if(!api.showSaveFilePicker)return null;
-  return api.showSaveFilePicker({types:[format==='md'?markdownType:format==='zip'?zipType:docxType],suggestedName:exportName(name,format)});
+  return api.showSaveFilePicker({types:[format==='md'?markdownType:format==='zip'?zipType:exportTypes[format]||docxType],suggestedName:exportName(name,format)});
 }
 export async function assertUnchanged(handle,baseline){
   const actual=await (await handle.getFile()).arrayBuffer();
