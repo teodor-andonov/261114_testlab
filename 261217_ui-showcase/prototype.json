@@ -1,0 +1,13 @@
+{
+  "title": "UI Showcase",
+  "description": "Compare native HTML/CSS/JS with React, Tailwind and shadcn/ui across five interactive layouts.",
+  "category": "UI experiments",
+  "status": "Prototype",
+  "tags": [
+    "Vanilla JS",
+    "React",
+    "Tailwind",
+    "shadcn/ui"
+  ],
+  "icon": "drafting-compass"
+}
