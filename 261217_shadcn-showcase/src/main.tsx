@@ -25,6 +25,7 @@ import { Progress } from "@/components/ui/progress"
 import { Textarea } from "@/components/ui/textarea"
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import OfficialDashboard from "../app/dashboard/page"
 import "./index.css"
 
 type Page = "landing" | "project" | "blog" | "cad" | "dashboard"
@@ -191,8 +192,8 @@ function App(){
   const [page,setPage]=useState<Page>(parse)
   const go=(p:Page)=>{setPage(p);history.replaceState(null,"","#"+p);window.scrollTo({top:0})}
   useEffect(()=>{const update=()=>setPage(parse());window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update)},[])
-  return <><ThemeBridge/><Tabs value={page} onValueChange={v=>go(v as Page)}><header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur"><div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-5"><span className="mr-2 text-sm font-semibold tracking-tight">shadcn Showcase</span><TabsList className="max-w-full overflow-x-auto">{pages.map(p=><TabsTrigger key={p.id} value={p.id} className="shrink-0"><p.icon className="size-4"/><span>{p.label}</span></TabsTrigger>)}</TabsList><span className="ml-auto hidden text-xs text-muted-foreground xl:inline">React · Tailwind · Base UI / Nova · Neutral</span></div></header>
-    <TabsContent value="landing"><Landing go={go}/></TabsContent><TabsContent value="project"><Project go={go}/></TabsContent><TabsContent value="blog"><Blog go={go}/></TabsContent><TabsContent value="cad"><CAD/></TabsContent><TabsContent value="dashboard"><Dashboard/></TabsContent>
+  return <><ThemeBridge/><Tabs value={page} onValueChange={v=>go(v as Page)}><header className="relative z-30 border-b bg-background"><div className="flex flex-wrap items-center gap-2 px-3 py-2 sm:px-5"><span className="mr-2 text-sm font-semibold tracking-tight">shadcn Showcase</span><TabsList className="max-w-full overflow-x-auto">{pages.map(p=><TabsTrigger key={p.id} value={p.id} className="shrink-0"><p.icon className="size-4"/><span>{p.label}</span></TabsTrigger>)}</TabsList><span className="ml-auto hidden text-xs text-muted-foreground xl:inline">React · Tailwind · Base UI / Nova · Neutral</span></div></header>
+    <TabsContent value="landing"><Landing go={go}/></TabsContent><TabsContent value="project"><Project go={go}/></TabsContent><TabsContent value="blog"><Blog go={go}/></TabsContent><TabsContent value="cad"><CAD/></TabsContent><TabsContent value="dashboard"><OfficialDashboard/></TabsContent>
   </Tabs></>
 }
 createRoot(document.getElementById("root")!).render(<App/>)
