@@ -13,6 +13,8 @@ import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
 import {installPrint} from './print.js';
+import {publicationHTML} from './publication.js';
+import {exportSVG,exportPNG} from './publication-vector.js';
 import {createLocalFiles,assertRecoveryDestination} from './local-files.js';
 import {installLocalFilesPanel} from './local-files-panel.js';
 const $=id=>document.getElementById(id),mount=$('editor'),title=$('title'),menu=$('menu'),format=$('format'),search=$('search');
@@ -192,6 +194,22 @@ const exportMd=guard(async(mode='embedded')=>{
   await assertRecoveryDestination(target,protectedSource);
   await writeFile(target,result.blob);tell('Exported '+target.name);
 });
+const exportPublication=guard(async(format)=>{
+ const doc=view.state.doc,name=baseName(title.value);
+ // Acquire the destination while user activation is available, before layout work.
+ const target=await pickSave(exportName(name,format),globalThis,format);
+ if(!target&&globalThis.showSaveFilePicker)return;
+ if(target){
+  if(!target.name.toLowerCase().endsWith('.'+format))throw Error('Choose a .'+format+' filename.');
+  if(handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Export to a separate file.');
+  await assertRecoveryDestination(target,protectedSource);
+ }
+ let blob;
+ if(format==='html')blob=new Blob([publicationHTML(doc,name)],{type:'text/html;charset=utf-8'});
+ else if(format==='svg')blob=(await exportSVG(doc)).blob;
+ else {const output=await exportPNG(doc,size=>confirm('This document exceeds the default PNG size budget. Export at '+size.width+' × '+size.height+' pixels instead?'));if(!output)return;blob=output.blob}
+ if(target){await writeFile(target,blob);tell('Exported '+target.name)}else download(blob,exportName(name,format));
+});
 const exportWord=guard(async()=>{
   const name=exportName(title.value,'docx'),blob=exportPackage(checkedParts(view.state.doc,normalizeStyles(defaultStyles))),target=await pickSave(name);
   if(!target){if(!globalThis.showSaveFilePicker)download(blob,name);return}
@@ -210,6 +228,9 @@ for(const c of [
   {id:'exportMarkdownAssets',label:'Export Markdown + images (ZIP)',glyph:'↓',run:()=>exportMd('assets')},
   {id:'exportDOCX',label:'Export DOCX copy',glyph:'↓',run:exportWord},
   {id:'exportPDF',label:'Print / Save as PDF',glyph:'↓',run:()=>printDocument()},
+  {id:'exportHTML',label:'Export HTML',glyph:'↓',run:()=>exportPublication('html')},
+  {id:'exportSVG',label:'Export SVG',glyph:'↓',run:()=>exportPublication('svg')},
+  {id:'exportPNG',label:'Export PNG',glyph:'↓',run:()=>exportPublication('png')},
   {id:'undo',label:'Undo',glyph:'↶',key:'Mod-z',run:()=>apply('undo')},
   {id:'redo',label:'Redo',glyph:'↷',key:'Mod-Shift-z',run:()=>apply('redo')},
   {id:'commands',label:'Command palette',glyph:'…',key:'Mod-p',run:()=>showMenu('all')},

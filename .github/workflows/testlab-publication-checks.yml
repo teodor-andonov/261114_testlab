@@ -2,7 +2,7 @@ name: Testlab publication checks
 
 on:
   push:
-    branches: ['spec/*docx-editor-v03']
+    branches: ['spec/*docx-editor-v03', 'dev/*docx-editor*']
     paths:
       - '.github/scripts/**'
       - '.github/workflows/testlab-publication-checks.yml'

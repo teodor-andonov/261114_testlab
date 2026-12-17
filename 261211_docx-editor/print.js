@@ -1,17 +1,9 @@
-import {serializeContent} from './editor.js';
-// Print a clean model snapshot, never the decorated live editor DOM.
+import {publicationDOM,installPublicationStyle} from './publication.js';
 export function buildPrintDocument(doc){
- const content=serializeContent(doc);
- content.id='printDocument';content.className='print-document';content.setAttribute('aria-hidden','true');
- for(const table of content.querySelectorAll('table')){
-   const first=table.querySelector('tbody > tr');
-   if(first&&first.children.length&&[...first.children].every(c=>c.tagName==='TH'&&Number(c.getAttribute('rowspan')||1)===1)){
-     const head=document.createElement('thead');head.append(first);table.insertBefore(head,table.querySelector('tbody'));
-   }
- }
- return content;
+ const content=publicationDOM(doc);content.id='printDocument';content.setAttribute('aria-hidden','true');return content;
 }
 export function installPrint(getDoc,notify=()=>{}){
+ installPublicationStyle();
  let stage=null,snapshot=null;
  function clear(){stage?.remove();stage=null;snapshot=null}
  function prepare(){

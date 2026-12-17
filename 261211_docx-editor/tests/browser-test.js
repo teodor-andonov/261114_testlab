@@ -289,6 +289,21 @@ try{
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');
  }
+ // Actual publication files, using a measured full document snapshot.
+ {
+ const {publicationHTML}=await import('../publication.js');
+ const {exportSVG,exportPNG,pngDimensions}=await import('../publication-vector.js');
+ const html=publicationHTML(combinedDoc,'Publication fixture');
+ check(html.includes('<style>')&&html.includes('data:image/')&&!html.includes('<script'),'HTML embeds style and image bytes without scripts');
+ const svg=await exportSVG(combinedDoc),xml=new DOMParser().parseFromString(svg.text,'image/svg+xml');
+ check(!xml.querySelector('parsererror')&&xml.querySelector('text')&&xml.querySelector('image')&&!xml.querySelector('foreignObject')&&svg.height>0,'Native vector SVG includes text and image');
+ const png=await exportPNG(combinedDoc,()=>true);
+ const bytes=new Uint8Array(await png.blob.arrayBuffer()),dims=new DataView(bytes.buffer);
+ check(bytes[0]===137&&dims.getUint32(16)===png.width&&dims.getUint32(20)===png.height,'PNG actual encoded dimensions');
+ check(pngDimensions(794,30000).reduced,'Long document PNG resolution budget');
+ const tall=schema.nodes.doc.create(null,Array.from({length:100},(_,i)=>schema.nodes.paragraph.create(null,schema.text('Publication paragraph '+i))));
+ const long=await exportSVG(tall);check(long.height>2000&&long.text.includes('Publication paragraph 99'),'Continuous SVG contains final paragraph');
+ }
  // Real IndexedDB handles and independent recovery ownership.
  {
  const {createLocalFiles,reopenRecent,assertRecoveryDestination}=await import('../local-files.js');
