@@ -25,7 +25,7 @@ try{
     const page=await browser.newPage({viewport,colorScheme:theme,deviceScaleFactor:1})
     await page.addInitScript(t=>localStorage.setItem("testlab-theme",t),theme)
     page.on("pageerror",e=>report.errors.push(mode+": "+e.message))
-    for(const demo of ["vanilla","shadcn"])for(const tab of ["landing","project","blog","cad","dashboard"]){
+    for(const demo of ["vanilla","shadcn","typescript"])for(const tab of ["landing","project","blog","cad","dashboard"]){
       const name=mode+"-"+demo+"-"+tab
       try{
         await page.goto(url+"#"+demo+"/"+tab,{waitUntil:"load"})
