@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 const items = ["button","badge","card","tabs","input","label","accordion","dialog","table","slider","checkbox","switch","chart","separator","avatar","progress","textarea","dropdown-menu","tooltip"]
 items.push("sidebar", "resizable", "breadcrumb", "navigation-menu", "aspect-ratio")
@@ -13,3 +13,14 @@ if (missing.length) {
 }
 
 if (!existsSync("src/app/dashboard/data.json")) throw new Error("Official dashboard data missing")
+
+/* The CLI already produces the official Nova utility classes. Keep the actual
+ * registry source visible to Tailwind, including on a fresh CI checkout. */
+function collect(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const path = dir + "/" + entry.name
+    return entry.isDirectory() ? collect(path) :
+      /\.[tj]sx?$/.test(entry.name) ? [readFileSync(path, "utf8")] : []
+  })
+}
+writeFileSync("src/registry-scan.html", collect("src/components").join("\n"))

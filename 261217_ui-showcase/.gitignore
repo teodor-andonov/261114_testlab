@@ -1,0 +1,4 @@
+node_modules/
+build/
+review/
+# Registry sources intentionally are NOT ignored: Tailwind must scan them.

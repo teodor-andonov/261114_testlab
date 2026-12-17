@@ -3,9 +3,9 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Registry source is generated and gitignored; Tailwind must scan it explicitly. */
+/* Include the actual generated component sources and their non-ignored scan mirror. */
 @source "./components";
-@source "../app";
+@source "./registry-scan.html";
 @source "./app";
 
 @custom-variant dark (&:is(.dark *));
