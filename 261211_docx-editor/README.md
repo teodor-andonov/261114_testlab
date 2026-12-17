@@ -69,3 +69,6 @@ The installed app name is Doc Editor; its stable manifest ID and published URL a
 
 ## v0.5.1
 Native Markdown image syntax is used for default dimensions/alignment with embedded data URLs; richer image metadata still uses HTML. Ordinary punctuation is emitted without unnecessary escapes; the exporter retries locally with stricter syntax escaping when needed. The filename is a read-only display; rename existing files outside the editor.
+
+## v0.5.2 — Open document ownership
+Writable file handles are compared by actual identity (`isSameEntry`), not filename. A local IndexedDB registry and Web Locks serialize claims across windows; live ownership is released when switching documents or closing the runtime, and abandoned registry entries are pruned. Same-window reopen preserves the editing session. Other windows do not load a duplicate or overwrite an open destination through Save As/export. The existing owner receives a focus request via BroadcastChannel and the scoped service worker; actual window activation and closure of an empty launch window depend on browser/OS policy. If blocked, the requester shows a notice and a Switch to open document command. No duplicate detection for input-only file copies without handles. Older already-open app versions do not participate until updated. No network or new runtime dependency.

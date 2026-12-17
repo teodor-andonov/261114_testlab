@@ -11,6 +11,7 @@ import {readPackage,makeParts,overwriteAssessment,exportPackage,parseDoc} from '
 import {pickOpen,pickSave,docxName,writeFile,chooseDestination,fileFormat,baseName,exportName} from './files.js';
 import 'prosemirror-tables/style/tables.css';
 import {installFileLaunch,registerOfflineShell} from './launch.js';
+import {createOpenDocuments} from './open-documents.js';
 import {readMarkdown,exportMarkdown} from './markdown-file.js';
 import {readPlainText,exportPlainText} from './plain-text.js';
 import {installPrint} from './print.js';
@@ -40,6 +41,9 @@ function setAppearance(next){prefs.appearance=normalizeAppearance(next);applyPre
 let view,dirty=false,handle=null,baseline=null,assessment={safe:true},originalName='',busy=false,noticeTimer,mode='',slash=null,active=0,visible=[],scrollAtMenu=0,menuBookmark=null,holdScroll=false;
 function tell(s){$('notice').textContent=s;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,9000)}
 function status(s){$('state').textContent=s}
+const openDocuments=createOpenDocuments({notify:tell});
+async function duplicateNotice(row){const focused=await openDocuments.focus(row);tell(focused?'Document already open. Switched to its existing window.':'Document already open in another window. Switch to it using the taskbar or Commands → Switch to open document.');return focused}
+async function withDestination(target,fn){const claim=await openDocuments.reserve(target);if(claim.duplicate){await duplicateNotice(claim.duplicate);return false}try{await fn();return true}finally{await openDocuments.cancel(claim.token)}}
 function refresh(mark=false){
   if(mark){dirty=true;status(assessment.safe?'Unsaved':'Unsaved · copy only');queueDraft()}
   $('crumb').textContent=title.value.trim()||'Untitled';
@@ -59,7 +63,7 @@ function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='
   protectedSource=null;sourceFormat=sourceType;hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
-function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'');view.focus()}
+const fresh=guard(async()=>{if(!canReplace())return;reset(schema.topNodeType.createAndFill(),'');await openDocuments.adopt(null);view.focus()});
 function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo','p','h1','h2','h3','h4','h5','h6','bullet','number','checklist','quote','codeBlock'].includes(id))asTextSelection(view);else if(view.state.selection instanceof BlockSelection&&selectedBlocks(view.state)[0]?.node.type.name!=='list_item'&&!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
 const blockDefs=[['p','Text','¶','Plain paragraph'],['h1','Heading 1','H1','Large heading'],['h2','Heading 2','H2','Section heading'],['h3','Heading 3','H3','Subheading'],['h4','Heading 4','H4','Subheading'],['h5','Heading 5','H5','Subheading'],['h6','Heading 6','H6','Subheading'],['bullet','Bulleted list','•','Unordered list'],['number','Numbered list','1.','Ordered list'],['checklist','Checklist','☐','Task list'],['divider','Divider','—','Horizontal rule'],['codeBlock','Code block','<>','Monospace block'],['quote','Quote','“','Indented quote'],['table','Table','▦','Two columns']];
 const markDefs=[['bold','Bold','B','Mod-b'],['italic','Italic','I','Mod-i'],['underline','Underline','U','Mod-u'],['strikeThrough','Strikethrough','S',null],['highlight','Highlight','▧',null],['inlineCode','Inline code','<>',null],['superscript','Superscript','x²',null],['subscript','Subscript','x₂',null]];
@@ -127,8 +131,13 @@ registry.add({id:'codeLanguage',label:'Code language',glyph:'<>',group:'codeActi
 const tableCommands=[['addRowBefore','Insert row above','↑'],['addRowAfter','Insert row below','↓'],['deleteRow','Delete row','×'],['addColumnBefore','Insert column left','←'],['addColumnAfter','Insert column right','→'],['deleteColumn','Delete column','×'],['mergeCells','Merge selected cells','⊞'],['splitCell','Split cell','⊟'],['toggleHeaderRow','Toggle header row','▤'],['deleteTable','Delete table','×']];
 for(const [id,label,glyph] of tableCommands)registry.add({id,label,glyph,group:'tableAction',run:()=>apply(id)||tell('Select the relevant table cells first.')});
 registry.add({id:'selectTable',label:'Select table cells',glyph:'▦',group:'tableAction',run:()=>selectTable(view)});
-const openFile=guard(async(file,newHandle=null)=>{
-  if(!file||!canReplace())return;
+const openFile=guard(async(file,newHandle=null,{associated=false}={})=>{
+  if(!file)return;
+  const claim=await openDocuments.reserve(newHandle);
+  if(claim.alreadyHere){window.focus();tell('This document is already open here.');return true}
+  if(claim.duplicate){const focused=await duplicateNotice(claim.duplicate);if(focused&&associated&&!dirty&&!handle&&!baseline&&!view.state.doc.textContent&&!filePanel?.active())window.close();return true}
+  try{
+  if(!canReplace())return;
   const before=view.state.doc, beforeTitle=title.value;
   const kind=fileFormat(file.name);if(!kind)throw Error('Choose a .docx, .md or .txt file.');
   if(file.size>100*1024*1024)throw Error('Document exceeds 100 MB limit.');
@@ -137,6 +146,7 @@ const openFile=guard(async(file,newHandle=null)=>{
     const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes),doc=readPlainText(text);
     if((before!==view.state.doc||beforeTitle!==title.value)&&!canReplace())return;
     reset(doc,baseName(file.name),newHandle,bytes,{safe:true},file.name,defaultStyles,'txt');
+    await openDocuments.adopt(claim.token);
     if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});else{clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save creates a separate file.')}
     return true;
   }
@@ -146,6 +156,7 @@ const openFile=guard(async(file,newHandle=null)=>{
     const warnings=[...new Set([...parsed.warnings,...roundtrip.warnings])];
     reset(parsed.doc,baseName(file.name),newHandle,bytes,{safe:!warnings.length,warnings},file.name,defaultStyles,'md');
     if(!newHandle&&!warnings.length){clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save downloads or creates a separate file.')}
+    await openDocuments.adopt(claim.token);
     if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
     if(warnings.length)tell('Markdown is copy-only: '+warnings.join(' '));
     return true;
@@ -155,9 +166,11 @@ const openFile=guard(async(file,newHandle=null)=>{
   const check=overwriteAssessment(pkg,makeParts(serializeContent(doc),pkg.styles));
   reset(doc,file.name.replace(/\.docx$/i,''),newHandle,bytes,check,file.name,pkg.styles);
   if(!newHandle&&check.safe){clean('Opened copy');tell('Browser opened a copy without a writable file handle. Save downloads or creates a separate file.')}
+  await openDocuments.adopt(claim.token);
   if(newHandle)localFiles?.remember(newHandle,kind).catch(()=>{});
   if(!check.safe)tell('This Word file includes XML or package parts outside the verified subset. Editing is available, but save a separate copy.');
   return true;
+  }finally{await openDocuments.cancel(claim.token)}
 });
 async function requestOpen(){
   if(busy)return;
@@ -198,6 +211,9 @@ const saveDoc=guard(async(as=false)=>{
     await assertRecoveryDestination(target,protectedSource);
     if(detached&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a different filename for the copy.');
   }
+  const claim=await openDocuments.reserve(target);
+  if(claim.duplicate){await duplicateNotice(claim.duplicate);return}
+  try{
   const expected=target?await chooseDestination(target,handle,{...assessment,safe:!copyOnly},baseline):null;
   const outputStyles=expected!==null&&format==='docx'?originalStyles:fixedStyles;
   let blob,lossy=false;
@@ -215,10 +231,12 @@ const saveDoc=guard(async(as=false)=>{
   await writeFile(target,blob,expected);
   localFiles?.remember(target,format).catch(()=>{});
   if(lossy){tell('Saved separate copy with format limitations. Current document remains unchanged.');return}
+  await openDocuments.adopt(claim.token);
   handle=target;baseline=await blob.arrayBuffer();assessment={safe:true};originalName=target.name;sourceFormat=format;originalStyles=outputStyles;protectedSource=null;
   if(revisionTitle===title.value)title.value=baseName(target.name);
   if(revision===view.state.doc&&title.value===baseName(target.name))clean('Saved');else{dirty=true;status('Unsaved');queueDraft()}
   tell('Saved '+originalName);
+  }finally{await openDocuments.cancel(claim.token)}
 });
 const exportMd=guard(async(mode='embedded')=>{
   const name=baseName(title.value),format=mode==='assets'?'zip':'md',result=await exportMarkdown(view.state.doc,mode,name);
@@ -228,7 +246,7 @@ const exportMd=guard(async(mode='embedded')=>{
   if(!target.name.toLowerCase().endsWith('.'+format))throw Error('Choose a .'+format+' filename.');
   if(handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Export to a different file; use Save for the current document.');
   await assertRecoveryDestination(target,protectedSource);
-  await writeFile(target,result.blob);tell('Exported '+target.name);
+  await withDestination(target,async()=>{await writeFile(target,result.blob);tell('Exported '+target.name)});
 });
 const exportPublication=guard(async(format)=>{
  const doc=view.state.doc,name=baseName(title.value);
@@ -244,19 +262,20 @@ const exportPublication=guard(async(format)=>{
  if(format==='html')blob=new Blob([publicationHTML(doc,name)],{type:'text/html;charset=utf-8'});
  else if(format==='svg')blob=(await exportSVG(doc)).blob;
  else {const output=await exportPNG(doc,size=>confirm('This document exceeds the default PNG size budget. Export at '+size.width+' × '+size.height+' pixels instead?'));if(!output)return;blob=output.blob}
- if(target){await writeFile(target,blob);tell('Exported '+target.name)}else download(blob,exportName(name,format));
+ if(target){await withDestination(target,async()=>{await writeFile(target,blob);tell('Exported '+target.name)})}else download(blob,exportName(name,format));
 });
 const exportWord=guard(async()=>{
   const name=exportName(title.value,'docx'),blob=exportPackage(checkedParts(view.state.doc,normalizeStyles(defaultStyles))),target=await pickSave(name);
   if(!target){if(!globalThis.showSaveFilePicker)download(blob,name);return}
   if(fileFormat(target.name)!=='docx'||handle&&(target===handle||await target.isSameEntry(handle))||!handle&&baseline&&target.name.toLowerCase()===originalName.toLowerCase())throw Error('Choose a separate .docx file.');
   await assertRecoveryDestination(target,protectedSource);
-  await writeFile(target,blob);tell('Exported '+target.name);
+  await withDestination(target,async()=>{await writeFile(target,blob);tell('Exported '+target.name)});
 });
 for(const c of [
   {id:'new',label:'New document',glyph:'+',run:fresh},
   {id:'recoverDrafts',label:'Recover unsaved work',glyph:'↺',run:()=>filePanel.show('drafts')},
   {id:'recentFiles',label:'Recent files',glyph:'◷',run:()=>filePanel.show('recent')},
+  {id:'switchOpen',label:'Switch to open document',glyph:'↗',run:guard(async()=>{const focused=await openDocuments.retryFocus();tell(focused===null?'No previous open document to switch to.':focused?'Switched to existing window.':'Browser could not switch windows. Use the taskbar or window switcher.')})},
   {id:'open',label:'Open document',glyph:'↗',key:'Mod-o',run:requestOpen},
   {id:'save',label:'Save document',glyph:'↓',key:'Mod-s',run:()=>saveDoc()},
   {id:'saveAs',label:'Save As',glyph:'↘',key:'Mod-Shift-s',run:()=>saveDoc(true)},
@@ -292,6 +311,7 @@ const recover=guard(async(key)=>{
  await localFiles.useDraft(key,async record=>{
   const doc=schema.nodeFromJSON(record.doc);doc.check();
   reset(doc,record.name||'Untitled',null,null,{safe:true},'',defaultStyles,['md','txt'].includes(record.format)?record.format:'docx');
+  await openDocuments.adopt(null);
   protectedSource={name:record.sourceName||'',handle:record.sourceHandle||null};
   refresh(true);
   // Keep the previous snapshot if the new recovery write fails.
@@ -305,7 +325,7 @@ filePanel=installLocalFilesPanel({store:localFiles,recover,openFile,pickOpen:req
 localFiles.drafts().then(rows=>{if(rows.length&&!dirty&&!handle&&!busy)filePanel.show('drafts')}).catch(e=>tell('Local recovery unavailable: '+e.message));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&dirty)localFiles.flush().catch(()=>{})});
 window.addEventListener('pagehide',()=>{if(dirty)localFiles.flush().catch(()=>{})});
-const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline&&!filePanel.active()&&!imagePreviewOpen(),open:openFile,notify:tell});
+const fileLaunch=installFileLaunch({canOpen:()=>!busy&&!dirty&&!handle&&!baseline&&!filePanel.active()&&!imagePreviewOpen(),open:(file,h)=>openFile(file,h,{associated:true}),notify:tell});
 registerOfflineShell();
 const printDocument=installPrint(()=>view.state.doc,tell);
 function updateRichBar(){

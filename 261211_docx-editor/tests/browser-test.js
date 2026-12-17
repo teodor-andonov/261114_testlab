@@ -322,6 +322,28 @@ try{
  const tall=schema.nodes.doc.create(null,Array.from({length:100},(_,i)=>schema.nodes.paragraph.create(null,schema.text('Publication paragraph '+i))));
  const long=await exportSVG(tall);check(long.height>2000&&long.text.includes('Publication paragraph 99'),'Continuous SVG contains final paragraph');
  }
+ // Atomic file claims across independent runtime owners using actual OPFS handles.
+ {
+ const {createOpenDocuments}=await import('../open-documents.js');
+ const dbName='open-test-'+crypto.randomUUID(),notices=[];
+ const options={dbName,worker:async()=>null,windowFocus:()=>{},notify:m=>notices.push(m)};
+ const first=createOpenDocuments(options),second=createOpenDocuments(options);
+ const root=await navigator.storage.getDirectory(),dirA=await root.getDirectoryHandle('open-a',{create:true}),dirB=await root.getDirectoryHandle('open-b',{create:true});
+ const fileA=await dirA.getFileHandle('same.md',{create:true}),fileB=await dirB.getFileHandle('same.md',{create:true}),again=await dirA.getFileHandle('same.md');
+ try{
+  const [one,two]=await Promise.all([first.reserve(fileA),second.reserve(again)]);
+  check(!!one.token!==!!two.token&&!!one.duplicate!==!!two.duplicate,'Concurrent opens grant exactly one file claim');
+  const winner=one.token?first:second,loser=one.token?second:first,win=one.token||two.token,dup=one.duplicate||two.duplicate;
+  await winner.adopt(win);
+  check((await winner.reserve(again)).alreadyHere,'Same-window reopen preserves current session');
+  check((await loser.reserve(again)).duplicate.id===win.id,'Other window detects actual file identity');
+  await loser.focus(dup);await new Promise(r=>setTimeout(r,50));
+  check(notices.includes('This document is already open here.'),'Duplicate sends focus notification to existing owner');
+  const different=await loser.reserve(fileB);check(!!different.token&&!different.duplicate,'Same filename in another folder is independent');
+  await loser.cancel(different.token);await winner.adopt(null);
+  const reclaimed=await loser.reserve(again);check(!!reclaimed.token,'Released file can be reopened');await loser.cancel(reclaimed.token);
+ }finally{await first.dispose();await second.dispose();await root.removeEntry('open-a',{recursive:true});await root.removeEntry('open-b',{recursive:true})}
+ }
  // Real IndexedDB handles and independent recovery ownership.
  {
  const {createLocalFiles,reopenRecent,assertRecoveryDestination}=await import('../local-files.js');
