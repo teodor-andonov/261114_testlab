@@ -2,7 +2,9 @@ import type { Model } from "./model"
 type Point = readonly [number,number]
 const point=(x:number,y:number):Point=>[x,y]
 const points=(ps:readonly Point[])=>ps.map(p=>p.map(n=>n.toFixed(1)).join(",")).join(" ")
+let studyId=0
 export function study(kind:number):string{
+  const id="study-grid-"+(++studyId)
   let lines=""
   const n=kind===1?34:18
   for(let i=0;i<n;i++){
@@ -11,7 +13,7 @@ export function study(kind:number):string{
     const x=90+t*440,y=276+Math.sin(t*Math.PI)*56+(kind===2?t*40:0),h=140+Math.sin(t*Math.PI)*70,w=90
     lines+='<polygon points="'+points([point(x,y),point(x+32,y-18),point(x+32,y-h-18),point(x,y-h)])+'" fill="currentColor" fill-opacity="'+(.025+t*.055)+'" stroke="currentColor" stroke-opacity=".65"/><path d="M'+x+' '+(y-h)+'l'+w+' -35 32 -18 -'+w+' 35Z" fill="currentColor" fill-opacity=".06" stroke="currentColor" stroke-opacity=".5"/>'
   }
-  return '<svg viewBox="0 0 680 420" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Architectural line study"><defs><pattern id="study-grid-'+kind+'" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="currentColor" opacity=".10"/></pattern></defs><rect width="680" height="420" fill="url(#study-grid-'+kind+')"/><path d="M36 330 340 400 644 315 340 245Z" fill="currentColor" fill-opacity=".035" stroke="currentColor" stroke-opacity=".2"/>'+lines+'<g font-size="10" font-family="monospace" fill="currentColor" opacity=".7"><text x="18" y="24">INDEX / STUDY 0'+(kind+1)+'</text><text x="18" y="39">GENERATIVE GEOMETRY</text></g></svg>'
+  return '<svg viewBox="0 0 680 420" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Architectural line study"><defs><pattern id="'+id+'" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="currentColor" opacity=".10"/></pattern></defs><rect width="680" height="420" fill="url(#'+id+')"/><path d="M36 330 340 400 644 315 340 245Z" fill="currentColor" fill-opacity=".035" stroke="currentColor" stroke-opacity=".2"/>'+lines+'<g font-size="10" font-family="monospace" fill="currentColor" opacity=".7"><text x="18" y="24">INDEX / STUDY 0'+(kind+1)+'</text><text x="18" y="39">GENERATIVE GEOMETRY</text></g></svg>'
 }
 export function facade(m:Model):string{
   const angle=m.angle*Math.PI/180, co=Math.cos(angle),si=Math.sin(angle)
