@@ -35,7 +35,8 @@ try{
  await send('Page.navigate',{url:base});
  await until(()=>evaluate("!!document.querySelector('.ProseMirror')"));
  if(await evaluate("document.querySelector('.ProseMirror').textContent!==''||document.querySelector('#title').value!==''"))throw Error('New editor is not blank');
- console.log('Production entry point rendered with blank document');
+ if(!await evaluate("document.querySelector('#title').readOnly"))throw Error('Filename display must be read-only');
+ console.log('Production entry point rendered with blank document and read-only filename');
  const initialState=await evaluate("document.querySelector('#state').textContent");
  await evaluate("document.querySelector('#settingsButton').click()");
  await evaluate("(()=>{const f=document.querySelector('[data-field=font]');f.value='Courier New';f.dispatchEvent(new Event('change',{bubbles:true}));return true})()");

@@ -294,6 +294,10 @@ try{
  const plainSource='A literal **bold**\n\n- literal bullet\n';const plainDoc=readPlainText(plainSource);
  check(exportPlainText(plainDoc).plain&&exportPlainText(plainDoc).text===plainSource,'TXT preserves literal characters, blank lines and trailing newline');
  check(!exportPlainText(native.doc).plain,'TXT detects unsupported rich content');
+ const punctuation=schema.nodes.doc.create(null,[schema.nodes.paragraph.create(null,schema.text('Hello... version 1.2.3 - ordinary text!')),schema.nodes.paragraph.create(null,schema.text('1. Literal numbered text')),schema.nodes.paragraph.create(null,schema.text('- Literal bullet'))]);
+ const punctuationOut=await exportMarkdown(punctuation);check(punctuationOut.safe&&punctuationOut.text.includes('Hello... version 1.2.3 - ordinary text!')&&!punctuationOut.text.includes('Hello\\.')&&punctuation.eq((await readMarkdown(punctuationOut.text)).doc),'Markdown punctuation escaped only when syntax requires it '+punctuationOut.text);
+ const basicImage=await readMarkdown('![Pixel](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=)');
+ const basicImageOut=await exportMarkdown(basicImage.doc);check(basicImageOut.safe&&basicImageOut.text.startsWith('![Pixel](data:image/png;base64,')&&!basicImageOut.text.includes('<figure'),'Default embedded image uses native Markdown syntax');
  const literal=await readMarkdown('`&amp;` and &amp;');check(literal.doc.textContent==='&amp; and &','Markdown code literals retain entity text');
  const unsafe=await readMarkdown('![External](https://example.invalid/image.png)\n\n<script>throw Error("never")</script>');
  check(unsafe.warnings.length>=2&&unsafe.doc.textContent.includes('External'),'External images and raw HTML remain inert and reported');

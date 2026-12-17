@@ -35,7 +35,7 @@ function inline(tokens,w,marks=[]){
 }
 async function embedded(t,w){
  const data=dataToBytes(entities(t.href));
- if(data)try{const a=await fileImage(new File([data.bytes],'image.'+imageTypes[data.mime],{type:data.mime}));return N.image_block.create({...a,alt:entities(t.text),caption:entities(t.title||'')})}catch{}
+ if(data)try{const a=await fileImage(new File([data.bytes],'image.'+imageTypes[data.mime],{type:data.mime}));return N.image_block.create({...a,alt:entities(t.text).replace(/\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/g,'$1'),caption:entities(t.title||'')})}catch{}
  w.add('Relative, external or invalid images are kept as text; no image is fetched.');return para([txt(t.raw)]);
 }
 async function blocks(tokens,w){
@@ -69,15 +69,18 @@ export async function readMarkdown(text){
  const nodes=await blocks(tokens,w);
  const doc=N.doc.createAndFill(null,nodes.length?nodes:[para()]);if(!doc)throw Error('Markdown cannot be represented.');doc.check();return {doc,warnings:[...w]};
 }
-function escapeText(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/([\\*_~\x60\[\]#!|>+\-.])/g,'\\$1')}
+function escapeText(s,strict=false){
+ const value=s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ return strict?value.replace(/([\\*_~\x60\[\]#!|>+\-.])/g,'\\$1'):value.replace(/([\\*_~\x60\[\]])/g,'\\$1');
+}
 function ticks(s,min=1){return '\x60'.repeat(Math.max(min,...Array.from(s.matchAll(/\x60+/g),m=>m[0].length+1)))}
-function inlineOut(node,w){
+function inlineOut(node,w,strict=false){
  return kids(node).map(n=>{
   if(n.type===N.hard_break)return '  \n';
-  if(!n.isText){w.add('Unsupported inline content exported as text.');return escapeText(n.textContent)}
+  if(!n.isText){w.add('Unsupported inline content exported as text.');return escapeText(n.textContent,strict)}
   const raw=n.text,marks=n.marks,code=marks.some(m=>m.type===M.code),leading=raw.match(/^\s*/)[0],trailing=raw.slice(leading.length).match(/\s*$/)[0],core=raw.slice(leading.length,raw.length-trailing.length);
   if(!core&&!code)return raw;
-  let s=escapeText(core);
+  let s=escapeText(core,strict);
   if(code){const fence=ticks(raw),pad=/^[\x60 ]|[\x60 ]$/.test(raw)?' ':'';s=fence+pad+raw+pad+fence}
   for(const m of marks.filter(m=>m.type!==M.code&&m.type!==M.link).reverse()){
    if(m.type===M.strong)s='**'+s+'**';else if(m.type===M.em)s='*'+s+'*';else if(m.type===M.strike)s='~~'+s+'~~';else if(['underline','highlight','superscript','subscript'].includes(m.type.name)){const tag={underline:'u',highlight:'mark',superscript:'sup',subscript:'sub'}[m.type.name];s='<'+tag+'>'+s+'</'+tag+'>'}else w.add('Unsupported inline mark: '+m.type.name);
@@ -86,28 +89,29 @@ function inlineOut(node,w){
   return code?s:leading+s+trailing;
  }).join('');
 }
-function documentText(doc,mode,w,assets,htmlNodes=new Set()){
+function documentText(doc,mode,w,assets,htmlNodes=new Set(),strictNodes=new Set()){
  const assetRefs=new Map();
  let imageIndex=0;
  const imageHref=src=>{if(mode!=='assets')return src;if(assetRefs.has(src))return assetRefs.get(src);const data=dataToBytes(src);if(!data)throw Error('Invalid embedded image.');const href='assets/image-'+String(++imageIndex).padStart(3,'0')+'.'+imageTypes[data.mime];assets[href]=data.bytes;assetRefs.set(src,href);return href};
- const write=(n,listMarker=null)=>{
+ const write=(n,listMarker=null,inheritedStrict=false)=>{
+  const strict=inheritedStrict||strictNodes.has(n);
   if(htmlNodes.has(n))return blockHTML(n,imageHref);
   switch(n.type.name){
-   case 'paragraph':return inlineOut(n,w);
-   case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w);
+   case 'paragraph':return inlineOut(n,w,strict).replace(/(^|\n)([ \t]*)(\d{1,9})([.)])(?=[ \t])/g,'$1$2$3\\$4').replace(/(^|\n)([ \t]*)([-+>#])(?=[ \t]|$)/g,'$1$2\\$3');
+   case 'heading':return '#'.repeat(n.attrs.level)+' '+inlineOut(n,w,strict);
    case 'horizontal_rule':return '---';
    case 'code_block':{const f=ticks(n.textContent,3);return f+languageName(n.attrs.language)+'\n'+n.textContent+'\n'+f}
-   case 'blockquote':return kids(n).map(n=>write(n)).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
+   case 'blockquote':return kids(n).map(n=>write(n,null,strict)).join('\n\n').split('\n').map(l=>'> '+l).join('\n');
    case 'bullet_list':case 'ordered_list':case 'task_list':
-    return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+(listMarker||'.')+' ':n.type===N.task_list?(listMarker||'-')+' ['+(li.attrs.checked?'x':' ')+'] ':(listMarker||'-')+' ',c=kids(li),first=write(c.shift()||para()),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
-     for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
+    return kids(n).map((li,i)=>{const prefix=n.type===N.ordered_list?(n.attrs.order+i)+(listMarker||'.')+' ':n.type===N.task_list?(listMarker||'-')+' ['+(li.attrs.checked?'x':' ')+'] ':(listMarker||'-')+' ',c=kids(li),first=write(c.shift()||para(),null,strict),indent=' '.repeat(n.type===N.ordered_list?prefix.length:2),lines=first.split('\n').map((l,j)=>j?indent+l:prefix+l);
+     for(const child of c){if(!['bullet_list','ordered_list','task_list'].includes(child.type.name))lines.push('');lines.push(...write(child,null,strict).split('\n').map(l=>indent+l))}return lines.join('\n')}).join('\n');
    case 'image_block':{const a=n.attrs,data=dataToBytes(a.src);if(!data){w.add('Invalid embedded image omitted.');return escapeText(a.alt||'[Image]')}
     let href=imageHref(a.src);
     if(a.align!=='center')w.add('Custom image alignment is not standard Markdown.');
     const title=a.caption?' "'+a.caption.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ')+'"':'';
     return '!['+escapeText(a.alt)+']('+href+title+')'}
    case 'table':{const rows=kids(n),width=Math.max(...rows.map(r=>r.childCount));if(rows[0]&&kids(rows[0]).some(c=>c.type!==N.table_header))w.add('Markdown requires a header row; first row becomes header.');
-    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(n=>write(n)).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
+    const line=r=>{const cells=kids(r);return '| '+Array.from({length:width},(_,i)=>{const c=cells[i];if(!c)return '';if(c.attrs.colspan!==1||c.attrs.rowspan!==1||c.attrs.colwidth||c.childCount!==1||c.firstChild.type!==N.paragraph)w.add('Merged cells, widths and multi-block cells are simplified.');return kids(c).map(n=>write(n,null,strict)).join(' ').replace(/\n/g,' ').replace(/(?<!\\)\|/g,'\\|')}).join(' | ')+' |'};
     return rows.length?[line(rows[0]),'| '+Array(width).fill('---').join(' | ')+' |',...rows.slice(1).map(line)].join('\n'):''}
    default:w.add('Unsupported block exported as text.');return escapeText(n.textContent);
   }
@@ -124,16 +128,20 @@ function documentText(doc,mode,w,assets,htmlNodes=new Set()){
 }
 function equivalent(a,b){const norm=doc=>{const nodes=kids(doc).filter(n=>n.type!==N.paragraph||n.content.size);return N.doc.create(null,nodes.length?nodes:[para()])};return norm(a).eq(norm(b))}
 export async function exportMarkdown(doc,mode='embedded',name='Document'){
- const htmlNodes=new Set(),nodes=kids(doc);
+ const htmlNodes=new Set(),strictNodes=new Set(),nodes=kids(doc);
  // Find only blocks requiring HTML. A native round-trip is the criterion,
  // not the presence of formatting that might be expressible in Markdown.
  for(const n of nodes){
   const one=N.doc.create(null,[n]),warnings=new Set();
   const candidate=documentText(one,'embedded',warnings,{});
   const parsed=await readMarkdown(candidate);
-  if(warnings.size||parsed.warnings.length||!equivalent(one,parsed.doc))htmlNodes.add(n);
+  if(warnings.size||parsed.warnings.length||!equivalent(one,parsed.doc)){
+   const strictWarnings=new Set(),strictText=documentText(one,'embedded',strictWarnings,{},htmlNodes,new Set([n])),strictParsed=await readMarkdown(strictText);
+   if(!strictWarnings.size&&!strictParsed.warnings.length&&equivalent(one,strictParsed.doc))strictNodes.add(n);
+   else htmlNodes.add(n);
+  }
  }
- let w=new Set(),assets={},text=documentText(doc,'embedded',w,{},htmlNodes),reopened=await readMarkdown(text);
+ let w=new Set(),assets={},text=documentText(doc,'embedded',w,{},htmlNodes,strictNodes),reopened=await readMarkdown(text);
  // Adjacent lists and ambiguous delimiters can interact across block boundaries.
  if(!equivalent(doc,reopened.doc)||reopened.warnings.length||w.size){
   // Resolve only mismatching neighbouring blocks, never convert unrelated content.
@@ -142,7 +150,7 @@ export async function exportMarkdown(doc,mode='embedded',name='Document'){
    const i=a.findIndex((n,j)=>!b[j]||!n.eq(b[j]));
    const candidate=[a[i],a[i-1],a[i+1]].find(n=>n&&!htmlNodes.has(n));
    if(!candidate)break;
-   htmlNodes.add(candidate);w=new Set();text=documentText(doc,'embedded',w,{},htmlNodes);reopened=await readMarkdown(text);
+   htmlNodes.add(candidate);w=new Set();text=documentText(doc,'embedded',w,{},htmlNodes,strictNodes);reopened=await readMarkdown(text);
   }
  }
  reopened.warnings.forEach(x=>w.add(x));
@@ -150,7 +158,7 @@ export async function exportMarkdown(doc,mode='embedded',name='Document'){
   const a=kids(doc).filter(n=>n.type!==N.paragraph||n.content.size),b=kids(reopened.doc).filter(n=>n.type!==N.paragraph||n.content.size),i=a.findIndex((n,i)=>!b[i]||!n.eq(b[i]));
   w.add('Cannot preserve '+(a[i]?.type.name.replaceAll('_',' ')||'document structure')+' at block '+(Math.max(0,i)+1)+'.');
  }
- if(mode==='assets')text=documentText(doc,mode,w,assets,htmlNodes);
+ if(mode==='assets')text=documentText(doc,mode,w,assets,htmlNodes,strictNodes);
  const blob=mode==='assets'?new Blob([zip({[name+'.md']:text,...assets})],{type:'application/zip'}):new Blob([text],{type:'text/markdown;charset=utf-8'});
  return {text,blob,warnings:[...w],safe:w.size===0};
 }
