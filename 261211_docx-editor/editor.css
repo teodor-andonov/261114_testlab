@@ -83,3 +83,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #imagePreview img{display:block;max-width:min(90vw,calc(100vw - 64px));max-height:calc(100dvh - 132px);width:auto;height:auto;object-fit:contain;border-radius:8px;cursor:zoom-out;margin:auto}
 #imagePreview .preview-close{position:absolute;right:8px;top:6px;font-size:25px;line-height:1;min-width:34px;min-height:34px}
 #imagePreview .preview-caption{margin:10px 0 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+
+/* Filename is a display label, not an editable title. */
+#title[readonly]{cursor:default;caret-color:transparent}

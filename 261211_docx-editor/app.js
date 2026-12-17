@@ -59,7 +59,7 @@ function reset(doc,name,newHandle=null,bytes=null,check={safe:true},sourceName='
   protectedSource=null;sourceFormat=sourceType;hideMenu();panels?.closeAll();originalStyles=normalizeStyles(styles);view.updateState(stateFor(doc,registry));title.value=name;handle=newHandle;baseline=bytes;assessment=check;originalName=sourceName||newHandle?.name||'';
   clean(check.safe?(newHandle?'Opened local file':'New document'):'Copy only');refresh();
 }
-function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'Untitled');view.focus()}
+function fresh(){if(busy||!canReplace())return;reset(schema.topNodeType.createAndFill(),'');view.focus()}
 function apply(id){const fn=formatting[id];if(!fn)return false;if(!['undo','redo','p','h1','h2','h3','h4','h5','h6','bullet','number','checklist','quote','codeBlock'].includes(id))asTextSelection(view);else if(view.state.selection instanceof BlockSelection&&selectedBlocks(view.state)[0]?.node.type.name!=='list_item'&&!['undo','redo'].includes(id))asTextSelection(view);const ok=fn(view.state,view.dispatch,view);view.focus();updateFormat();return ok}
 const blockDefs=[['p','Text','¶','Plain paragraph'],['h1','Heading 1','H1','Large heading'],['h2','Heading 2','H2','Section heading'],['h3','Heading 3','H3','Subheading'],['h4','Heading 4','H4','Subheading'],['h5','Heading 5','H5','Subheading'],['h6','Heading 6','H6','Subheading'],['bullet','Bulleted list','•','Unordered list'],['number','Numbered list','1.','Ordered list'],['checklist','Checklist','☐','Task list'],['divider','Divider','—','Horizontal rule'],['codeBlock','Code block','<>','Monospace block'],['quote','Quote','“','Indented quote'],['table','Table','▦','Two columns']];
 const markDefs=[['bold','Bold','B','Mod-b'],['italic','Italic','I','Mod-i'],['underline','Underline','U','Mod-u'],['strikeThrough','Strikethrough','S',null],['highlight','Highlight','▧',null],['inlineCode','Inline code','<>',null],['superscript','Superscript','x²',null],['subscript','Subscript','x₂',null]];
@@ -179,11 +179,10 @@ function checkedParts(doc,outputStyles){
 }
 const saveDoc=guard(async(as=false)=>{
   const revision=view.state.doc,revisionTitle=title.value,detached=!!baseline&&!handle,fixedStyles=normalizeStyles(defaultStyles);
-  const renamed=!!originalName&&baseName(revisionTitle)!==baseName(originalName);
   let target=handle,format=sourceFormat;
   const initialMD=format==='md'?await exportMarkdown(revision):null;
   const copyOnly=!assessment.safe||!!initialMD&&!initialMD.safe;
-  if(as||!target||copyOnly||renamed){
+  if(as||!target||copyOnly){
     if(copyOnly&&!confirm('Some source content cannot be safely overwritten. Save a separate editable copy? '+(assessment.warnings||[]).concat(initialMD?.warnings||[]).join(' ')))return;
     const name=exportName(revisionTitle+(copyOnly||detached||protectedSource?' copy':''),format);
     target=await pickSave(name,globalThis,format,true);
@@ -382,7 +381,7 @@ document.addEventListener('keydown',e=>{
   if(panels?.active()&&!global.includes(id))return;
   e.preventDefault();e.stopPropagation();registry.run(id);
 },true);
-title.oninput=()=>refresh(true);
+// The title is the filename display, not an independently editable field.
 $('commands').onclick=()=>registry.run('commands');$('open').onclick=()=>registry.run('open');$('save').onclick=()=>registry.run('save');$('outlineToggle').onclick=toggleOutline;$('findButton').onclick=()=>registry.run('find');$('settingsButton').onclick=()=>registry.run('settings');$('shortcutsButton').onclick=()=>registry.run('shortcuts');
 $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)openFile(f)};
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
