@@ -3,6 +3,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Registry source is generated and gitignored; Tailwind must scan it explicitly. */
+@source "./components";
+@source "../app";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
