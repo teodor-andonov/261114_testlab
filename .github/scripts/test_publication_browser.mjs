@@ -63,12 +63,15 @@ try{
   await evaluate("document.querySelector('#save').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Saved'"),10000);
   await evaluate("document.querySelector('#open').click()");
-  await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),10000);
+  await until(()=>evaluate("document.querySelector('#notice').textContent==='This document is already open here.'"),10000);
   // Save As chooses a new format, then ordinary Save preserves the actual handle.
   await send('Runtime.evaluate',{expression:"(async()=>{const root=await navigator.storage.getDirectory();window.__txt=await root.getFileHandle('offline.txt',{create:true});window.showSaveFilePicker=async opts=>{if(!opts.types.some(t=>t.accept['text/plain']))throw Error('Missing TXT type');return window.__txt}})()",awaitPromise:true});
   await evaluate("document.querySelector('#commands').click()");
   await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Save As')).click()");
   await until(()=>evaluate("document.querySelector('#notice').textContent==='Saved offline.txt'&&document.querySelector('#title').value==='offline'"),10000);
+  await evaluate("document.querySelector('#commands').click()");
+  await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('New document')).click()");
+  await until(()=>evaluate("document.querySelector('#state').textContent==='New document'"),10000);
   await send('Runtime.evaluate',{expression:"(async()=>{const w=await window.__txt.createWritable();await w.write('Literal **text**\\r\\n\\r\\nSecond line\\r\\n');await w.close();window.showOpenFilePicker=async()=>[window.__txt]})()",awaitPromise:true});
   await evaluate("document.querySelector('#open').click()");
   await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'&&document.querySelector('.ProseMirror').textContent.includes('Literal **text**')"),10000);
@@ -165,7 +168,7 @@ try{
   await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Recent files')).click()");
   await until(()=>evaluate("document.querySelector('#localFiles')?.open&&!!document.querySelector('[data-recent-id]')"),5000);
   await evaluate("document.querySelector('[data-recent-id]').click()");
-  await until(()=>evaluate("!document.querySelector('#localFiles').open&&document.querySelector('#state').textContent==='Opened local file'"),10000);
+  await until(()=>evaluate("!document.querySelector('#localFiles').open&&document.querySelector('#notice').textContent==='This document is already open here.'"),10000);
   await evaluate("document.querySelector('#commands').click()");
   await evaluate("[...document.querySelectorAll('#items button')].find(b=>b.textContent.includes('Recent files')).click()");
   await until(()=>evaluate("!![...document.querySelectorAll('#localFiles button')].find(b=>b.textContent==='Clear history')"),5000);

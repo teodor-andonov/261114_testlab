@@ -25,3 +25,17 @@ self.addEventListener('fetch',event=>{
   if(!allowed.has(key))return;
   event.respondWith((async()=>{const cache=await caches.open(CACHE);return await cache.match(key)||fetch(r)})());
 });
+
+// Best-effort window activation. No file handles or content leave the local registry.
+self.addEventListener('message',event=>{
+ const m=event.data,port=event.ports[0],source=event.source;
+ if(m?.type!=='doc-editor-window'||!port||!source?.url?.startsWith(scope.href))return;
+ event.waitUntil((async()=>{
+  if(m.action==='identify'){port.postMessage({clientId:source.id});return}
+  if(m.action==='focus'){
+   let focused=false;
+   try{const target=await self.clients.get(m.clientId);if(target?.type==='window'&&target.url.startsWith(scope.href)){const result=await target.focus();focused=result.focused===true}}catch{}
+   port.postMessage({focused});
+  }
+ })());
+});

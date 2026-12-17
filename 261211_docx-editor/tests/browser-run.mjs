@@ -53,7 +53,7 @@ try{
  if(await evaluate("document.querySelector('#title').value!=='appearance-test'||!document.title.includes('appearance-test')"))throw Error('Saved filename not synced');
  if(!savedProfile.result.value.includes('w:ascii="Calibri"')||savedProfile.result.value.includes('w:ascii="Courier New"'))throw Error('Editor font leaked into DOCX');
  await evaluate("document.querySelector('#open').click()");
- await until(()=>evaluate("document.querySelector('#state').textContent==='Opened local file'"),5000);
+ await until(()=>evaluate("document.querySelector('#notice').textContent==='This document is already open here.'"),5000);
  if(!await evaluate("getComputedStyle(document.querySelector('#title')).fontFamily.includes('Courier New')"))throw Error('Opening DOCX reset appearance');
  await send('Page.reload');
  await until(()=>evaluate("!!document.querySelector('.ProseMirror')&&getComputedStyle(document.querySelector('#title')).fontFamily.includes('Courier New')"),5000);
