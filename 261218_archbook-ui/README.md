@@ -1,0 +1,4 @@
+# Archbook UI
+A clean-room frontend experiment. Run npm install, npm run dev, npm run build and npm test. Browser checks: npm run test:browser (requires Playwright Chromium). The UI uses TypeScript, React, copied official shadcn/ui Base UI registry components, Tailwind, Lucide and Three.js. No backend; data is an in-memory architectural facade fixture, not a CAD model. Parameters do not regenerate geometry. Use the project tree and viewport to select and edit panels; Ctrl/Cmd+K opens commands.
+
+Upstream shadcn components: https://github.com/shadcn-ui/ui/tree/b37b8de86abf8da35698ac8a0249118959330ed6/apps/v4/registry/bases/base/ui. Copied button, input, tabs, dialog; adapted cn import and Lucide icon placeholder. The cn-* recipe placeholders are styled by local CSS rather than a paid theme. MIT licence in licenses/shadcn-ui.txt. No UI Lab dependency. Direct package licences can be inspected with npm view or installed package metadata.
