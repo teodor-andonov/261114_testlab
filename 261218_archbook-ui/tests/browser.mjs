@@ -1,6 +1,11 @@
 import {chromium} from "playwright";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
+import {performance} from "node:perf_hooks";
+import {readdirSync,statSync} from "node:fs";
+import {join} from "node:path";
+import {gzipSync} from "node:zlib";
+import {readFileSync} from "node:fs";
 import {PerspectiveCamera,Vector3} from "three";
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4185","--strictPort"],{stdio:"inherit"});
 let browser;
@@ -49,4 +54,32 @@ try{
   await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark");assert.equal(await page.getByRole("textbox",{name:"Element text"}).inputValue(),"Review note");
   const sep=page.getByRole("separator",{name:"left panel width"});const before=Number(await sep.getAttribute("aria-valuenow"));await sep.focus();await page.keyboard.press("ArrowRight");assert.equal(Number(await sep.getAttribute("aria-valuenow")),before+10);
   assert.deepEqual(errors,[]);console.log("Representative viewport, object table, source, composition and keyboard workflow passed");
+  const mobile=await browser.newPage({viewport:{width:390,height:844}});
+  await mobile.goto("http://127.0.0.1:4185/");await mobile.locator("canvas").waitFor();
+  assert.equal(await mobile.locator(".left-slot").count(),0);assert.equal(await mobile.locator(".right-slot").count(),0);
+  const mb=await mobile.locator("canvas").boundingBox();assert(mb.width>300);
+  await mobile.getByRole("button",{name:"Toggle project explorer",exact:true}).click();
+  await mobile.getByRole("button",{name:"P-01-01 Panel 01-01",exact:true}).click();
+  await mobile.getByRole("button",{name:"Toggle inspector",exact:true}).click();
+  assert.equal(await mobile.locator(".left-slot").count(),0);assert.equal(await mobile.getByRole("textbox",{name:"Object name"}).inputValue(),"Panel 01-01");
+  await mobile.getByRole("button",{name:"Toggle inspector",exact:true}).click();assert.equal(await mobile.locator(".right-slot").count(),0);await mobile.close();
+  console.log("Mobile panel workflow passed");
+  const bench=await browser.newPage({viewport:{width:1360,height:900}}),benchErrors=[];bench.on("pageerror",e=>benchErrors.push(e.message));
+  const results=[];
+  for(const large of [false,true]){
+    const t0=performance.now();await bench.goto("http://127.0.0.1:4185/"+(large?"?fixture=large":""));await bench.locator("canvas").waitFor();
+    const loadMs=Math.round(performance.now()-t0);
+    const times=[];
+    for(let i=1;i<=10;i++){const n=String(i).padStart(2,"0"),start=performance.now();await bench.getByRole("button",{name:"P-01-"+n+" Panel 01-"+n,exact:true}).click();assert.equal(await bench.getByRole("textbox",{name:"Object name"}).inputValue(),"Panel 01-"+n);times.push(performance.now()-start)}
+    times.sort((a,b)=>a-b);await bench.getByRole("tab",{name:"Objects",exact:true}).click();const start=performance.now();
+    await bench.getByRole("textbox",{name:"Filter table"}).fill("P-01-01");await bench.getByRole("button",{name:"Select P-01-01",exact:true}).waitFor();
+    const filterMs=Math.round(performance.now()-start);
+    const pageRows=await bench.locator("tbody tr").count();assert.equal(pageRows,1);
+    await bench.getByRole("textbox",{name:"Filter table"}).fill("");assert.equal(await bench.locator("tbody tr").count(),100);
+    results.push({objects:large?1440:144,loadMs,selectionMedianMs:Math.round((times[4]+times[5])/2),selectionMaxMs:Math.round(times[9]),filterMs,tablePageRows:100});
+  }
+  const walk=dir=>readdirSync(dir).flatMap(n=>{const p=join(dir,n);return statSync(p).isDirectory()?walk(p):[p]});
+  const assets=walk("build").filter(p=>/\.(js|css)$/.test(p));const raw=assets.reduce((s,p)=>s+statSync(p).size,0),gzip=assets.reduce((s,p)=>s+gzipSync(readFileSync(p)).length,0);
+  assert.deepEqual(benchErrors,[]);console.log("ARCHBOOK_EVAL "+JSON.stringify({environment:"Playwright Chromium, Ubuntu runner, SwiftShader, 1360x900",results,bundle:{rawBytes:raw,gzipBytes:gzip,assets:assets.length}}));
+  await bench.close();
 }finally{await browser?.close();server.kill()}

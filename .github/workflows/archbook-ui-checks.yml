@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+      - name: Emit generated lockfile for connector import
+        run: |
+          node -e 'const s=JSON.stringify(JSON.parse(require("fs").readFileSync("package-lock.json","utf8"))); for(let i=0;i<s.length;i+=3000)console.log("ARCHBOOK_LOCK "+s.slice(i,i+3000));'
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
