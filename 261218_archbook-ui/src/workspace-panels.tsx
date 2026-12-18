@@ -1,7 +1,7 @@
 import {useMemo,useState,type PointerEvent as ReactPointerEvent} from "react";
 import {Box,ChevronDown,ChevronRight,Eye,EyeOff,Layers,Search,Folder,SlidersHorizontal} from "lucide-react";
 import {Input} from "@/components/ui/input";
-import type {Project,Panel} from "./domain";
+import {editParameter,type Project,type Panel} from "./domain";
 
 export function Split({side,value,setValue}:{side:"left"|"right";value:number;setValue:(v:number)=>void}){
   const move=(e:ReactPointerEvent<HTMLDivElement>)=>{const x=e.clientX,initial=value,sign=side==="left"?1:-1;e.currentTarget.setPointerCapture(e.pointerId);const el=e.currentTarget;const update=(p:PointerEvent)=>setValue(Math.max(170,Math.min(420,initial+(p.clientX-x)*sign)));const end=()=>{el.removeEventListener("pointermove",update);el.removeEventListener("pointerup",end);el.removeEventListener("pointercancel",end)};el.addEventListener("pointermove",update);el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end)};

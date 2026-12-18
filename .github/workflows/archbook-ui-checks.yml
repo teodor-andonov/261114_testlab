@@ -20,15 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund
-      - name: Emit generated lockfile for connector import
-        run: |
-          node -e 'const s=JSON.stringify(JSON.parse(require("fs").readFileSync("package-lock.json","utf8"))); for(let i=0;i<s.length;i+=3000)console.log("ARCHBOOK_LOCK "+s.slice(i,i+3000));'
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-      - uses: actions/upload-artifact@v4
-        with:
-          name: archbook-ui-lock
-          path: 261218_archbook-ui/package-lock.json
