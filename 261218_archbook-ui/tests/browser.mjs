@@ -1,3 +1,52 @@
-import {chromium} from "playwright";import assert from "node:assert/strict";import {spawn} from "node:child_process";
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {PerspectiveCamera,Vector3} from "three";
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port","4185","--strictPort"],{stdio:"inherit"});
-let browser;try{for(let i=0;i<60;i++){try{if((await fetch("http://127.0.0.1:4185/")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}browser=await chromium.launch({args:["--no-sandbox","--enable-webgl","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});const page=await browser.newPage({viewport:{width:1360,height:900}});const errors=[];page.on("pageerror",e=>errors.push(e.message));await page.goto("http://127.0.0.1:4185/");await page.locator("canvas").waitFor();await page.getByRole("button",{name:"P-01-01 Panel 01-01",exact:true}).click();const name=page.getByRole("textbox",{name:"Object name"});await name.fill("Edited panel");await page.getByRole("button",{name:"P-01-01 Edited panel",exact:true}).waitFor();await page.getByRole("button",{name:"Hide P-01-01",exact:true}).click();await page.getByRole("button",{name:"Show P-01-01",exact:true}).waitFor();await page.keyboard.press("Control+k");await page.getByRole("textbox",{name:"Search commands"}).fill("Show all");await page.keyboard.press("Enter");await page.getByRole("button",{name:"Hide P-01-01",exact:true}).waitFor();await page.getByRole("tab",{name:"Elevation"}).click();await page.locator(".view-tag").filter({hasText:"Elevation"}).waitFor();assert.deepEqual(errors,[]);console.log("Representative workspace workflow passed")}finally{await browser?.close();server.kill()}
+let browser;
+try{
+  for(let i=0;i<60;i++){try{if((await fetch("http://127.0.0.1:4185/")).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+  browser=await chromium.launch({args:["--no-sandbox","--enable-webgl","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  const page=await browser.newPage({viewport:{width:1360,height:900}}),errors=[];page.on("pageerror",e=>errors.push(e.message));
+  await page.goto("http://127.0.0.1:4185/");await page.locator("canvas").waitFor();
+  await page.getByRole("button",{name:"P-01-01 Panel 01-01",exact:true}).click();
+  const name=page.getByRole("textbox",{name:"Object name"});await name.fill("Edited panel");
+  await page.getByRole("button",{name:"P-01-01 Edited panel",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Hide P-01-01",exact:true}).click();
+  await page.getByRole("button",{name:"Show P-01-01",exact:true}).waitFor();
+  const command=async q=>{await page.keyboard.press("Control+k");await page.getByRole("textbox",{name:"Search commands"}).fill(q);await page.keyboard.press("Enter");await page.getByRole("dialog").waitFor({state:"hidden"})};
+  await command("Show all");await page.getByRole("button",{name:"Hide P-01-01",exact:true}).waitFor();
+  await page.getByRole("tab",{name:"Elevation"}).click();await page.locator(".view-tag").filter({hasText:"Elevation"}).waitFor();
+  const canvas=page.locator("canvas"),bounds=await canvas.boundingBox();assert(bounds&&bounds.width>100&&bounds.height>100);
+  const camera=new PerspectiveCamera(42,bounds.width/bounds.height,.1,250);camera.position.set(0,6,40);camera.lookAt(0,5,0);camera.updateMatrixWorld();
+  const a=-1.1+11.5*2.2/24,point=new Vector3(14*Math.sin(a),5,14*(Math.cos(a)-.8)).project(camera);
+  await page.mouse.click(bounds.x+(point.x+1)*bounds.width/2,bounds.y+(1-point.y)*bounds.height/2);
+  await page.getByRole("textbox",{name:"Object name"}).waitFor();assert.equal(await page.getByRole("textbox",{name:"Object name"}).inputValue(),"Panel 03-12");
+  await page.getByRole("tab",{name:"Objects",exact:true}).click();
+  await page.getByRole("textbox",{name:"Filter table"}).fill("P-01-01");
+  await page.getByRole("button",{name:"Select P-01-01",exact:true}).click();
+  assert.equal(await page.getByRole("textbox",{name:"Object name"}).inputValue(),"Edited panel");
+  await page.getByRole("textbox",{name:"Tags P-01-01",exact:true}).fill("Prototype, Verified");
+  await page.getByRole("textbox",{name:"Tags P-01-01",exact:true}).press("Enter");
+  await page.waitForFunction(()=>document.querySelector('input[aria-label="Tags"]')?.value==="Prototype, Verified");
+  await page.getByRole("combobox",{name:"Material P-01-01",exact:true}).selectOption("Glass");
+  assert.equal(await page.getByRole("combobox",{name:"Material",exact:true}).inputValue(),"Glass");
+  await page.getByRole("tab",{name:"Module",exact:true}).click();
+  await page.getByRole("textbox",{name:"Module source draft"}).fill("// edited draft");
+  await page.getByRole("spinbutton",{name:"Parameter radius"}).fill("19");
+  await page.getByRole("tab",{name:"Composition",exact:true}).click();
+  await page.getByRole("button",{name:"Composition view elevation-view",exact:true}).click();
+  const x=page.getByRole("spinbutton",{name:"Element x"});await x.fill("65");
+  assert.equal(await x.inputValue(),"65");
+  const el=page.locator('[data-element-id="elevation-view"]');await el.focus();await page.keyboard.press("ArrowRight");assert.equal(await x.inputValue(),"66");
+  await page.getByRole("combobox",{name:"Referenced view"}).selectOption("perspective");
+  await page.getByRole("button",{name:"Open model view"}).click();await page.locator(".view-tag").filter({hasText:"Perspective"}).waitFor();
+  await page.getByRole("tab",{name:"Module",exact:true}).click();assert.equal(await page.getByRole("textbox",{name:"Module source draft"}).inputValue(),"// edited draft");assert.equal(await page.getByRole("spinbutton",{name:"Parameter radius"}).inputValue(),"19");
+  await page.getByRole("tab",{name:"Composition",exact:true}).click();assert.equal(await page.getByRole("spinbutton",{name:"Element x"}).inputValue(),"66");
+  await command("Add text to composition");await page.getByRole("textbox",{name:"Element text"}).fill("Review note");
+  await page.getByRole("button",{name:"Composition text",exact:false}).last().waitFor();
+  await page.evaluate(()=>{document.documentElement.dataset.theme="dark";window.dispatchEvent(new CustomEvent("testlab:themechange"))});
+  await page.waitForFunction(()=>document.documentElement.dataset.theme==="dark");assert.equal(await page.getByRole("textbox",{name:"Element text"}).inputValue(),"Review note");
+  const sep=page.getByRole("separator",{name:"left panel width"});const before=Number(await sep.getAttribute("aria-valuenow"));await sep.focus();await page.keyboard.press("ArrowRight");assert.equal(Number(await sep.getAttribute("aria-valuenow")),before+10);
+  assert.deepEqual(errors,[]);console.log("Representative viewport, object table, source, composition and keyboard workflow passed");
+}finally{await browser?.close();server.kill()}
