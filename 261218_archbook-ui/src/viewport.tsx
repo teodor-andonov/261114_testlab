@@ -29,6 +29,6 @@ export function Viewport({objects,selection,onSelect,view,theme}:Props){
   },[]);
   useEffect(()=>{if(runtime.current)renderObjects(runtime.current,objects,selection)},[objects,selection]);
   useEffect(()=>{const r=runtime.current;if(!r)return;r.scene.background=new THREE.Color(theme==="dark"?0x202226:0xe9ebed);r.draw()},[theme]);
-  useEffect(()=>{const r=runtime.current;if(!r)return;r.camera.position.set(...(view==="elevation"?[0,6,40] as const:[27,20,32] as const));r.controls.target.set(0,5,0);r.controls.update();r.draw()},[view]);
+  useEffect(()=>{const r=runtime.current;if(!r)return;if(view==="elevation")r.camera.position.set(0,6,40);else r.camera.position.set(27,20,32);r.controls.target.set(0,5,0);r.controls.update();r.draw()},[view]);
   return <div className="viewport" ref={host}>{error&&<p className="viewport-error" role="status">{error}</p>}<div className="view-overlay"><span className="view-tag">{view==="elevation"?"Elevation":"Perspective"}</span><span>Drag to orbit · Scroll to zoom · Shift-click to add</span></div><div className="axis-widget">Z ↑<br/>X ↗　Y →</div></div>
 }
