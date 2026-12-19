@@ -15,6 +15,7 @@ function plane([p,d,w,h]:Value[]):Plane {
   const [normal,u,v]=dims[key];
   return {kind:'plane',p:(p as Point).p,normal,u,v,width:positive(w,'Width'),height:positive(h,'Height')};
 }
+function nonnegative(n:Value,label:string){if(typeof n!=='number'||n<0)throw Error(label+' must be zero or greater.');return n;}
 export const ops:Record<string,Operation>={
   point:{label:'Point',result:'point',group:'Geometry',inputs:coord.map(k=>val(k,0)),evaluate:a=>({kind:'point',p:a as V})},
   vector:{label:'Vector',result:'vector',group:'Geometry',inputs:coord.map((k,i)=>val(k,i===0?1:0)),evaluate:a=>{
@@ -30,6 +31,19 @@ export const ops:Record<string,Operation>={
     handles:[{label:'Move plane origin',mode:'point',index:0}]},
   intersection:{label:'Intersect bounded planes',result:'line',group:'Geometry',inputs:[ref('First plane','plane'),ref('Second plane','plane')],
     evaluate:([a,b])=>intersect(a as Plane,b as Plane)},
+  facade:{label:'Curved façade surface',result:'surface',group:'Façade',inputs:[val('Width',8),val('Height',3.6),val('Bow',1.1)],
+    evaluate:([w,h,b])=>({kind:'surface',width:positive(w,'Width'),height:positive(h,'Height'),bow:b as number})},
+  subdivide:{label:'Subdivide surface',result:'grid',group:'Façade',inputs:[ref('Surface','surface'),val('Columns',6),val('Rows',3)],
+    evaluate:([s,c,r])=>subdivide(s as Surface,c as number,r as number)},
+  distanceField:{label:'Distance field',result:'field',group:'Façade',
+    inputs:[ref('Attractor','point'),val('Radius',5),val('Near depth',0.08),val('Far depth',0.55)],
+    evaluate:([p,r,n,f])=>({kind:'field',mode:'distance',point:(p as Point).p,radius:positive(r,'Radius'),
+      near:nonnegative(n,'Near depth'),far:nonnegative(f,'Far depth')})},
+  gradientField:{label:'Local U gradient',result:'field',group:'Façade',inputs:[val('Start depth',0.08),val('End depth',0.55)],
+    evaluate:([n,f])=>({kind:'field',mode:'gradient',near:nonnegative(n,'Start depth'),far:nonnegative(f,'End depth')})},
+  panelize:{label:'Panels from cells',result:'panels',group:'Façade',
+    inputs:[ref('Grid','grid'),{label:'Depth',kinds:['number','field'],fallback:0.12,pick:true}],
+    evaluate:([g,f])=>evaluatePanels(g as Grid,typeof f==='number'?nonnegative(f,'Depth'):f as Field)},
 };
 export type Span={from:number,to:number};
 export type Arg = Span & {text:string, target?:string};
@@ -101,9 +115,9 @@ export function spliceSource(source:string,edits:Edit[]):string{
   return [...edits].sort((a,b)=>b.from-a.from).reduce((s,e)=>s.slice(0,e.from)+e.insert+s.slice(e.to),source);
 }
 export const replace=(arg:Arg,insert:string):Edit=>({from:arg.from,to:arg.to,insert});
-export function addDeclaration(model:Model,op:string,args:string[]):{name:string,edit:Edit}{
-  let name=op,i=2;while(model.entries.has(name))name=op+(i++);
-  const at=model.source.length,sep=model.source.endsWith('\n')||at===0?'':'\n';
+export function addDeclaration(model:Model,op:string,args:string[],before?:Entry):{name:string,edit:Edit}{
+  let i=1,name=op+i;while(model.entries.has(name))name=op+(++i);
+  const at=before?.from??model.source.length,sep=model.source[at-1]==='\n'||at===0?'':'\n';
   return {name,edit:{from:at,to:at,insert:sep+'const '+name+' = '+op+'('+args.join(', ')+');\n'}};
 }
 export function numericSlot(model:Model,arg:Arg):Arg|undefined {

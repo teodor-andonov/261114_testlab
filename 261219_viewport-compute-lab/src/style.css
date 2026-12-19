@@ -46,3 +46,10 @@ dialog::backdrop{background:#10182880}dialog input{width:100%}.choices{margin-to
  .index{max-height:none;border-bottom:0;border-right:1px solid var(--border)}.index,.inspect{padding:8px}
  #source{height:42%}.viewport-hint{font-size:10px;bottom:7px;left:7px}.viewport-caption{left:7px}
 }
+footer{padding-right:108px}
+@media(max-width:450px){
+ header .brand{display:none}
+ header h1{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ header select{max-width:115px;padding-inline:4px}
+}
+.inspect>button{margin-block-start:4px;margin-inline-end:5px}

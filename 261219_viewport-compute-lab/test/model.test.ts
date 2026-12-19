@@ -32,7 +32,7 @@ test('construction defines available handles and bounded inputs',()=>{
 test('named references and commands use the same portable model',()=>{
   const m=parse(lineSource);
   const {name,edit}=addDeclaration(m,'line',['A','C']);
-  assert.equal(result(spliceSource(lineSource,[edit]),name) && name,'line');
+  assert.equal(result(spliceSource(lineSource,[edit]),name) && name,'line1');
   assert.deepEqual(result('const b=point(1,0,0); const a=b;','a'),{kind:'point',p:[1,0,0]});
 });
 test('non-model syntax, wrong input types and cycles are errors',()=>{
@@ -41,4 +41,32 @@ test('non-model syntax, wrong input types and cycles are errors',()=>{
   assert.throws(()=>parse('const a=b; const b=a;'),/Circular/);
   assert.throws(()=>parse('const a=point(1,0,0);const b=line(a,1);'),/needs point/);
   assert.throws(()=>parse('const a ='),/Expression expected/);
+});
+
+import {facadeSource} from '../src/seeds.ts';
+import type {Panels} from '../src/geometry.ts';
+test('a field changes every cell through one named port and supports two domains',()=>{
+  let m=parse(facadeSource),entry=m.entries.get('panels')!;
+  const seeded=entry.value as Panels;
+  assert.equal(seeded.items.length,18);
+  assert(seeded.items.every(p=>p.depth===0.12));
+  const field=addDeclaration(m,'distanceField',['attractorA','5','0.08','0.55'],entry);
+  let source=spliceSource(m.source,[field.edit,replace(entry.args[1],field.name)]);
+  m=parse(source);
+  const data=m.entries.get('panels')!.value as Panels;
+  assert(data.items.some(p=>p.depth<0.4));
+  assert(data.items.some(p=>p.depth>0.45));
+  source=spliceSource(source,[replace(m.entries.get(field.name)!.args[0],'attractorB')]);
+  const shifted=result(source,'panels') as Panels;
+  assert.notDeepEqual(shifted.items.map(c=>c.depth),data.items.map(c=>c.depth));
+  m=parse(source);
+  entry=m.entries.get('panels')!;
+  const grad=addDeclaration(m,'gradientField',['0.1','0.7'],entry);
+  source=spliceSource(source,[grad.edit,replace(entry.args[1],grad.name)]);
+  const gradient=result(source,'panels') as Panels;
+  assert.equal(gradient.items[1].depth,gradient.items[7].depth);
+  assert(gradient.items[1].depth<gradient.items[2].depth);
+  const smaller=result(source.replace('subdivide(skin, 6, 3)','subdivide(skin, 4, 3)'),'panels') as Panels;
+  assert.equal(smaller.items.length,12);
+  assert.match(source,/panelize\(cells, \/\* shared depth \*\/ gradientField1\)/);
 });

@@ -16,3 +16,11 @@ const wall = plane(wallOrigin, "XY", 5.6, 3.5);
 const datum = plane(floorOrigin, "XZ", 4.2, 2.6);
 const seam = intersection(wall, datum);
 `;
+
+export const facadeSource = `// No field is wired yet. Select panels and choose New depth field.
+const skin = facade(8, 3.6, 1.2);
+const cells = subdivide(skin, 6, 3);
+const attractorA = point(-1.8, 1.2, 3.1);
+const attractorB = point(2.1, 2.5, 2.7);
+const panels = panelize(cells, /* shared depth */ 0.12);
+`;

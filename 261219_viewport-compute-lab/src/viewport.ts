@@ -22,7 +22,7 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
   orbit.target.set(0,1.4,0);
   camera.position.set(6.7,5,10.4);
   orbit.update();
-  const grid=new T.GridHelper(80,80,0x404755,0x303744);scene.add(grid);
+  const grid=new T.GridHelper(26,26,0x404755,0x303744);scene.add(grid);
   const content=new T.Group(), decorations=new T.Group();
   scene.add(content,decorations);
   const proxy=new T.Object3D();scene.add(proxy);
@@ -31,10 +31,12 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
   const ray=new T.Raycaster();
   const pointer=new T.Vector2();
   const targets:T.Object3D[]=[];
+  const tempColor=new T.Color();
   let color={background:0x141820,text:0xe0e9fa,muted:0x8b98ac};
   let labelData:{point:T.Vector3,element:HTMLElement}[]=[];
   let isDragging=false,swallowUntil=0,active:Gizmo|undefined;
   let down:{x:number,y:number}|undefined;
+  let candidates:Set<string>|undefined;
   const report=(phase:'start'|'preview'|'end'|'cancel')=>{
     drag(phase,proxy.position.toArray(),new T.Vector3(1,0,0).applyQuaternion(proxy.quaternion).toArray());
   };
@@ -56,7 +58,7 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
     pointer.set(2*(e.clientX-bounds.left)/bounds.width-1,1-2*(e.clientY-bounds.top)/bounds.height);
     ray.setFromCamera(pointer,camera);
     ray.params.Line!.threshold=0.058*camera.position.distanceTo(orbit.target)/11;
-    const hits=ray.intersectObjects(targets,false).filter(h=>h.object.visible);
+    const hits=ray.intersectObjects(targets,false).filter(h=>h.object.visible&&(!candidates||candidates.has(h.object.userData.hit.name)));
     const chosen=hits.find(h=>h.object.userData.hit.handle!==undefined)
       ??hits.find(h=>h.object.userData.priority===2)
       ??hits.find(h=>h.object.userData.priority===1)
@@ -64,7 +66,7 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
     if(!chosen)return;
     const hit=chosen.object.userData.hit as Hit;
     if(hit.handle!==undefined)onHandle(hit.handle);
-    else onPick({name:hit.name,cell:hit.cell});
+    else onPick({name:hit.name,cell:chosen.object.userData.panelBatch&&chosen.faceIndex!=null?Math.floor(chosen.faceIndex/10):hit.cell});
   });
   function clear(g:T.Group){
     while(g.children.length){const obj=g.children[0] as T.Mesh;g.remove(obj);
@@ -90,7 +92,31 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
     put(new T.Mesh(geom,new T.MeshBasicMaterial({color:c,side:T.DoubleSide,opacity,transparent:opacity<1,depthWrite:opacity===1})),hit);
     if(edges)stroke([...q,q[0]],c,undefined,Math.min(1,opacity+0.28));
   }
+  // Five quads per cell, two triangles per quad. The raycaster's face index
+  // maps to this evaluation's cell order, never to a durable model ID.
+  function drawPanels(entry:import('./geometry.ts').Panels,hit:Hit,selectedCell:number|undefined){
+    const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+    function face(q:Quad,c:number){
+      const at=positions.length/3;tempColor.setHex(c);
+      for(const p of q){positions.push(...p);colors.push(tempColor.r,tempColor.g,tempColor.b);}
+      indices.push(at,at+1,at+2,at,at+2,at+3);
+    }
+    for(const [i,cell] of entry.items.entries()){
+      const center=scale(cell.corners.reduce((sum,p)=>plus(sum,p),[0,0,0] as V),0.25);
+      const bottom=cell.corners.map(p=>plus(center,scale([p[0]-center[0],p[1]-center[1],p[2]-center[2]],0.94))) as Quad;
+      const top=bottom.map(p=>plus(p,scale(cell.normal,cell.depth))) as Quad;
+      const on=i===selectedCell;
+      const shade=tempColor.setHSL(0.58,0.22,Math.max(0.20,Math.min(0.73,0.72-cell.depth*0.72))).getHex();
+      face(top,on?blue:shade);
+      for(let j=0;j<4;j++){const k=(j+1)%4;face([bottom[j],bottom[k],top[k],top[j]],on?0x2b61ad:(j%2?0x4b5969:0x35404f));}
+    }
+    const mesh=new T.BufferGeometry();
+    mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));mesh.setIndex(indices);
+    put(new T.Mesh(mesh,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})),hit).userData.panelBatch=true;
+  }
   function draw(model:Model,pick:Pick|undefined,rules:Gizmo[],activeIndex:number|undefined,inputs:Set<string>,picking:Set<string>|undefined){
+    candidates=picking;
     clear(content);clear(decorations);targets.length=0;labelData=[];labels.replaceChildren();
     const all=[...model.entries.values()];
     const hasPanels=all.some(e=>typeof e.value==='object'&&e.value.kind==='panels');
@@ -114,17 +140,7 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
       if(g.kind==='grid'&&(!hasPanels||selected||candidate)){
         for(const cell of g.cells){quad(cell.corners,c,hit,0.17,true);}
       }
-      if(g.kind==='panels'){
-        for(const [i,cell] of g.items.entries()){
-          const cellHit={...hit,cell:i},isCell=selected&&pick.cell===i;
-          const center=scale(cell.corners.reduce((sum,p)=>plus(sum,p),[0,0,0] as V),0.25);
-          const bottom=cell.corners.map(p=>plus(center,scale([p[0]-center[0],p[1]-center[1],p[2]-center[2]],0.94))) as Quad;
-          const top=bottom.map(p=>plus(p,scale(cell.normal,cell.depth))) as Quad;
-          const shade=new T.Color().setHSL(0.58,0.22,Math.max(0.20,Math.min(0.73,0.72-cell.depth*0.72))).getHex();
-          quad(top,isCell?blue:shade,cellHit,1,selected);
-          for(let j=0;j<4;j++){const k=(j+1)%4;quad([bottom[j],bottom[k],top[k],top[j]],isCell?0x2b61ad:(j%2?0x4b5969:0x35404f),cellHit);}
-        }
-      }
+      if(g.kind==='panels')drawPanels(g,hit,selected?pick.cell:undefined);
     }
     rules.forEach((g,i)=>{
       if(i!==activeIndex && !picking)dot(g.position,g.mode==='length'?amber:teal,{name:pick!.name,handle:i},0.105,decorations);
@@ -148,7 +164,7 @@ export function makeViewport(host:HTMLElement,onPick:(pick:Pick)=>void,onHandle:
     const hex=(name:string,fallback:number)=>{const s=style.getPropertyValue(name).trim();return /^#[\da-f]{6}$/i.test(s)?parseInt(s.slice(1),16):fallback;};
     color={background:hex('--scene',0x141820),text:hex('--scene-ink',0xe0e9fa),muted:hex('--scene-muted',0x8b98ac)};
     scene.background=new T.Color(color.background);
-    grid.material.color.setHex(hex('--scene-grid',0x303744));grid.material.transparent=true;grid.material.opacity=0.50;
+    grid.material.color.setHex(hex('--scene-grid',0x303744));grid.material.transparent=true;grid.material.opacity=0.27;
   }
   const size=new ResizeObserver(()=>{
     const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;

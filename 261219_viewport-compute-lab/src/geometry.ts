@@ -16,7 +16,7 @@ export type Cell = {row:number,col:number,u:number,v:number,corners:Quad,center:
 export type Grid = {kind:'grid',cells:Cell[], columns:number, rows:number};
 export type Field = {kind:'field', mode:'gradient'|'distance', near:number, far:number, point?:V, radius?:number};
 export type Panel = Cell & {depth:number};
-export type Panels = {kind:'panels', items:Panel[]};
+export type Panels = {kind:'panels', items:Panel[],columns:number,rows:number};
 export type Value = number|string|Point|Vector|Line|Plane|Surface|Grid|Field|Panels;
 export type Kind = 'number'|'string'|Exclude<Value,number|string>['kind'];
 export function kind(v:Value):Kind {return typeof v==='object'?v.kind:typeof v==='number'?'number':'string';}
@@ -57,7 +57,7 @@ export function subdivide(s:Surface,columns:number,rows:number):Grid {
   return {kind:'grid',cells,columns,rows};
 }
 export function evaluatePanels(grid:Grid,field:Field|number):Panels {
-  return {kind:'panels',items:grid.cells.map(c=>{
+  return {kind:'panels',columns:grid.columns,rows:grid.rows,items:grid.cells.map(c=>{
     const depth=typeof field==='number'?field:field.near+(field.far-field.near)*
       (field.mode==='gradient'?c.u:Math.min(1,length(minus(c.center,field.point!))/field.radius!));
     return {...c,depth};

@@ -5,7 +5,7 @@ import {javascript} from '@codemirror/lang-javascript';
 import {syntaxHighlighting,defaultHighlightStyle} from '@codemirror/language';
 import {type V,kind} from './geometry.ts';
 import {type Edit,type Entry,type Gizmo,type Model,addDeclaration,handlesFor,ops,parse,replace,spliceSource,numberText,operationOwner} from './model.ts';
-import {lineSource} from './seeds.ts';
+import {lineSource,facadeSource} from './seeds.ts';
 import {type Pick,makeViewport} from './viewport.ts';
 import './style.css';
 
@@ -14,6 +14,7 @@ root.innerHTML=`<header>
   <div class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10"/></svg></div>
   <h1>Viewport Compute Lab</h1>
   <span class="spacer"></span>
+  <select id="demo" aria-label="Demo"><option value="lines">Geometry study</option><option value="facade">Façade study</option></select>
   <button id="undo" aria-label="Undo" title="Undo">↶</button><button id="redo" aria-label="Redo" title="Redo">↷</button>
   <button id="source-toggle" aria-expanded="false" aria-controls="source">Source</button>
   <button id="command">Commands <span class="keyboard">K</span></button>
@@ -40,10 +41,13 @@ const addCmd=(box:HTMLElement,text:string,run:()=>void)=>box.append(button(text,
 const viewHost=$('#viewport'), inspector=$('#inspect'), sourceHost=$('#source'), status=$('#status'), list=$('#entry-list');
 const palette=$<HTMLDialogElement>('#palette'), filter=$<HTMLInputElement>('#filter');
 let model=parse(lineSource), selection:Pick={name:'span'}, activeHandle:number|undefined, valid=true, dragStart:string|undefined;
+let dragMoved=false;
 let rules:Gizmo[]=[], nameOnNextEdit:string|undefined, cachedMessage='', handsOff=false, toastTimer:number|undefined;
 type Targeting={prompt:string,names:Set<string>,apply:(name:string)=>void};
 let picking:Targeting|undefined;
-let commandDraft:{op:string,args:(string|undefined)[],index:number}|undefined;
+type Bind={name:string,index:number};
+let commandDraft:{op:string,args:(string|undefined)[],index:number,bind?:Bind}|undefined;
+let paletteBind:Bind|undefined;
 let liveScene:ReturnType<typeof makeViewport>|undefined;
 function statusLine(message:string,error=false){
   status.textContent=message;status.className=error?'error':'ok';
@@ -79,7 +83,7 @@ function loadSource(text:string,facade=false){
   picking=undefined;commandDraft=undefined;activeHandle=undefined;selection={name:''};
   handsOff=true;
   editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:text},annotations:[isolateHistory.of('full'),Transaction.userEvent.of('input.open')]});
-  handsOff=false;refresh();liveScene?.frame(facade);
+  handsOff=false;refresh();liveScene?.frame(facade||[...model.entries.values()].some(e=>e.op==='panelize'));
 }
 function commit(edits:Edit[],next?:string):boolean{
   if(!valid||!edits.length)return false;
@@ -123,16 +127,17 @@ function refresh(){
   try{model=parse(editor.state.doc.toString());valid=true;}
   catch(e){valid=false;picking=undefined;commandDraft=undefined;activeHandle=undefined;
     statusLine('Last valid scene · '+(e instanceof Error?e.message:String(e)),true);render();return;}
-  if(nameOnNextEdit){selection={name:nameOnNextEdit};nameOnNextEdit=undefined;}
+  if(nameOnNextEdit){if(selection.name!==nameOnNextEdit)selection={name:nameOnNextEdit};nameOnNextEdit=undefined;}
   const entry=activeEntry();
   if(!entry)selection={name:model.entries.has('span')?'span':model.entries.keys().next().value??''};
   if(selection.cell!==undefined){
     const old=before.entries.get(selection.name)?.value,now=entry?.value;
     if(typeof old!=='object'||old.kind!=='panels'||typeof now!=='object'||now.kind!=='panels'
-      ||old.items.length!==now.items.length||old.items[selection.cell]?.row!==now.items[selection.cell]?.row||old.items[selection.cell]?.col!==now.items[selection.cell]?.col)
+      ||old.rows!==now.rows||old.columns!==now.columns)
       selection={name:selection.name};
   }
   if(picking){picking=undefined;commandDraft=undefined;}
+  $<HTMLSelectElement>('#demo').value=[...model.entries.values()].some(e=>e.op==='panelize')?'facade':'lines';
   cachedMessage='Valid model · '+model.entries.size+' definitions';
   statusLine(cachedMessage);render();
 }
@@ -170,6 +175,9 @@ function render(){
       const cell=selection.cell===undefined?undefined:generated.items[selection.cell];
       if(cell)inspector.append(mk('p','Cell '+(cell.row+1)+' / '+(cell.col+1)+' · u '+numberText(cell.u)+' · v '+numberText(cell.v)+' · depth '+numberText(cell.depth),'readout cell-readout'));
       else inspector.append(mk('p','Click a panel to inspect its evaluated depth.','quiet'));
+      const field=e.args[1].target?model.entries.get(e.args[1].target!):undefined;
+      if(field&&typeof field.value==='object'&&field.value.kind==='field')
+        inspector.append(mk('p',field.name+' · '+(field.value.mode==='distance'?'world-space distance':'local surface U'),'readout field-readout'));
     }
     if(typeof e.value==='object'&&e.value.kind==='grid')inspector.append(mk('p',e.value.columns+' × '+e.value.rows+' · '+e.value.cells.length+' cells','readout'));
     if(typeof e.value==='object'&&e.value.kind==='line'){
@@ -200,6 +208,10 @@ function render(){
       }
       inspector.append(row);
     });
+    if(e.op==='panelize'){
+      const add=button('New depth field…',()=>openCommands({name:e.name,index:1}));
+      add.disabled=!valid||Boolean(picking);inspector.append(add);
+    }
     if(valid&&rules.length){
       const group=mk('div','','handle-list');
       rules.forEach((g,i)=>{const b=button(g.label,()=>setHandle(i));
@@ -216,14 +228,15 @@ function render(){
 function onDrag(phase:'start'|'preview'|'end'|'cancel',p:V,d:V){
   if(phase==='cancel'){dragStart=undefined;showModelScene(model);return;}
   if(!valid||activeHandle===undefined||!rules[activeHandle])return;
-  if(phase==='start'){dragStart=model.source;return;}
+  if(phase==='start'){dragStart=model.source;dragMoved=false;return;}
   if(dragStart!==editor.state.doc.toString())return;
   const edits=rules[activeHandle].edits(p,d);
   if(phase==='preview'){
+    dragMoved=true;
     try{const draft=parse(spliceSource(model.source,edits));showModelScene(draft,handlesFor(draft,operationOwner(draft,selection.name)??activeEntry()!));}
     catch{/* Keep the previous valid preview until the pointer returns to valid geometry. */}
   }else{
-    dragStart=undefined;if(!commit(edits,selection.name))render();
+    dragStart=undefined;if(!dragMoved||!commit(edits,selection.name))render();
   }
 }
 try{liveScene=makeViewport(viewHost,choose,setHandle,onDrag);}
@@ -235,7 +248,11 @@ function continueCommand(){
   while(draft.index<def.inputs.length&&draft.args[draft.index]!==undefined)draft.index++;
   if(draft.index>=def.inputs.length){
     commandDraft=undefined;picking=undefined;
-    const {name,edit}=addDeclaration(model,draft.op,draft.args as string[]);commit([edit],name);render();return;
+    const target=draft.bind?model.entries.get(draft.bind.name):undefined;
+    const {name,edit}=addDeclaration(model,draft.op,draft.args as string[],target);
+    if(target&&draft.bind)commit([edit,replace(target.args[draft.bind.index],name)],target.name);
+    else commit([edit],name);
+    render();return;
   }
   const index=draft.index,port=def.inputs[index];
   const names=new Set([...model.entries.values()].filter(e=>port.kinds.includes(kind(e.value))).map(e=>e.name));
@@ -245,35 +262,43 @@ function continueCommand(){
   }};
   render();
 }
-function startCommand(op:string){
+function startCommand(op:string,bind?:Bind){
   if(!valid){notice('Fix the source error before making viewport edits.',true);return;}
   const args=ops[op].inputs.map(a=>a.fallback===undefined?undefined:JSON.stringify(a.fallback));
   const e=activeEntry(),first=ops[op].inputs.findIndex((p,i)=>p.pick&&args[i]===undefined);
   if(e&&first!==-1&&ops[op].inputs[first].kinds.includes(kind(e.value)))args[first]=e.name;
-  activeHandle=undefined;commandDraft={op,args,index:0};continueCommand();
+  activeHandle=undefined;commandDraft={op,args,index:0,bind};continueCommand();
 }
 const actions:{label:string,tag:string,run:()=>void}[]=[
   {label:'Open model source…',tag:'File',run:()=>$<HTMLInputElement>('#open-file').click()},
   {label:'Download model source',tag:'File',run:fileSave},
-  {label:'Frame demo',tag:'View',run:()=>liveScene?.frame(false)},
+  {label:'Frame demo',tag:'View',run:()=>liveScene?.frame($<HTMLSelectElement>('#demo').value==='facade')},
   ...Object.entries(ops).map(([op,def])=>({label:def.label,tag:def.group,run:()=>startCommand(op)}))
 ];
 function filterCommands(){
   const q=filter.value.toLowerCase().trim(),choices=$('#choices');choices.replaceChildren();
-  for(const action of actions.filter(a=>(a.label+' '+a.tag).toLowerCase().includes(q))){
+  const available=paletteBind?['distanceField','gradientField'].map(op=>({
+    label:ops[op].label,tag:'Depth field',run:()=>startCommand(op,paletteBind)
+  })):actions;
+  for(const action of available.filter(a=>(a.label+' '+a.tag).toLowerCase().includes(q))){
     const b=button('',()=>{palette.close();action.run();});
     b.append(mk('span',action.label),mk('span',action.tag,'kind'));choices.append(b);
   }
   if(!choices.children.length)choices.append(mk('p','No commands match.','quiet'));
 }
-function openCommands(){
+function openCommands(bind?:Bind){
   if(palette.open)return;
-  filter.value='';filterCommands();palette.showModal();filter.focus();
+  paletteBind=bind;filter.value='';filterCommands();palette.showModal();filter.focus();
 }
 filter.oninput=filterCommands;
 filter.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$<HTMLButtonElement>('#choices button')?.click();}};
 $('#source-toggle').onclick=()=>showSource(Boolean(sourceHost.hidden));
-$('#command').onclick=openCommands;$('#undo').onclick=()=>undo(editor);$('#redo').onclick=()=>redo(editor);
+$('#command').onclick=()=>openCommands();$('#undo').onclick=()=>undo(editor);$('#redo').onclick=()=>redo(editor);
+$<HTMLSelectElement>('#demo').onchange=()=>{
+  const facade=$<HTMLSelectElement>('#demo').value==='facade';loadSource(facade?facadeSource:lineSource,facade);
+  if(facade){selection={name:'panels'};render();}
+  notice('Opened '+(facade?'façade':'geometry')+' study · undo to restore the previous source');
+};
 $('#cancel-pick').onclick=()=>{picking=undefined;commandDraft=undefined;render();};
 $<HTMLInputElement>('#open-file').onchange=async(e)=>{
   const file=(e.target as HTMLInputElement).files?.[0];if(!file)return;
